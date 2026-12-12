@@ -1,17 +1,22 @@
 import "server-only";
+import { after } from "next/server";
 import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
-import { plan } from "@/lib/ai";
+import { planWeb } from "@/lib/web-planner";
 import { validateCommand } from "@/lib/planner";
 import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
+import { trackShipmasUser } from "@/lib/shipmas";
 
 const optOut = /^(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)$/i;
 const ready = /^ready[.!]?$/i;
+const planningRequest = /\b(?:plan|revise|revision|study|prep|prepare|focus)\b/i;
+const draftEdit = /\b(?:make it|change|instead|extend|shorten|add|remove)\b/i;
 const unpaired = "Pair your Chrome extension on the Bodi website, then text READY when you want to queue the workspace.";
 
 function commandReply(command: CommandRow): string {
+  if (command.type === "agent_task") return "I’ve sent that to your paired Chrome extension. I’ll text you when it replies.";
   if (command.type !== "setup_workspace" && command.type !== "start_focus") return "I’ve queued that request for Chrome.";
   const { task, duration, outline } = command.payload;
   const steps = Array.isArray(outline) ? outline.map((step, index) => `${index + 1}. ${step}`) : [];
@@ -31,6 +36,7 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
   if (!inbound) return json({ ok: true, ignored: true });
   const recipient = messagingNumbers()[channel];
   if (recipient && recipient !== inbound.recipient) return json({ ok: true, ignored: "other_line" });
+  if (process.env.MS_INGEST_KEY) after(() => trackShipmasUser(inbound.phone ?? inbound.address));
 
   const store = db();
   const text = inbound.text;
@@ -83,16 +89,27 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
       response = unpaired;
     } else {
       const queued = await store.queueSmsDraft(session.id, previous.id, now, session.expires_at);
-      if (queued) await feed(session.id, "command_queued", { id: previous.id, type: previous.type, source: "sms", engine: "nebius" });
-      response = "Your workspace is ready in Bodi. Review and confirm it in Chrome when you want to start.";
+      if (queued) await feed(session.id, "command_queued", { id: previous.id, type: previous.type, source: "sms" });
+      response = "Your workspace is queued. Bodi will open it when your paired Chrome extension receives it.";
     }
   } else {
     const existing = await store.smsCommand(session.id, providerMessageId);
     if (existing) {
       response = commandReply(existing);
+    } else if (!planningRequest.test(text) && !(previous?.status === "draft" && draftEdit.test(text))) {
+      if (!activeExtension(await store.listConnections(session.id))) {
+        response = "Pair your Chrome extension on Bodi to send it requests. You can text me to plan your revision while you get set up.";
+      } else {
+        const command = await store.insertCommand({
+          session_id: session.id, type: "agent_task", payload: { text, replyConnectionId: phone.id }, source: "sms",
+          expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: providerMessageId,
+        });
+        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: "agent" });
+        response = commandReply(command);
+      }
     } else {
       const context = previous && previous.expires_at > now ? validateCommand(previous.type, previous.payload) : undefined;
-      const proposed = await plan(text, session.task, context);
+      const proposed = await planWeb(text, session.task, context);
       if (proposed.simulated) {
         response = "Bodi’s planner is temporarily unavailable. Please try again shortly.";
       } else if (!proposed.ok) {
@@ -106,7 +123,7 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
             expires_at: draft ? session.expires_at : new Date(Date.now() + 5 * 60_000).toISOString(),
             provider_message_id: providerMessageId,
           });
-          if (!draft) await feed(session.id, "command_queued", { id: command.id, type, source: "sms", engine: "nebius" });
+          if (!draft) await feed(session.id, "command_queued", { id: command.id, type, source: "sms", engine: proposed.engine });
           response = commandReply(command);
         } else {
           response = "Pair the Chrome extension on the Bodi website, then send that request again.";

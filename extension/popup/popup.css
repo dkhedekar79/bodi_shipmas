@@ -1,0 +1,30 @@
+body{width:340px;padding:16px;display:flex;flex-direction:column;gap:14px}
+body.page{width:auto;max-width:420px;margin:40px auto}
+.hd{display:flex;gap:12px;align-items:center}
+.hd h1{font-size:20px;margin-top:3px}
+.stack{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.err{color:var(--rose);font-size:12.5px;margin-top:8px}
+.session b{display:block;font-size:15px}
+.session .label{margin-bottom:6px}
+.vision{padding:16px}
+.vhead{display:flex;justify-content:space-between;align-items:center}
+.vhead .label{margin:0}
+.state{display:flex;gap:6px;align-items:center;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.state[data-on=true] .dot{background:var(--mint)}
+.vision .hint{margin:8px 0 0}
+footer{display:flex;justify-content:space-between}
+.ws{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--ink2)}
+.seg{width:100%}.seg button{flex:1}
+.paircode summary{cursor:pointer;margin-top:10px}
+.outline{margin:10px 0 0 18px;padding:0;color:var(--ink2);font-size:12.5px}
+footer{gap:6px}
+.why{margin-top:8px;font-size:12px}
+
+.ask{margin-top:12px}
+.askrow{display:flex;gap:8px}
+.askrow .field{flex:1;min-width:0}
+.agent{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.agent p{margin:0;line-height:1.45}
+.steps{margin:0;padding-left:18px;font-size:12.5px;color:#C9CDD6}
+.steps li.bad{color:#F3A5A5}

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as webhook } from "@/app/api/webhooks/linq/route";
 import { POST as whatsappWebhook } from "@/app/api/webhooks/whatsapp/route";
 import { POST as createInvite } from "@/app/api/phone/invite/route";
+import { POST as agentStep } from "@/app/api/agent/route";
+import { POST as agentReply } from "@/app/api/agent/reply/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
 import { sha256 } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -62,6 +64,13 @@ async function pairFixture(linked = true) {
   };
   return Object.assign(poll, {
     sessionId: s.id,
+    askAgent: (goal: string) => agentStep(new Request("https://usebodi.vercel.app/api/agent", {
+      method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ goal, steps: [] }),
+    })),
+    reportReply: (commandId: string, reply: string) => agentReply(new Request("https://usebodi.vercel.app/api/agent/reply", {
+      method: "POST", headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ commandId, reply, source: "sms", engine: "groq" }),
+    })),
     invite: async () => {
       const response = await createInvite(new Request("https://usebodi.vercel.app/api/phone/invite", {
         method: "POST", headers: { authorization: `Bearer ${webToken}` },
@@ -78,16 +87,22 @@ beforeEach(() => {
   vi.stubEnv("LINQ_WEBHOOK_SECRET", `whsec_${signingKey.toString("base64")}`);
   vi.stubEnv("LINQ_PHONE_NUMBER", "");
   vi.stubEnv("PREVERIFIED_PHONES", "");
-  vi.stubEnv("NEBIUS_API_KEY", "fixture-nebius");
+  vi.stubEnv("GROQ_API_KEY", "fixture-groq");
+  vi.stubEnv("NEBIUS_API_KEY", "");
   vi.stubEnv("NEBIUS_MODEL_ID", "");
+  vi.stubEnv("MS_INGEST_KEY", "");
   vi.stubEnv("SUPABASE_URL", "");
   providerStatus = 201;
   transcript.length = 0;
   prompts.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
     const body = JSON.parse(opts.body);
-    if (url === "https://api.tokenfactory.nebius.com/v1/chat/completions") {
-      expect(body.model).toBe("zai-org/GLM-5.4");
+    if (url === "https://api.groq.com/openai/v1/chat/completions") {
+      expect(body.model).toBe("openai/gpt-oss-20b");
+      if (body.tools) {
+        expect(body.parallel_tool_calls).toBeUndefined();
+        return Response.json({ model: body.model, choices: [{ message: { content: "I opened a new document." } }] });
+      }
       const prompt = JSON.parse(body.messages[1].content);
       prompts.push(prompt);
       return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify({
@@ -197,5 +212,22 @@ describe("Linq to Nebius to Chrome", () => {
     expect(transcript[1]).toMatchObject({ text: expect.stringContaining("Reply READY"), key: expect.stringMatching(/^bodi-/) });
     expect((await send("READY")).status).toBe(200);
     expect(await session()).toMatchObject([{ type: "setup_workspace", source: "sms" }]);
+  });
+
+  it("runs a direct phone request through the Groq agent and texts its reply to the linked chat", async () => {
+    vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    const code = await session.invite();
+    const goal = "Open a new document";
+    expect((await receive(inbound(`CONNECT ${code}`))).status).toBe(200);
+    expect((await receive(inbound(goal))).status).toBe(200);
+    const [command] = await session();
+    expect(command).toMatchObject({ type: "agent_task", payload: { text: goal }, source: "sms" });
+    const result = await session.askAgent(goal);
+    expect(result.status).toBe(200);
+    const turn = await result.json();
+    expect(turn).toMatchObject({ done: true, reply: "I opened a new document.", engine: "groq", simulated: false });
+    expect((await session.reportReply(command.id, turn.reply)).status).toBe(200);
+    expect(transcript.at(-1)?.text).toBe(turn.reply);
   });
 });

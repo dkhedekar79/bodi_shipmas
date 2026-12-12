@@ -106,7 +106,7 @@ create index if not exists events_session_created on events(session_id, created_
 create table if not exists commands (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references sessions(id) on delete cascade,
-  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus')),
+  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task')),
   payload jsonb not null default '{}'::jsonb,
   status text not null default 'pending' check (status in ('draft','pending','executed','failed')),
   source text not null default 'web',
@@ -117,6 +117,8 @@ create table if not exists commands (
   provider_message_id text unique
 );
 alter table commands
+  drop constraint if exists commands_type_check,
+  add constraint commands_type_check check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task')),
   drop constraint if exists commands_status_check,
   add constraint commands_status_check check (status in ('draft','pending','executed','failed'));
 create index if not exists commands_session_status on commands(session_id, status);

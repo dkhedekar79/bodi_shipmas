@@ -72,9 +72,10 @@ export function uuidFrom(s: string): string {
 }
 
 /** Send a text to the session's verified phone if live; otherwise record a labelled simulation. */
-export async function notify(sessionId: string, kind: string, text: string) {
+export async function notify(sessionId: string, kind: string, text: string, connectionId?: string) {
   const conns = await db().listConnections(sessionId);
-  const phone = conns.find((c) => c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at);
+  const phone = conns.find((c) => c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at &&
+    (!connectionId || c.id === connectionId));
   const enabled = phone?.messaging_channel === "whatsapp" ? whatsappEnabled() : liveMessaging();
   if (!phone || !enabled) {
     await feed(sessionId, "reminder", { kind, text, delivery: "simulated", reason: !phone ? "no_verified_phone" : "live_messaging_off" });

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bodi</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="hd">
+    <img src="../art/mood-focus-256.webp" alt="" width="44" height="44">
+    <div><span class="eyebrow">Bodi</span><h1 id="title">Let's lock in</h1></div>
+  </header>
+
+  <section id="unpaired" hidden>
+    <form id="startForm" class="stack">
+      <label class="label" for="task">What are you working on?</label>
+      <input class="field" id="task" maxlength="200" placeholder="History essay" autocomplete="off" required>
+      <div class="seg" role="radiogroup" id="dur">
+        <button type="button" role="radio" aria-checked="false" data-m="15">15m</button>
+        <button type="button" role="radio" aria-checked="true" data-m="25">25m</button>
+        <button type="button" role="radio" aria-checked="false" data-m="45">45m</button>
+        <button type="button" role="radio" aria-checked="false" data-m="60">60m</button>
+      </div>
+      <label class="ws"><input type="checkbox" class="check" id="workspace" checked> Set up my workspace (opens a doc, adds an outline)</label>
+      <button class="btn pri wide" id="startBtn">Lock in</button>
+    </form>
+    <p class="err" id="startErr" hidden></p>
+    <details class="paircode">
+      <summary class="hint">Started on the website? Pair with a code</summary>
+      <form id="pairForm" class="stack">
+        <input class="field mono" id="code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X" autocomplete="off" spellcheck="false" required>
+        <button class="btn wide" id="pairBtn">Pair this browser</button>
+      </form>
+      <p class="err" id="pairErr" hidden></p>
+    </details>
+  </section>
+
+  <section id="paired" hidden>
+    <div class="well session">
+      <span class="label">Session</span>
+      <b id="sesTask">–</b>
+      <span class="muted num" id="sessionMeta"></span>
+      <ol class="outline" id="outline" hidden></ol>
+    </div>
+    <p class="hint why" id="why" hidden></p>
+    <form id="askForm" class="stack ask">
+      <label class="label" for="ask">Ask Bodi to do something</label>
+      <div class="askrow">
+        <input class="field" id="ask" maxlength="500" placeholder="Close YouTube, open a new doc, block reddit" autocomplete="off">
+        <button class="btn pri sm" id="askBtn">Go</button>
+      </div>
+    </form>
+    <div class="well agent" id="agent" hidden>
+      <span class="label" id="agentHead">Bodi</span>
+      <ul class="steps" id="agentSteps"></ul>
+      <p id="agentReply"></p>
+      <span class="hint" id="agentEngine"></span>
+    </div>
+    <div class="row">
+      <button class="btn sm" id="breakBtn">Take a 5 min break</button>
+      <button class="btn sm ghost" id="stopSession">Stop session</button>
+      <button class="btn sm pri" id="newSession" hidden>Start a new block</button>
+    </div>
+  </section>
+
+  <section class="card vision">
+    <div class="vhead">
+      <span class="label">Bodi Vision</span>
+      <span class="state" id="vState"><span class="dot"></span><span id="vText">Off</span></span>
+    </div>
+    <p class="hint">Optional. Spots a phone in hand with your webcam, fully on this computer.</p>
+    <div class="row">
+      <button class="btn pri sm" id="openVision">Open Bodi Vision</button>
+      <button class="btn sm" id="pauseVision" hidden>Pause</button>
+      <button class="btn sm" id="resumeVision" hidden>Resume</button>
+    </div>
+  </section>
+
+  <footer><a class="btn ghost sm" href="../options/options.html" target="_blank">Settings</a><button class="btn ghost sm" id="unpair" hidden>Unpair</button></footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

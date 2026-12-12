@@ -1,0 +1,21 @@
+Install Bodi (Chrome, Edge, Brave, Arc)
+=======================================
+
+1. Unzip bodi-extension.zip. Keep the folder somewhere permanent (Chrome loads it from there).
+2. Open chrome://extensions
+3. Turn on "Developer mode" (top right).
+4. Click "Load unpacked" and choose the unzipped folder (the one that contains manifest.json).
+5. Pin Bodi from the puzzle-piece menu.
+
+Start a focus block
+-------------------
+Click the Bodi icon, type what you're working on, pick a length and press "Lock in".
+Started on https://usebodi.vercel.app instead? Use "Pair with a code" in the popup
+(codes last 5 minutes). Distracting sites are blocked during a block; change the list
+or switch to gentle nudges in Bodi's Settings.
+
+Bodi Vision (optional)
+----------------------
+Click "Open Bodi Vision" in the popup, then "Start monitoring" and allow the camera.
+Keep that tab open (you can switch to other tabs). Everything runs on your computer;
+no video is uploaded or stored. Pause or stop it any time; stopping turns the camera off.

@@ -4,8 +4,10 @@
 export interface PubSession { id: string; task: string; duration: number; status: "active" | "break" | "completed" | "stopped"; startedAt: string; endsAt: string; }
 export interface PubEvent { eventId: string; type: string; data: Record<string, unknown>; occurredAt: string; receivedAt: string; }
 export interface Conns { extensionConnected: boolean; extensionPaired: boolean; visionEnabled: boolean; phoneVerified: boolean; phonePending: boolean; phoneLast4: string | null; phoneChannel?: "messages" | "whatsapp" | null; }
+export type PlannerEngine = "groq" | "nebius" | "rules";
+export const plannerNames: Record<PlannerEngine, string> = { groq: "Groq", nebius: "Nebius Token Factory", rules: "Rule-based planner" };
 export interface Status {
-  database: "supabase" | "memory"; aiPlanner: "nebius" | "rules"; liveMessaging: boolean; inboundSms: boolean;
+  database: "supabase" | "memory"; aiPlanner: PlannerEngine; webPlanner?: PlannerEngine; liveMessaging: boolean; inboundSms: boolean;
   messagingChannels?: { messages: boolean; whatsapp: boolean }; extensionZip: string;
 }
 
@@ -53,7 +55,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "session_completed": return "Focus block complete";
     case "session_stopped": return "Session stopped";
     case "command_executed": return "Extension ran a command";
-    case "command_queued": return `Command queued: ${d.type} (via ${d.source === "sms" ? "text" : "web control"})`;
+    case "command_queued": return d.type === "agent_task" ? `Request sent to your laptop (via ${d.source === "sms" ? "text" : "web control"})` : `Command queued: ${d.type} (via ${d.source === "sms" ? "text" : "web control"})`;
     case "command_acked": return `Command ${d.type} ${d.status}${d.error ? `: ${d.error}` : ""}`;
     case "reminder": return `Reminder ${d.delivery === "sent" ? "texted" : d.delivery === "failed" ? "failed to send" : "(simulated, not texted)"}: "${d.text}"`;
     case "extension_paired": return "Browser extension paired";
@@ -61,6 +63,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "phone_verified": return "Phone verified for reminders";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
+    case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
     default: return e.type;
   }
 }
@@ -68,5 +71,5 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
 export interface Telemetry { provider: string; model: string; latencyMs: number; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; tokensPerSec: number | null; }
 export interface PlanResponse {
   ok: boolean; command?: { type: string; payload: Record<string, any> }; clarification?: string;
-  engine: "nebius" | "rules"; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string;
+  engine: PlannerEngine; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string; fallbackDetail?: string;
 }

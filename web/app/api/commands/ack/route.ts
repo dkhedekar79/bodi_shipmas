@@ -20,7 +20,8 @@ export const POST = route(async (req) => {
     throw new HttpError(409, "already_acked");
   }
   await feed(a.session.id, "command_acked", { id, type: updated.type, status, error: status === "failed" ? error : undefined });
-  if (updated.source === "sms") {
+  // Agent tasks text their own reply via /api/agent/reply; only a failure needs a note here.
+  if (updated.source === "sms" && !(updated.type === "agent_task" && status === "executed")) {
     const task = (updated.payload as { task?: string }).task;
     await notify(a.session.id, "command_result", status === "executed"
       ? (updated.type === "setup_workspace" ? `Workspace ready for ${task}. Timer running. Lock in!` : "Done on your laptop.")

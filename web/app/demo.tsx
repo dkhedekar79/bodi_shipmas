@@ -15,7 +15,7 @@ export default function Demo() {
   const task = workspace?.task || "History essay";
 
   const push = (type: string, data: Record<string, unknown>) =>
-    setEvents((e) => [{ id: Date.now() + Math.random(), type, data, at: new Date().toLocaleTimeString() }, ...e].slice(0, 30));
+    setEvents((e) => [{ id: Date.now() + Math.random(), type, data, at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }, ...e].slice(0, 30));
   const remind = (text: string) => {
     push("reminder", { text, delivery: "simulated" });
     setChat((c) => [...c, { from: "lockin", text }]);
@@ -45,43 +45,38 @@ export default function Demo() {
   };
 
   return (
-    <section id="demo" className="mx-auto max-w-6xl px-4 py-16">
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <h2 className="text-3xl">Try it without installing anything</h2>
-        <span className="label-sim">Simulated demo</span>
-      </div>
-      <p className="mb-6 max-w-2xl text-white/70">
-        Everything in this box runs in your browser only. No texts are sent, no tabs are opened, and nothing is saved. It shows how the
-        Chrome extension and text messaging behave once connected.
-      </p>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card space-y-3">
-          <h3 className="font-semibold">Simulate a distraction</h3>
-          <button className="btn-ghost w-full" onClick={() => { push("browser_distraction", { domain: "youtube.com" }); remind(`Back to your ${task.toLowerCase()}?`); }}>
-            Open a distracting website
+    <section id="demo" className="section">
+      <h2 className="text-3xl sm:text-4xl">Try it without installing anything</h2>
+      <p className="lede">A simulated sandbox. Nothing is texted, opened or saved; it just shows how Bodi reacts once the extension and your phone are connected.</p>
+      <div className="mt-8 grid gap-4 lg:grid-cols-3">
+        <div className="card space-y-2">
+          <h3 className="mb-3">1. Trigger something</h3>
+          <button className="btn-ghost w-full justify-start" onClick={() => { push("browser_distraction", { domain: "youtube.com" }); remind(`Back to your ${task.toLowerCase()}?`); }}>
+            Open a distracting site
           </button>
-          <button className="btn-ghost w-full" onClick={() => { push("phone_detected", { confidence: 0.86, duration: 5 }); remind("Your camera may have spotted a phone. Still on task?"); }}>
-            Possible phone detected
+          <button className="btn-ghost w-full justify-start" onClick={() => { push("phone_detected", { confidence: 0.86, duration: 5 }); remind("Your camera may have spotted a phone. Still on task?"); }}>
+            Pick up your phone
           </button>
-          <button className="btn-ghost w-full" onClick={() => { push("break_started", { duration: 5 }); remind("Focus block complete. Take five minutes for water, a stretch or a walk."); }}>
-            Trigger a break reminder
+          <button className="btn-ghost w-full justify-start" onClick={() => { push("break_started", { duration: 5 }); remind("Focus block complete. Take five minutes for water, a stretch or a walk."); }}>
+            Finish a focus block
           </button>
-          <button className="btn-ghost w-full" onClick={() => push("user_refocused", {})}>Back on task</button>
+          <button className="btn-ghost w-full justify-start" onClick={() => push("user_refocused", {})}>Get back on task</button>
           {workspace && (
-            <div className="rounded-xl bg-accent/10 p-3 text-sm ring-1 ring-accent/30">
-              <div className="mb-1 font-semibold">Proposed workspace (needs confirmation on laptop)</div>
+            <div className="mt-3 rounded-lg border border-accent/30 bg-accent/[.06] p-3 text-sm">
+              <div className="mb-1 font-semibold">Proposed workspace</div>
               <div>{workspace.task} · {workspace.duration} min</div>
-              <div className="text-white/60">Tabs: {workspace.urls.join(", ")}</div>
-              <ol className="mt-1 list-decimal pl-5">{workspace.outline.map((o) => <li key={o}>{o}</li>)}</ol>
+              <div className="text-mut">Tabs: {workspace.urls.join(", ")}</div>
+              <ol className="mt-1 list-decimal pl-5 text-ink2">{workspace.outline.map((o) => <li key={o}>{o}</li>)}</ol>
+              <div className="mt-2 text-xs text-mut">Waits for you to confirm on your laptop.</div>
             </div>
           )}
         </div>
         <div className="card flex flex-col">
-          <h3 className="mb-2 font-semibold">Text Bodi <span className="label-sim ml-1">Simulated chat</span></h3>
-          <div className="mb-3 flex-1 space-y-2 overflow-y-auto rounded-xl bg-black/30 p-3 text-sm" style={{ maxHeight: 280, minHeight: 200 }}>
+          <h3 className="mb-3">2. Or text Bodi</h3>
+          <div className="well mb-3 flex-1 space-y-2 overflow-y-auto p-3 text-sm" style={{ maxHeight: 280, minHeight: 200 }}>
             {chat.map((c, i) => (
               <div key={i} className={c.from === "you" ? "text-right" : ""}>
-                <span className={`inline-block max-w-[85%] rounded-2xl px-3 py-1.5 ${c.from === "you" ? "bg-accent text-[#0E2430]" : "bg-white/10"}`}>{c.text}</span>
+                <span className={`inline-block max-w-[85%] rounded-2xl px-3 py-1.5 text-left ${c.from === "you" ? "bg-accent text-[#0D2219]" : "bg-white/[.08]"}`}>{c.text}</span>
               </div>
             ))}
           </div>
@@ -91,10 +86,10 @@ export default function Demo() {
           </form>
         </div>
         <div className="card">
-          <h3 className="mb-2 font-semibold">Demo activity</h3>
-          {events.length === 0 ? <p className="text-sm text-white/50">Press a button to see what Bodi records.</p> : (
-            <ul className="space-y-1.5 text-sm">
-              {events.map((e) => <li key={e.id}><span className="text-white/40">{e.at}</span> {describe(e)}</li>)}
+          <h3 className="mb-3">What Bodi records</h3>
+          {events.length === 0 ? <p className="text-sm text-mut">Nothing yet. Try a button or send a text.</p> : (
+            <ul className="space-y-2 text-sm">
+              {events.map((e) => <li key={e.id}><span className="mr-2 text-mut tabular-nums">{e.at}</span>{describe(e)}</li>)}
             </ul>
           )}
         </div>

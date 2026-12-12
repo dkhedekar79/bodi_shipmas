@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bodi settings</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body{max-width:640px;margin:0 auto;padding:32px 24px 64px;display:flex;flex-direction:column;gap:18px}
+    header{display:flex;gap:12px;align-items:center}
+    header h1{font-size:26px;margin-top:4px}
+    .stack{display:flex;flex-direction:column;gap:10px}
+    textarea{min-height:140px}
+    .lists{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .lists label{display:flex;flex-direction:column;gap:6px;font-size:13px}
+    .saved{color:var(--mint);font-size:12.5px}
+    dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13.5px}
+    dt{color:var(--mut)}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="../art/brand-app-icon-256.webp" alt="" width="40" height="40" style="border-radius:10px">
+    <div><span class="eyebrow">Bodi</span><h1>Settings</h1></div>
+  </header>
+
+  <section class="card stack">
+    <span class="label">How Bodi judges sites</span>
+    <p class="hint">During a focus block Bodi looks at what each page is about (title, search, video channel) and how you're using it (Shorts and feeds, jumping between videos, fast scrolling), and compares that with your task. A revision video for your subject is fine; endless scrolling or random videos aren't. If it isn't sure, it asks you. This all happens in your browser; Bodi only sends the site's domain to your session when something is off task.</p>
+    <label class="toggle"><span><b>Ask Bodi's AI about unclear pages</b><small>Sends the page title, search and channel (never the full URL or page content) to your Bodi backend, only for pages the local rules can't decide, during a focus block.</small></span><input type="checkbox" id="smartAI"></label>
+  </section>
+
+  <section class="card stack">
+    <span class="label">When a page is off task…</span>
+    <label class="choice"><input type="radio" name="mode" value="block"><b>Block it</b><span>Bodi shows a “locked in” page with the reasons. One click if it really is for your task.</span></label>
+    <label class="choice"><input type="radio" name="mode" value="nudge"><b>Just nudge me</b><span>The page stays open and a small Bodi card explains why it looks off task.</span></label>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Your rules (these always win)</span>
+    <p class="hint">One domain per line. Subdomains count too.</p>
+    <div class="lists">
+      <label><b>Always allow</b><textarea class="field mono" id="allowList" spellcheck="false" placeholder="khanacademy.org"></textarea></label>
+      <label><b>Always block</b><textarea class="field mono" id="blockList" spellcheck="false" placeholder="tiktok.com"></textarea></label>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn pri sm" id="save">Save lists</button>
+      <span class="saved" id="saved" hidden>Saved</span>
+    </div>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Bodi Vision</span>
+    <p class="hint">Optional on-device phone detection with your webcam. Thresholds and tracking options live on the Vision page.</p>
+    <div><button class="btn sm" id="vision">Open Bodi Vision</button></div>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Connection</span>
+    <dl>
+      <dt>Status</dt><dd id="conn">–</dd>
+      <dt>Session</dt><dd id="ses">–</dd>
+      <dt>Backend</dt><dd><a id="site" target="_blank">usebodi.vercel.app</a></dd>
+      <dt>AI</dt><dd>Runs on the Bodi backend. No key is stored in this extension.</dd>
+    </dl>
+    <div><button class="btn danger sm" id="unpair" hidden>Unpair this browser</button></div>
+  </section>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

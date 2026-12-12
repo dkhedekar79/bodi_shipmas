@@ -1,5 +1,5 @@
 // Pure, client-safe command schema, validation and rule-based planner.
-export type CommandType = "setup_workspace" | "start_focus" | "start_break" | "stop_focus";
+export type CommandType = "setup_workspace" | "start_focus" | "start_break" | "stop_focus" | "agent_task";
 export interface Command { type: CommandType; payload: Record<string, unknown>; }
 export type PlanResult = { ok: true; command: Command } | { ok: false; clarification: string };
 
@@ -44,6 +44,11 @@ export function validateCommand(type: unknown, payload: unknown): Command {
     }
     case "start_break": return { type, payload: { duration: dur(p.duration ?? 5, 1, 30) } };
     case "stop_focus": return { type, payload: {} };
+    case "agent_task": {
+      // Free-form request for the Bodi agent; the paired extension runs the tool loop (see lib/agent.ts).
+      const text = cleanText(p.text, 1000); if (!text) throw "text required";
+      return { type, payload: { text } };
+    }
     default: throw "unsupported command type";
   }
 }
@@ -71,7 +76,7 @@ export function rulePlan(text: string, contextTask?: string): PlanResult {
   const t = raw.toLowerCase();
   if (!t) return { ok: false, clarification: "Send something like: Start my history essay for 25 minutes." };
   if (/^(stop|end|quit|cancel)\b|\bstop (focus|session|timer)\b/.test(t)) return { ok: true, command: { type: "stop_focus", payload: {} } };
-  const mins = /(\d{1,3})\s*(?:min|mins|minutes|m)\b/.exec(t);
+  const mins = /(\d{1,3})\s*(?:min(?:ute)?s?|m)\b/.exec(t);
   const hours = /(\d)\s*(?:h|hr|hrs|hour|hours)\b/.exec(t);
   let duration = mins ? +mins[1] : hours ? +hours[1] * 60 : undefined;
   if (/\bbreak\b/.test(t) && !/\b(start|begin|help)\b.*\b(essay|work|study)/.test(t)) {
@@ -82,7 +87,7 @@ export function rulePlan(text: string, contextTask?: string): PlanResult {
     return { ok: false, clarification: "I can start, pause for a break, or stop. Try: Start my history essay for 25 minutes." };
   }
   let task = raw
-    .replace(/(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hour|hours)\b/gi, "")
+    .replace(/(\d{1,3})\s*(min(?:ute)?s?|m|h|hr|hrs|hour|hours)\b/gi, "")
     .replace(/\b(please|can you|could you|help me|i want to|i need to|let'?s|start|begin|work on|focus on|lock in on|lock in|give me|for|on|my|a|the|me|of|timer|session|now)\b/gi, " ")
     .replace(/[.!?,]/g, " ").replace(/\s+/g, " ").trim();
   if (!task) task = contextTask || "Focus session";
