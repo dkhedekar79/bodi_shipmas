@@ -80,12 +80,15 @@ export async function notify(sessionId: string, kind: string, text: string, conn
     (!connectionId || c.id === connectionId));
   const enabled = phone?.messaging_channel === "whatsapp" ? whatsappEnabled() : liveMessaging();
   if (!phone || !enabled) {
-    await feed(sessionId, "reminder", { kind, text, delivery: "simulated", reason: !phone ? "no_verified_phone" : "live_messaging_off" });
+    const reason = !phone ? "no_verified_phone" : "live_messaging_off";
+    await db().recordWebhook("outbound", `simulated:${reason}`).catch(() => undefined);
+    await feed(sessionId, "reminder", { kind, text, delivery: "simulated", reason });
     return;
   }
   const r = phone.messaging_channel && phone.messaging_chat_id
     ? await replyInChat(phone.messaging_channel, phone.messaging_chat_id, text)
     : await send(phone.phone_e164!, text);
+  await db().recordWebhook("outbound", r.ok ? "sent" : `failed:${r.error ?? "unknown"}`).catch(() => undefined);
   await feed(sessionId, "reminder", { kind, text, delivery: r.ok ? "sent" : "failed", error: r.ok ? undefined : r.error });
 }
 
