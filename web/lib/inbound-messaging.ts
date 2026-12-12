@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
-import { verifyWebhook, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers } from "@/lib/messaging";
+import { verifyWebhook, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
 import { planWeb } from "@/lib/web-planner";
 import { validateCommand } from "@/lib/planner";
@@ -32,10 +32,23 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
       !verifyWebhook(raw, req.headers, secret)) throw new HttpError(401, "invalid_signature");
   let event: unknown;
   try { event = JSON.parse(raw); } catch { throw new HttpError(400, "invalid_json"); }
+  const deliveryId = req.headers.get("webhook-id")?.replace(/[^\w-]/g, "").slice(0, 80);
+  const ignored = (reason: string) => {
+    console.info("linq_webhook_ignored", { channel, deliveryId, reason });
+    return json({ ok: true, ignored: reason });
+  };
   const inbound = isMessages ? parseInbound(event) : parseWhatsAppInbound(event);
-  if (!inbound) return json({ ok: true, ignored: true });
+  if (!inbound) {
+    const envelope = event as { event_type?: string; type?: string } | null;
+    if (envelope?.event_type === "message.received" || envelope?.type === "message.received") {
+      return ignored("unsupported_message");
+    }
+    return json({ ok: true, ignored: true });
+  }
   const recipient = messagingNumbers()[channel];
-  if (recipient && recipient !== inbound.recipient) return json({ ok: true, ignored: "other_line" });
+  if (recipient === inbound.address) return ignored("own_line");
+  if (recipient && recipient !== inbound.recipient &&
+      (!isMessages || !await isLinqDirectChatFor(inbound.chatId, recipient, inbound.address))) return ignored("other_line");
   if (process.env.MS_INGEST_KEY) after(() => trackShipmasUser(inbound.phone ?? inbound.address));
 
   const store = db();
@@ -45,18 +58,23 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
   const now = new Date().toISOString();
   const sendReply = async (response: string) => {
     const result = await replyInChat(channel, inbound.chatId, response, inbound.eventId);
-    if (!result.ok) throw new HttpError(502, "reply_failed");
+    if (!result.ok) {
+      console.warn("linq_reply_failed", { channel, deliveryId, error: result.error });
+      throw new HttpError(502, "reply_failed");
+    }
   };
 
   if (/^connect\b/i.test(text)) {
     const code = /^connect\s+([a-z0-9-]+)$/i.exec(text)?.[1];
     const normalized = normalizePairingCode(code);
     const allowed = (process.env.PREVERIFIED_PHONES || "").split(",").map(s => s.trim()).filter(Boolean);
-    if (!recipient || !normalized || (allowed.length && !allowed.includes(inbound.phone ?? ""))) {
-      return json({ ok: true, ignored: "invalid_invite" });
+    if (!recipient) return ignored("line_unconfigured");
+    if (allowed.length && !allowed.includes(inbound.phone ?? "")) return ignored("phone_not_allowlisted");
+    const linked = normalized ? await store.claimPhoneInvite(phoneInviteHash(normalized), inbound) : null;
+    if (!linked) {
+      await sendReply("That Bodi code couldn’t be used. Open Connect phone in Bodi to get a fresh QR, then send the new CONNECT message.");
+      return ignored("invalid_invite");
     }
-    const linked = await store.claimPhoneInvite(phoneInviteHash(normalized), inbound);
-    if (!linked) return json({ ok: true, ignored: "invalid_invite" });
     if (!(await store.hasEvent(linked.session_id, receivedId))) {
       await sendReply("You’re connected to Bodi. Tell me what you want to revise or work on. Send STOP any time to disconnect.");
       await store.insertEvent({
@@ -70,11 +88,11 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
   try {
   const phone = await store.activePhoneByAddress(channel, inbound.address) ??
     (isMessages && inbound.phone ? await store.activePhoneByE164(inbound.phone) : null);
-  if (!phone?.verified_at) return json({ ok: true, ignored: "unverified_sender" });
+  if (!phone?.verified_at) return ignored("unverified_sender");
   const session = await store.sessionById(phone.session_id);
   if (!session || session.expires_at <= now) {
     await sendReply("This Bodi session has ended. Open Bodi in Chrome and connect your phone again to keep texting me.");
-    return json({ ok: true, ignored: "expired" });
+    return ignored("expired");
   }
   sessionId = session.id;
   if (await store.hasEvent(session.id, receivedId)) return json({ ok: true, duplicate: true });

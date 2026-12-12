@@ -17,6 +17,7 @@ const chatId = randomUUID();
 const transcript: { url: string; text: string; key: string }[] = [];
 const prompts: Record<string, unknown>[] = [];
 let providerStatus: number;
+let chatLine: string;
 
 function inbound(text: string) {
   return {
@@ -98,9 +99,13 @@ beforeEach(() => {
   vi.stubEnv("MS_INGEST_KEY", "");
   vi.stubEnv("SUPABASE_URL", "");
   providerStatus = 201;
+  chatLine = bodiLine;
   transcript.length = 0;
   prompts.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
+    if (url === `https://api.linqapp.com/api/partner/v3/chats/${chatId}`) {
+      return Response.json({ is_group: false, handles: [{ handle: chatLine, is_me: true }, { handle: phone, is_me: false }] });
+    }
     const body = JSON.parse(opts.body);
     if (url === "https://api.groq.com/openai/v1/chat/completions") {
       expect(body.model).toBe("openai/gpt-oss-20b");
@@ -183,7 +188,7 @@ describe("Linq to Nebius to Chrome", () => {
     const event = inbound("Help me revise");
     expect((await receive(event, Buffer.alloc(32, 2))).status).toBe(401);
     event.data.chat.is_group = true;
-    expect((await (await receive(event)).json()).ignored).toBe(true);
+    expect((await (await receive(event)).json()).ignored).toBe("unsupported_message");
     event.data.chat.is_group = false;
     event.data.sender_handle.handle = "+447700900999";
     expect((await (await receive(event)).json()).ignored).toBe("unverified_sender");
@@ -204,7 +209,40 @@ describe("Linq to Nebius to Chrome", () => {
     secondSender.data.sender_handle.handle = "+447700900815";
     expect((await (await receive(secondSender)).json()).ignored).toBe("invalid_invite");
     expect((await db().activePhoneByAddress("messages", phone))?.session_id).toBe(session.sessionId);
-    expect(transcript).toHaveLength(1);
+    expect(transcript.filter(reply => reply.text.includes("connected to Bodi"))).toHaveLength(1);
+    expect(transcript.filter(reply => reply.text.includes("fresh QR"))).toHaveLength(2);
+  });
+
+  it("links the phone from the older Linq v3 webhook envelope", async () => {
+    vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    const fresh = inbound(`CONNECT ${await session.invite()}`);
+    const event = {
+      ...fresh,
+      webhook_version: "2025-01-01",
+      data: {
+        chat_id: chatId, is_group: false, is_from_me: false,
+        from: phone, recipient_handle: { handle: bodiLine },
+        message: { id: fresh.data.id, parts: fresh.data.parts },
+      },
+    };
+    const response = await deliver(webhook, event, event.event_id);
+    expect(await response.json()).toMatchObject({ connected: true });
+    expect(transcript[0].text).toContain("connected to Bodi");
+  });
+
+  it("uses Linq's chat record when the webhook omits the Bodi line", async () => {
+    vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    const code = await session.invite();
+    const fresh = inbound(`CONNECT ${code}`);
+    const event = { ...fresh, data: { ...fresh.data, chat: { ...fresh.data.chat, owner_handle: null } } };
+    chatLine = "+15550101235";
+    expect(await (await deliver(webhook, event, event.event_id)).json()).toMatchObject({ ignored: "other_line" });
+    expect(transcript).toEqual([]);
+    chatLine = bodiLine;
+    expect(await (await deliver(webhook, event, event.event_id)).json()).toMatchObject({ connected: true });
+    expect(transcript[0].text).toContain("connected to Bodi");
   });
 
   it("links WhatsApp using its signed customer identity and sends the plan back in that chat", async () => {

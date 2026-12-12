@@ -36,7 +36,7 @@ export default function PhoneSetup({ numbers }: { numbers: { messages: string | 
             )}
             {numbers.messages && (
               <>
-                <label htmlFor="connect-message" className="block text-sm text-ink2">Copy this message and paste it into Apple Messages.</label>
+                <label htmlFor="connect-message" className="block text-sm text-ink2">Copy this message and send it to {numbers.messages} in Apple Messages.</label>
                 <input id="connect-message" className="input font-mono text-sm" value={message} readOnly onFocus={event => event.currentTarget.select()} />
                 <button className="btn-ghost w-full" onClick={async () => {
                   try { await navigator.clipboard.writeText(message); setCopyNote("Copied. Paste it in Messages and send."); }
