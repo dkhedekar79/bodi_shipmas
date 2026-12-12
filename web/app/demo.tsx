@@ -75,7 +75,7 @@ export default function Demo() {
           <div className="well mb-3 flex-1 space-y-2 overflow-y-auto p-3 text-sm" style={{ maxHeight: 280, minHeight: 200 }}>
             {chat.map((c, i) => (
               <div key={i} className={c.from === "you" ? "text-right" : ""}>
-                <span className={`inline-block max-w-[85%] rounded-2xl px-3 py-1.5 text-left ${c.from === "you" ? "bg-accent text-white" : "bg-violet-100"}`}>{c.text}</span>
+                <span className={`inline-block max-w-[85%] rounded-2xl px-3 py-1.5 text-left ${c.from === "you" ? "bg-accent text-white" : "bg-[#e3f1f2] text-foreground"}`}>{c.text}</span>
               </div>
             ))}
           </div>
