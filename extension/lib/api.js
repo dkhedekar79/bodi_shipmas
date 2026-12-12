@@ -25,6 +25,7 @@ async function call(path, { method = "GET", token, body } = {}) {
 
 export const api = {
   createSession: (task, duration) => call("/session", { method: "POST", body: { task, duration } }),
+  judge: (token, body) => call("/judge", { method: "POST", token, body }),
   plan: (webToken, text) => call("/plan", { method: "POST", token: webToken, body: { text } }),
   pair: (pairingCode) => call("/pair", { method: "POST", body: { pairingCode } }),
   session: (token) => call("/session", { token }),
