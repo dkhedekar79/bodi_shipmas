@@ -115,6 +115,12 @@ beforeEach(() => {
       }
       const prompt = JSON.parse(body.messages[1].content);
       prompts.push(prompt);
+      if (String(body.messages[0].content).startsWith("You are Bodi, texting")) {
+        const casual = /^(hi|hey|thanks)/i.test(prompt.message);
+        return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify(casual
+          ? { act: false, reply: "hey! how's the revision going?" }
+          : { act: true, reply: "on it, setting up cell bio for you 🧬" }) } }] });
+      }
       return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify({
         type: "setup_workspace", payload: {
           task: "Cell biology revision", duration: prompt.message.includes("20") ? 20 : 30,
@@ -150,37 +156,26 @@ describe("Linq to Nebius to Chrome", () => {
     expect(transcript.map(message => message.text)).toEqual([text]);
   });
 
-  it("texts a revision draft, updates it and queues a single command only after READY", async () => {
+  it("chats like a friend and sends real requests straight to Chrome", async () => {
     const commands = await pairFixture();
-    expect((await receive(inbound("Help me revise cell biology"))).status).toBe(200);
-    expect(transcript[0].text).toContain("Draw and label a cell");
-    expect(transcript[0].text).toContain("Reply READY");
+    expect((await receive(inbound("hi"))).status).toBe(200);
+    expect(transcript[0].text).toBe("hey! how's the revision going?");
     expect(await commands()).toEqual([]);
-
-    expect((await receive(inbound("Make it 20 minutes"))).status).toBe(200);
-    expect(prompts[1].previousPlan).toMatchObject({ payload: { duration: 30 } });
-    expect(transcript[1].text).toContain("20 min");
-    const readyEvent = inbound("READY");
-    expect((await receive(readyEvent)).status).toBe(200);
-    expect((await (await receive(readyEvent)).json()).duplicate).toBe(true);
-    expect((await receive(inbound("READY"))).status).toBe(200);
-    expect(await commands()).toMatchObject([
-      { type: "setup_workspace", source: "sms", status: "pending", payload: { duration: 20 } },
-    ]);
-    expect(prompts).toHaveLength(2);
-    expect(transcript).toHaveLength(4);
+    expect((await receive(inbound("Help me revise cell biology"))).status).toBe(200);
+    expect(transcript[1].text).toBe("on it, setting up cell bio for you 🧬");
+    expect(await commands()).toMatchObject([{ type: "agent_task", source: "sms", payload: { text: "Help me revise cell biology" } }]);
+    expect(prompts[1]).toMatchObject({ message: "Help me revise cell biology", task: "Current task" });
   });
 
-  it("retries a failed reply with the same idempotency key and saved draft", async () => {
+  it("retries a failed reply with the same idempotency key without queuing twice", async () => {
     const commands = await pairFixture();
     const event = inbound("Plan a block to revise cell biology");
     providerStatus = 503;
     expect((await receive(event)).status).toBe(502);
     providerStatus = 201;
     expect((await receive(event)).status).toBe(200);
-    expect(transcript[0]).toEqual(transcript[1]);
-    expect(prompts).toHaveLength(1);
-    expect(await commands()).toEqual([]);
+    expect(transcript[0].key).toBe(transcript[1].key);
+    expect(await commands()).toHaveLength(1);
   });
 
   it("leaves invalid signatures, groups and unknown senders outside the planner", async () => {
@@ -267,9 +262,8 @@ describe("Linq to Nebius to Chrome", () => {
     expect((await (await send(`CONNECT ${code}`)).json()).connected).toBe(true);
     expect((await db().activePhoneByAddress("whatsapp", "user_opaque"))?.session_id).toBe(session.sessionId);
     expect((await send("Help me revise cell biology")).status).toBe(200);
-    expect(transcript[1]).toMatchObject({ text: expect.stringContaining("Reply READY"), key: expect.stringMatching(/^bodi-/) });
-    expect((await send("READY")).status).toBe(200);
-    expect(await session()).toMatchObject([{ type: "setup_workspace", source: "sms" }]);
+    expect(transcript[1]).toMatchObject({ text: "on it, setting up cell bio for you 🧬", key: expect.stringMatching(/^bodi-/) });
+    expect(await session()).toMatchObject([{ type: "agent_task", source: "sms" }]);
   });
 
   it("runs a direct phone request through the Groq agent and texts its reply to the linked chat", async () => {

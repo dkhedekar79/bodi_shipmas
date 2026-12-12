@@ -4,15 +4,12 @@ import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
-import { planWeb } from "@/lib/web-planner";
-import { validateCommand } from "@/lib/planner";
+import { triageText } from "@/lib/chat-triage";
 import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
 import { trackShipmasUser } from "@/lib/shipmas";
 
 const optOut = /^(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)$/i;
 const ready = /^ready[.!]?$/i;
-const planningRequest = /\b(?:plan|revise|revision|study|prep|prepare|focus)\b/i;
-const draftEdit = /\b(?:make it|change|instead|extend|shorten|add|remove)\b/i;
 const unpaired = "Pair your Chrome extension on the Bodi website, then text READY when you want to queue the workspace.";
 
 function commandReply(command: CommandRow): string {
@@ -148,38 +145,23 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     const existing = await store.smsCommand(session.id, providerMessageId);
     if (existing) {
       response = commandReply(existing);
-    } else if (!planningRequest.test(text) && !(previous?.status === "draft" && draftEdit.test(text))) {
-      if (!activeExtension(await store.listConnections(session.id))) {
-        response = "Pair your Chrome extension on Bodi to send it requests. You can text me to plan your revision while you get set up.";
+    } else {
+      // Talk like a friend first; only send work to the laptop when the text actually asks for something.
+      const recentMessages = (await store.listEvents(session.id, 20)).filter((e) => e.type === "agent_reply" && typeof e.data?.reply === "string")
+        .slice(0, 3).map((e) => String(e.data.reply).slice(0, 200));
+      const active = session.status === "active" || session.status === "break";
+      const triage = await triageText(text, { task: active ? session.task : null, status: session.status, recentMessages });
+      if (!triage.act) {
+        response = triage.reply;
+      } else if (!activeExtension(await store.listConnections(session.id))) {
+        response = `${triage.reply} …actually your laptop isn't paired yet. Open Bodi on it and connect the Chrome extension, then text me again.`;
       } else {
         const command = await store.insertCommand({
           session_id: session.id, type: "agent_task", payload: { text, replyConnectionId: phone.id }, source: "sms",
           expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: providerMessageId,
         });
         await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: "agent" });
-        response = commandReply(command);
-      }
-    } else {
-      const context = previous && previous.expires_at > now ? validateCommand(previous.type, previous.payload) : undefined;
-      const proposed = await planWeb(text, session.task, context);
-      if (proposed.simulated) {
-        response = "Bodi’s planner is temporarily unavailable. Please try again shortly.";
-      } else if (!proposed.ok) {
-        response = proposed.clarification;
-      } else {
-        const { type, payload } = proposed.command;
-        const draft = type === "setup_workspace" || type === "start_focus";
-        if (draft || activeExtension(await store.listConnections(session.id))) {
-          const command = await store.insertCommand({
-            session_id: session.id, type, payload, source: "sms", status: draft ? "draft" : "pending",
-            expires_at: draft ? session.expires_at : new Date(Date.now() + 5 * 60_000).toISOString(),
-            provider_message_id: providerMessageId,
-          });
-          if (!draft) await feed(session.id, "command_queued", { id: command.id, type, source: "sms", engine: proposed.engine });
-          response = commandReply(command);
-        } else {
-          response = "Pair the Chrome extension on the Bodi website, then send that request again.";
-        }
+        response = triage.reply || commandReply(command);
       }
     }
   }
