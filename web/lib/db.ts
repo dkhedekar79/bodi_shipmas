@@ -21,9 +21,11 @@ export interface EventRow {
 }
 export interface CommandRow {
   id: string; session_id: string; type: string; payload: Record<string, unknown>;
-  status: "pending" | "executed" | "failed"; source: string; created_at: string; expires_at: string;
+  status: "draft" | "pending" | "executed" | "failed"; source: string; created_at: string; expires_at: string;
   acked_at: string | null; error: string | null; provider_message_id: string | null;
 }
+type NewCommand = Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | "status"> &
+  { status?: "draft" | "pending" };
 
 export interface Store {
   kind: "supabase" | "memory";
@@ -46,8 +48,12 @@ export interface Store {
   activePhoneByE164(e164: string): Promise<ConnectionRow | null>;
   /** Insert event; returns false on duplicate (session_id,event_id). */
   insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
+  hasEvent(sessionId: string, eventId: string): Promise<boolean>;
   listEvents(sessionId: string, limit: number): Promise<EventRow[]>;
-  insertCommand(r: Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | "status">): Promise<CommandRow>;
+  insertCommand(r: NewCommand): Promise<CommandRow>;
+  smsCommand(sessionId: string, providerMessageId: string): Promise<CommandRow | null>;
+  latestSmsPlan(sessionId: string, verifiedAt: string): Promise<CommandRow | null>;
+  queueSmsDraft(sessionId: string, id: string, nowIso: string, expiresIso: string): Promise<boolean>;
   pendingCommands(sessionId: string, nowIso: string): Promise<CommandRow[]>;
   getCommand(sessionId: string, id: string): Promise<CommandRow | null>;
   /** Pending -> executed/failed once. Returns updated row or null if not pending. */
@@ -108,11 +114,34 @@ class SupaStore implements Store {
     if (res.error) { if (res.error.code === "23505") return false; throw new Error(res.error.message); }
     return true;
   }
+  async hasEvent(sid: string, eid: string) {
+    return !!this.one(await this.sb.from("events").select("id").eq("session_id", sid).eq("event_id", eid).limit(1));
+  }
   async listEvents(sid: string, limit: number) {
     const r = await this.sb.from("events").select().eq("session_id", sid).order("created_at", { ascending: false }).limit(limit);
     if (r.error) throw new Error(r.error.message); return r.data as EventRow[];
   }
-  async insertCommand(r: any) { return this.one<CommandRow>(await this.sb.from("commands").insert(r).select().single())!; }
+  async insertCommand(r: NewCommand) {
+    if (!r.provider_message_id) return this.one<CommandRow>(await this.sb.from("commands").insert(r).select().single())!;
+    const saved = this.one<CommandRow>(await this.sb.from("commands")
+      .upsert(r, { onConflict: "provider_message_id", ignoreDuplicates: true }).select());
+    const command = saved ?? await this.smsCommand(r.session_id, r.provider_message_id);
+    if (!command) throw new Error("Cannot read SMS command for this session.");
+    return command;
+  }
+  async smsCommand(sid: string, messageId: string) {
+    return this.one<CommandRow>(await this.sb.from("commands").select().eq("session_id", sid)
+      .eq("provider_message_id", messageId).limit(1));
+  }
+  async latestSmsPlan(sid: string, verifiedAt: string) {
+    return this.one<CommandRow>(await this.sb.from("commands").select().eq("session_id", sid).eq("source", "sms")
+      .in("type", ["setup_workspace", "start_focus"]).gte("created_at", verifiedAt)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1));
+  }
+  async queueSmsDraft(sid: string, id: string, now: string, expires: string) {
+    return !!this.one(await this.sb.from("commands").update({ status: "pending", expires_at: expires })
+      .eq("session_id", sid).eq("id", id).eq("status", "draft").gt("expires_at", now).select("id"));
+  }
   async pendingCommands(sid: string, now: string) {
     const r = await this.sb.from("commands").select().eq("session_id", sid).eq("status", "pending").gt("expires_at", now).order("created_at", { ascending: true }).limit(20);
     if (r.error) throw new Error(r.error.message); return r.data as CommandRow[];
@@ -161,8 +190,35 @@ class MemStore implements Store {
     if (this.m.events.some((e) => e.session_id === r.session_id && e.event_id === r.event_id)) return false;
     this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;
   }
+  async hasEvent(sid: string, eid: string) { return this.m.events.some((e) => e.session_id === sid && e.event_id === eid); }
   async listEvents(sid: string, limit: number) { return this.m.events.filter((e) => e.session_id === sid).slice(-limit).reverse(); }
-  async insertCommand(r: any) { const c = { ...r, id: randomUUID(), created_at: this.now(), acked_at: null, error: null, status: "pending" }; this.m.cmds.set(c.id, c); return { ...c }; }
+  async insertCommand(r: NewCommand) {
+    if (r.provider_message_id) {
+      for (const c of this.m.cmds.values()) {
+        if (c.provider_message_id !== r.provider_message_id) continue;
+        if (c.session_id !== r.session_id) throw new Error("Cannot read SMS command for this session.");
+        return { ...c };
+      }
+    }
+    const c: CommandRow = { ...r, id: randomUUID(), created_at: this.now(), acked_at: null, error: null, status: r.status ?? "pending" };
+    this.m.cmds.set(c.id, c);
+    return { ...c };
+  }
+  async smsCommand(sid: string, messageId: string) {
+    const c = [...this.m.cmds.values()].find((c) => c.session_id === sid && c.provider_message_id === messageId);
+    return c ? { ...c } : null;
+  }
+  async latestSmsPlan(sid: string, verifiedAt: string) {
+    const c = [...this.m.cmds.values()].findLast((c) => c.session_id === sid && c.source === "sms" &&
+      (c.type === "setup_workspace" || c.type === "start_focus") && c.created_at >= verifiedAt);
+    return c ? { ...c } : null;
+  }
+  async queueSmsDraft(sid: string, id: string, now: string, expires: string) {
+    const c = this.m.cmds.get(id);
+    if (!c || c.session_id !== sid || c.status !== "draft" || c.expires_at <= now) return false;
+    Object.assign(c, { status: "pending", expires_at: expires });
+    return true;
+  }
   async pendingCommands(sid: string, now: string) { return [...this.m.cmds.values()].filter((c) => c.session_id === sid && c.status === "pending" && c.expires_at > now); }
   async getCommand(sid: string, id: string) { const c = this.m.cmds.get(id); return c && c.session_id === sid ? { ...c } : null; }
   async ackCommand(sid: string, id: string, status: any, error: string | null, now: string) {

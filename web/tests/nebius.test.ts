@@ -75,6 +75,12 @@ describe("Nebius planner (mocked)", () => {
     await expect(planWithNebius("x", undefined, { env: ENV, fetchImpl: f as unknown as typeof fetch, now })).rejects.toMatchObject({ code: "http_error" });
   });
 
+  it("reports exhausted Token Factory credits separately from generic HTTP failures", async () => {
+    const f = mockFetch({ error: { code: "credit_balance_exhausted" } }, { status: 402 });
+    await expect(planWithNebius("x", undefined, { env: ENV, fetchImpl: f }))
+      .rejects.toMatchObject({ code: "credits_exhausted" });
+  });
+
   it("failure: network error and empty content", async () => {
     const boom = vi.fn(async () => { throw new TypeError("fetch failed"); });
     await expect(planWithNebius("x", undefined, { env: ENV, fetchImpl: boom as unknown as typeof fetch, now })).rejects.toMatchObject({ code: "network_error" });

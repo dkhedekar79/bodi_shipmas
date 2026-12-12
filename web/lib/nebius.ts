@@ -1,8 +1,9 @@
 // Server-only Nebius Token Factory adapter (modelled on nerdconf/shipmas-starter nebius-open).
 // Never import from a "use client" file: it reads NEBIUS_API_KEY.
-import { validateCommand, type PlanResult } from "./planner";
+import { validateCommand, type Command, type PlanResult } from "./planner";
 
 export const NEBIUS_DEFAULT_BASE_URL = "https://api.tokenfactory.nebius.com/v1";
+export const NEBIUS_DEFAULT_MODEL = "zai-org/GLM-5.4";
 const PLACEHOLDERS = new Set(["", "your-nebius-api-key", "your-active-nebius-model-id"]);
 
 export interface NebiusConfig { apiKey: string; baseURL: string; model: string; }
@@ -16,26 +17,54 @@ export interface NebiusTelemetry {
   tokensPerSec: number | null;
 }
 export class NebiusError extends Error {
-  constructor(public code: "not_configured" | "http_error" | "timeout" | "malformed_output" | "network_error", message: string, public telemetry?: NebiusTelemetry) {
+  constructor(public code: "not_configured" | "http_error" | "credits_exhausted" | "timeout" | "malformed_output" | "network_error", message: string, public telemetry?: NebiusTelemetry) {
     super(message);
   }
 }
 
 export function getNebiusConfig(env: Record<string, string | undefined> = process.env): NebiusConfig | null {
   const apiKey = (env.NEBIUS_API_KEY || "").trim();
-  const model = (env.NEBIUS_MODEL_ID || "").trim();
-  if (PLACEHOLDERS.has(apiKey) || PLACEHOLDERS.has(model)) return null;
+  if (PLACEHOLDERS.has(apiKey)) return null;
+  const configuredModel = (env.NEBIUS_MODEL_ID || "").trim();
+  const model = PLACEHOLDERS.has(configuredModel) ? NEBIUS_DEFAULT_MODEL : configuredModel;
   return { apiKey, model, baseURL: (env.NEBIUS_BASE_URL || NEBIUS_DEFAULT_BASE_URL).trim().replace(/\/+$/, "") };
 }
 
 export const PLANNER_SYSTEM_PROMPT = `You are Bodi, a focus coach. Convert the user's message into exactly one allowed command.
 Return JSON only, no prose, no code fences: {"type": "...", "payload": {...}} or {"clarification": "..."}.
+For revision or work setup, choose setup_workspace with a specific, actionable outline and default to 25 minutes if unspecified.
+If previousPlan is present and the user requests a change, revise that plan and keep the parts they did not change.
 Allowed types:
-- setup_workspace: {"task": string <=200 chars, "duration": integer 1-90, "urls": up to 3 of ["https://docs.new","https://docs.google.com","https://en.wikipedia.org","https://scholar.google.com","https://www.khanacademy.org"], "outline": up to 6 short strings}
+- setup_workspace: {"task": string <=160 chars, "duration": integer 1-90, "urls": up to 3 https links on docs.new, docs.google.com or en.wikipedia.org, "outline": up to 6 short strings}
 - start_focus: {"task": string, "duration": integer 1-90}
 - start_break: {"duration": integer 1-30}
 - stop_focus: {}
 Do not execute code or claim anything was done. If the request is ambiguous or unsafe, return a clarification.`;
+
+const responseFormat = {
+  type: "json_schema",
+  json_schema: {
+    name: "bodi_plan",
+    schema: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["setup_workspace", "start_focus", "start_break", "stop_focus"] },
+        payload: {
+          type: "object",
+          properties: {
+            task: { type: "string" },
+            duration: { type: "integer" },
+            urls: { type: "array", items: { type: "string" } },
+            outline: { type: "array", items: { type: "string" } },
+          },
+          additionalProperties: false,
+        },
+        clarification: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+};
 
 /** Parse model text into a validated PlanResult; throws NebiusError("malformed_output"). */
 export function parseModelOutput(text: string): PlanResult {
@@ -56,10 +85,13 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >=
 export async function planWithNebius(
   text: string,
   contextTask: string | undefined,
-  opts: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number } = {},
+  opts: {
+    env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number;
+    now?: () => number; previousPlan?: Command;
+  } = {},
 ): Promise<{ result: PlanResult; telemetry: NebiusTelemetry }> {
   const cfg = getNebiusConfig(opts.env);
-  if (!cfg) throw new NebiusError("not_configured", "NEBIUS_API_KEY and NEBIUS_MODEL_ID are not set.");
+  if (!cfg) throw new NebiusError("not_configured", "NEBIUS_API_KEY is not set.");
   const f = opts.fetchImpl ?? fetch;
   const now = opts.now ?? (() => performance.now());
   const started = now();
@@ -68,14 +100,19 @@ export async function planWithNebius(
     res = await f(`${cfg.baseURL}/chat/completions`, {
       method: "POST",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 12_000),
+      redirect: "error",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0,
-        max_tokens: 400,
+        max_tokens: cfg.model === NEBIUS_DEFAULT_MODEL ? 1200 : 400,
+        ...(cfg.model === NEBIUS_DEFAULT_MODEL && { reasoning_effort: "none", response_format: responseFormat }),
         messages: [
           { role: "system", content: PLANNER_SYSTEM_PROMPT },
-          { role: "user", content: JSON.stringify({ message: text.slice(0, 500), currentTask: contextTask?.slice(0, 200) ?? null }) },
+          { role: "user", content: JSON.stringify({
+            message: text.slice(0, 500), currentTask: contextTask?.slice(0, 200) ?? null,
+            previousPlan: opts.previousPlan,
+          }) },
         ],
       }),
     });
@@ -84,6 +121,12 @@ export async function planWithNebius(
     throw new NebiusError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error", `Nebius request failed (${name}).`);
   }
   const latencyMs = Math.max(1, Math.round(now() - started));
+  if (res.status === 402) {
+    const error = await res.json().catch(() => null);
+    if (error?.error?.code === "credit_balance_exhausted") {
+      throw new NebiusError("credits_exhausted", "Nebius Token Factory credits are exhausted.");
+    }
+  }
   if (!res.ok) throw new NebiusError("http_error", `Nebius HTTP ${res.status}.`);
   let data: { model?: string; usage?: Record<string, unknown>; choices?: Array<{ message?: { content?: string } }> };
   try { data = await res.json(); } catch { throw new NebiusError("malformed_output", "Nebius response was not JSON."); }

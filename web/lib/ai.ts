@@ -1,5 +1,5 @@
 import "server-only";
-import { rulePlan, validateCommand, PlanResult } from "./planner";
+import { rulePlan, validateCommand, type Command, type PlanResult } from "./planner";
 import { getNebiusConfig, planWithNebius, NebiusError, NebiusTelemetry } from "./nebius";
 
 export type PlanMeta = {
@@ -12,12 +12,12 @@ export type PlanMeta = {
 export function aiConfigured() { return !!getNebiusConfig(); }
 
 /** Plan with Nebius Token Factory when configured; otherwise (or on failure) the labelled rule-based planner. */
-export async function plan(text: string, contextTask?: string): Promise<PlanResult & PlanMeta> {
+export async function plan(text: string, contextTask?: string, previousPlan?: Command): Promise<PlanResult & PlanMeta> {
   let fallbackReason: string | undefined;
   let telemetry: NebiusTelemetry | null = null;
   if (getNebiusConfig()) {
     try {
-      const r = await planWithNebius(text, contextTask);
+      const r = await planWithNebius(text, contextTask, { previousPlan });
       return { ...r.result, engine: "nebius", simulated: false, telemetry: r.telemetry };
     } catch (e) {
       const err = e as NebiusError;

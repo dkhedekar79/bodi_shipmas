@@ -6,10 +6,18 @@ Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the 
 - Root directory: `web`
 - Env vars (server only, never `NEXT_PUBLIC_`):
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
-  - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — optional; the planner runs on an open model via Nebius Token Factory. Otherwise a rule-based planner runs and every result is labelled *Simulated*.
+  - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — the planner runs on Nebius Token Factory. The model defaults to `zai-org/GLM-5.4`. The web demo labels rule-based fallback results *Simulated*.
   - `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, `LIVE_MESSAGING=true`, `PREVERIFIED_PHONES=+44...` — optional; otherwise texts are simulated and labelled.
   - `ALLOWED_EXTENSION_ORIGINS=chrome-extension://<id>` — optional; defaults to any chrome-extension origin (bearer tokens are the real auth).
 - Extension ZIP goes in `public/downloads/bodi-extension.zip`.
+
+### Enable live planning and texting
+
+1. Run [the Supabase schema](supabase/schema.sql) in the SQL editor and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on Vercel. Run the schema again if the tables were created before the SMS draft status was added. The webhook, phone verification and Chrome command polling need the same database.
+2. Set `NEBIUS_API_KEY` to a Token Factory key on a project with available inference credit. Set `NEBIUS_MODEL_ID` only if you choose another model. The model list can succeed when inference credit is exhausted. Redeploy and run a plan at [the open-model demo](https://usebodi.vercel.app/#open-model). Confirm that the result shows Nebius with a model name and measured token usage. The demo response reports `fallbackReason: "credits_exhausted"` when Token Factory rejects inference for insufficient credits. [Nebius billing and promo codes](https://docs.tokenfactory.nebius.com/other-capabilities/billing)
+3. Choose the Bodi line in Linq and create a subscription for `message.received` at `https://usebodi.vercel.app/api/webhooks/linq?version=2026-02-03`. Save the returned signing secret as `LINQ_WEBHOOK_SECRET`. Add `LINQ_API_KEY` and set `LIVE_MESSAGING=true` in Vercel. Optionally set `PREVERIFIED_PHONES` to a comma-separated list of demo numbers in E.164 format. The allowlist still requires each phone to verify its one-time code. [Linq webhook setup](https://docs.linqapp.com/channel/imessage/guides/webhooks/)
+4. Redeploy and check [Bodi status](https://usebodi.vercel.app/api/status) for `database: "supabase"`, `aiPlanner: "nebius"`, `liveMessaging: true` and `inboundSms: true`. Status reports configuration. Verify delivery with a real test phone.
+5. Start a Bodi session, pair Chrome and verify the test phone. Text the Bodi line “Help me revise cell biology for 30 minutes.” It should reply in the same chat with a draft. Text “Make it 20 minutes,” then `READY`. Check that Chrome gets a single workspace request and opens it after desktop confirmation. Drafts and queued focus plans expire when the guest session expires.
 
 ## API
 See the handoff contract. Extra routes added (no contract changes): `GET /api/status`, `POST /api/plan` (web bearer, `{text}` → proposed command), `POST /api/disconnect` (revoke extension).
@@ -32,7 +40,7 @@ npm install
 npm run demo          # http://localhost:3000/#open-model  (simulated unless NEBIUS_* are set)
 npm test              # offline tests, Nebius mocked
 ```
-Live mode: put `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` in `.env.local` (or Vercel env) and restart. `GET /api/status` then reports `"aiPlanner":"nebius"`.
+For live mode, put `NEBIUS_API_KEY` in `.env.local` or Vercel and restart. Add `NEBIUS_MODEL_ID` to override the default. `GET /api/status` then reports `"aiPlanner":"nebius"`.
 
 ### Verify real token usage
 1. Run one plan in the demo and note the model, latency and token count on the badge.
