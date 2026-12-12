@@ -93,7 +93,8 @@ async function heartbeat() {
   const p = await pairing();
   if (!p) return;
   const visionActive = !!(await get("visionActive"));
-  try { await api.event(p.token, "heartbeat", { visionEnabled: visionActive }); }
+  const visionCalibrated = !!(await get("visionCalibration"));
+  try { await api.event(p.token, "heartbeat", { visionEnabled: visionActive, visionCalibrated }); }
   catch (e) { await authFailed(e); }
 }
 
@@ -383,10 +384,11 @@ chrome.notifications.onClicked.addListener((id) => {
 });
 
 // ---------- Bodi Vision bridge ----------
-// Vision always gets its own tab, opened next to the tab you were on, so it never
-// replaces Focus Studio or your work. An existing Vision tab is reused, not duplicated.
-async function openVision(opener) {
-  const url = chrome.runtime.getURL(VISION_PAGE);
+// Vision and Focus Studio each get their own tab, opened next to the tab you were on, so
+// they never replace your work. An existing tab is reused rather than duplicated.
+const STUDIO_PAGE = "popup/popup.html?studio=1";
+async function openOwnTab(path, opener) {
+  const url = chrome.runtime.getURL(path);
   const [existing] = await chrome.tabs.query({ url: `${url}*` });
   if (existing) {
     await chrome.tabs.update(existing.id, { active: true });
@@ -397,6 +399,8 @@ async function openVision(opener) {
   const where = from && from.windowId !== undefined ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
   return chrome.tabs.create({ url, active: true, ...where }).catch(() => chrome.tabs.create({ url, active: true }));
 }
+const openVision = (opener) => openOwnTab(VISION_PAGE, opener);
+const openStudio = (opener) => openOwnTab(STUDIO_PAGE, opener);
 
 async function visionTrigger(msg) {
   const settings = msg.settings || {};
@@ -422,6 +426,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
     "open-vision": () => openVision(sender.tab).then(() => true),
+    "open-studio": () => openStudio(sender.tab).then(() => true),
     "vision:status": async () => {
       const was = !!(await get("visionActive"));
       await set({ visionActive: !!msg.active, visionState: msg.state || (msg.active ? "monitoring" : "inactive") });
