@@ -70,9 +70,13 @@ describe("Nebius planner (mocked)", () => {
     expect(err.telemetry?.model).toBe("meta-llama/Llama-3.3-70B-Instruct");
   });
 
-  it("failure: HTTP error surfaces as http_error", async () => {
-    const f = mockFetch({ error: "unauthorized" }, { status: 401 });
-    await expect(planWithNebius("x", undefined, { env: ENV, fetchImpl: f as unknown as typeof fetch, now })).rejects.toMatchObject({ code: "http_error" });
+  it("failure: HTTP error surfaces as http_error with the status and provider message", async () => {
+    const f = mockFetch({ error: { message: "The model `bad/model` does not exist" } }, { status: 404 });
+    const err = await planWithNebius("x", undefined, { env: ENV, fetchImpl: f as unknown as typeof fetch, now }).catch((e) => e);
+    expect(err.code).toBe("http_error");
+    expect(err.message).toContain("404");
+    expect(err.message).toContain("does not exist");
+    expect(err.message).not.toContain("test-key-not-real");
   });
 
   it("failure: network error and empty content", async () => {
@@ -124,5 +128,12 @@ describe("plan() wiring: live vs simulated", () => {
     const r = await plan("Start my history essay for 25 minutes");
     expect(r).toMatchObject({ ok: true, engine: "rules", simulated: true, fallbackReason: "malformed_output" });
     expect(r.telemetry?.model).toBe("meta-llama/Llama-3.3-70B-Instruct");
+  });
+});
+
+describe("rule-based planner", () => {
+  it("reads singular 'minute' durations", async () => {
+    const { rulePlan } = await import("@/lib/planner");
+    expect(rulePlan("can I take a 10 minute break?")).toEqual({ ok: true, command: { type: "start_break", payload: { duration: 10 } } });
   });
 });
