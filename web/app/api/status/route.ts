@@ -8,7 +8,7 @@ export const OPTIONS = options;
 
 export const GET = route(async () => { await connection(); return json({
   database: db().kind,
-  aiPlanner: aiConfigured() ? "model" : "rules",
+  aiPlanner: aiConfigured() ? "nebius" : "rules",
   liveMessaging: liveMessaging(),
   inboundSms: liveMessaging() && webhookConfigured(),
   extensionZip: "/downloads/bodi-extension.zip",

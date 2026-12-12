@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import LiveApp from "./live";
 import Demo from "./demo";
+import NebiusDemo from "./nebius-demo";
 import { api, Status } from "./lib-client";
 
 const ROT = ["lock in", "start the essay", "put the phone down", "take real breaks", "finish the block"];
@@ -33,7 +34,7 @@ export default function Home() {
   const rows: [string, boolean, string][] = [
     ["Guest focus timer, dashboard, activity feed", true, status?.database === "supabase" ? "Live, stored in Supabase" : "Live (temporary in-memory storage)"],
     ["Chrome extension pairing, drift and phone-in-view events", true, "Live once you install the extension ZIP"],
-    ["Workspace setup from web control", true, status?.aiPlanner === "model" ? "Live, AI planner" : "Live, rule-based planner"],
+    ["Workspace setup from web control", true, status?.aiPlanner === "nebius" ? "Live, open model on Nebius Token Factory" : "Rule-based planner (Nebius not configured)"],
     ["Reminder texts to your phone", !!status?.liveMessaging, status?.liveMessaging ? "Live via Linq (verified numbers only)" : "Simulated: shown in your feed, not texted"],
     ["Text a command to Bodi", !!status?.inboundSms, status?.inboundSms ? "Live via Linq" : "Simulated chat in the demo"],
   ];
@@ -48,9 +49,10 @@ export default function Home() {
           </a>
           <nav className="hidden gap-6 text-sm text-ink2 sm:flex">
             <a href="#features" className="hover:text-white">Features</a>
+            <a href="#open-model" className="hover:text-white">Open model</a>
             <a href="#demo" className="hover:text-white">Demo</a>
             <a href="#live-vs-sim" className="hover:text-white">What&apos;s live</a>
-            <a href="#privacy" className="hover:text-white">Privacy</a>
+            <a href="/privacy" className="hover:text-white">Privacy</a>
           </nav>
           <a href="#start" className="btn-primary ml-auto px-4 py-2 text-sm">Start free</a>
         </div>
@@ -101,6 +103,11 @@ export default function Home() {
             </article>
           ))}
         </div>
+        <figure className="card mt-6 p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/bodi-vision.png" alt="Bodi Vision in the Chrome extension: on-device camera check with a visible indicator" className="w-full rounded-xl" loading="lazy" />
+          <figcaption className="px-2 pt-2 text-sm text-mut">Bodi Vision runs on-device in the extension. Frames never leave your laptop.</figcaption>
+        </figure>
       </section>
 
       <section className="mx-auto max-w-6xl px-5 py-12">
@@ -119,6 +126,8 @@ export default function Home() {
           ))}
         </ol>
       </section>
+
+      <NebiusDemo />
 
       <Demo />
 
@@ -150,7 +159,7 @@ export default function Home() {
 
       <footer className="border-t border-white/10 py-8 text-center text-sm text-mut">
         <Mood m="sleepy" size={40} className="mx-auto mb-2" />
-        Bodi · built for Merry Shipmas 2026 · a functional prototype
+        Bodi · built for Merry Shipmas 2026 · a functional prototype · <a href="/privacy" className="underline">Privacy</a>
       </footer>
     </main>
   );
