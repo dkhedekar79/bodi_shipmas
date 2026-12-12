@@ -33,6 +33,7 @@ async function render() {
     const v = { on_task: "On task", off_task: "Off task", unsure: "Not sure" }[why.verdict] || why.verdict;
     $("why").textContent = `This tab (${why.page?.host || "page"}): ${v}${why.reasons?.length ? ` · ${why.reasons.join(" · ")}` : ""}${why.source === "ai" ? " · judged by AI" : ""}`;
   }
+  renderAgent(s.agentRun);
   const vs = s.visionState || "inactive";
   $("vText").textContent = VLABEL[vs] || vs;
   $("vState").dataset.on = String(!!s.visionActive);
@@ -40,6 +41,29 @@ async function render() {
   $("resumeVision").hidden = vs !== "paused";
 }
 
+const LABEL = { list_tabs: "Looked at your tabs", get_current_tab: "Checked the current tab", read_page: "Read the page", get_focus_status: "Checked your session" };
+function renderAgent(run) {
+  $("agent").hidden = !run;
+  if (!run) return;
+  $("agentHead").textContent = run.status === "running" ? `Working on: ${run.goal}` : run.goal;
+  $("agentSteps").replaceChildren(...(run.steps || []).map((st) => Object.assign(document.createElement("li"), {
+    textContent: LABEL[st.name] || st.summary || st.name.replace(/_/g, " "), className: st.ok ? "" : "bad",
+  })));
+  $("agentReply").textContent = run.status === "running" ? "…" : run.reply || "";
+  $("agentEngine").textContent = run.status === "running" ? "" : run.engine === "nebius" ? "Planned by an open model on Nebius" : "Simulated: rule-based planner (no AI key on the server)";
+}
+$("askForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("ask").value.trim();
+  if (!text) return;
+  $("askBtn").disabled = true;
+  const pending = bg({ type: "agent:run", text });
+  $("ask").value = "";
+  render();
+  await pending;
+  $("askBtn").disabled = false;
+  render();
+});
 $("pairForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("pairErr").hidden = true; $("pairBtn").disabled = true; $("pairBtn").textContent = "Pairing…";
