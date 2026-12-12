@@ -1,6 +1,6 @@
 "use client";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, Conns, describe, event, fmt, PlanResponse, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
+import { api, ApiError, Conns, describe, event, fmt, plannerNames, PlanResponse, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
 import { PlannerBadge } from "./nebius-demo";
 
 type Live = { stored: Stored; session: PubSession; events: PubEvent[]; conns: Conns | null };
@@ -290,7 +290,7 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
     <div className="card space-y-3">
       <h3 className="flex items-center justify-between">Control your browser <span className="label-live">Live</span></h3>
       <p className="text-sm text-ink2">Ask for anything in Chrome: open sites, start a Google Doc, group or close tabs, block sites, set timers. <strong className="font-semibold text-foreground">Do it</strong> runs it on your paired laptop. <strong className="font-semibold text-foreground">Plan</strong> previews a single focus workspace.</p>
-      <p className="text-xs text-mut">Planner: {status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based (Nebius not configured)"}</p>
+      {status && <p className="text-xs text-mut">Planner: {plannerNames[status.webPlanner ?? status.aiPlanner]}</p>}
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
         <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Close YouTube, open a new doc and block reddit for 45 min" />
         <div className="flex gap-2">

@@ -1,8 +1,9 @@
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate } from "@/lib/core";
-import { plan } from "@/lib/ai";
+import { planWeb } from "@/lib/web-planner";
 
 export const OPTIONS = options;
+export const maxDuration = 25;
 
 // Web control: turn a typed message into a validated command proposal (not queued).
 export const POST = route(async (req) => {
@@ -11,5 +12,5 @@ export const POST = route(async (req) => {
   const body = await readJson(req);
   const text = typeof body.text === "string" ? body.text.slice(0, 500) : "";
   if (!text.trim()) throw new HttpError(400, "text_required");
-  return json(await plan(text, a.session.task));
+  return json(await planWeb(text, a.session.task));
 });

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { api, PlanResponse } from "./lib-client";
+import { api, plannerNames, PlanResponse } from "./lib-client";
 
 const EXAMPLES = [
   "Help me start my history essay. Give me 25 minutes.",
@@ -13,8 +13,8 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
   if (!r.simulated && r.telemetry) {
     const t = r.telemetry;
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs" data-nebius-badge="true">
-        <span className="label-live">Nebius Token Factory</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs" data-planner-engine={r.engine}>
+        <span className="label-live">{plannerNames[r.engine]}</span>
         <span className="text-mut">·</span><span className="text-ink2">{t.model}</span>
         <span className="text-mut">·</span><span className="text-ink2">{t.latencyMs} ms</span>
         <span className="text-mut">·</span><span className="text-ink2">
@@ -25,12 +25,12 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
     );
   }
   const why = r.fallbackReason === "not_configured"
-    ? "Nebius isn't configured on this server"
-    : `the Nebius call failed (${r.fallbackDetail || r.fallbackReason})`;
+    ? "this deployment has no AI planner configured"
+    : "the AI planner was unavailable";
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs">
       <span className="label-sim">Rule-based planner</span>
-      <span className="text-mut">This plan came from rules because {why}.{!r.telemetry && " No model ran and no tokens were used."}</span>
+      <span className="text-mut">This plan came from rules because {why}.</span>
       {r.telemetry && <span className="text-mut">The model attempt ({r.telemetry.model}, {r.telemetry.latencyMs} ms{r.telemetry.totalTokens !== null ? `, ${r.telemetry.totalTokens} tokens per API usage` : ""}) was rejected.</span>}
     </div>
   );
@@ -65,7 +65,7 @@ export default function NebiusDemo() {
   return (
     <section id="open-model" className="section">
       <h2 className="text-3xl sm:text-4xl">One sentence in, a focus plan out</h2>
-      <p className="lede">This is what runs when you text Bodi. An open model on Nebius Token Factory turns a message into a checked plan: task, timer, allowed tabs and an outline. Nothing is opened or sent here.</p>
+      <p className="lede">Preview a focus plan with a task, timer, allowed tabs and an outline.</p>
       <div className="mt-8 grid gap-4 lg:grid-cols-2">
         <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(); }}>
           <label className="block text-sm text-ink2" htmlFor="nebius-input">What would you text Bodi?</label>
