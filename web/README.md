@@ -8,6 +8,7 @@ Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the 
 - Env vars (server only, never `NEXT_PUBLIC_`):
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
   - `GROQ_API_KEY` — enables Groq for the website's Plan button and public planner demo. Add it to Production and redeploy.
+  - `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` — together enable ElevenLabs as the first provider for website planning and interactive requests from Chrome.
   - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — enables Nebius Token Factory for the Bodi agent and as backup for the website planner.
   - `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, `LIVE_MESSAGING=true`, `PREVERIFIED_PHONES=+44...` — optional; otherwise texts are simulated and labelled.
   - `ALLOWED_EXTENSION_ORIGINS=chrome-extension://<id>` — optional; defaults to any chrome-extension origin (bearer tokens are the real auth).
@@ -20,7 +21,7 @@ Tokens: `bw_…` web, `be_…` extension; 256-bit, stored as SHA-256 hashes. Pai
 
 ## Focus planner
 
-The website turns a sentence into a validated focus plan (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`). It uses **Groq** (`openai/gpt-oss-20b`) first when `GROQ_API_KEY` is set, then tries **Nebius Token Factory** if configured. If neither provider returns a usable result, the website labels the result as rule-based.
+The website turns a sentence into a validated focus plan (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`). It tries configured providers in this order: **ElevenLabs**, **Groq** (`openai/gpt-oss-20b`), then **Nebius Token Factory**. If none returns a usable result, the website labels the result as rule-based.
 
 - Provider keys stay on the server.
 - Every model output is parsed and validated (command type, 1–90 min, URL allowlist, max 6 outline items).
@@ -28,8 +29,15 @@ The website turns a sentence into a validated focus plan (`setup_workspace`, `st
 - Public no-login demo: the "One sentence in, a focus plan out" section, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
 
 ### Bodi agent: text it anything
-`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop on the same Nebius model: the extension sends `{goal, steps}` (the actions it already ran with their results), the server returns the next allow-listed Chrome actions or a final reply. The loop is driven by the extension, so there is no server state and no long-running function. Tools and validation live in `lib/agent-tools.ts` (25 tools: tabs, groups, search, new Docs/Sheets/Slides, block/allow sites, reminders, focus timer…); `close_tabs` is confirmed on the laptop; 12 actions max per request; invalid calls go back to the model as errors. Without a key (or on failure before any step) a deterministic rule agent handles common requests, labelled *Simulated*.
+`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop. The extension sends the goal and the results of any previous actions, and the server returns the next validated Chrome actions or a final reply. ElevenLabs can handle requests from the extension popup and the website's **Do it** button with extension 0.5.1 or later. If its first turn fails, the existing Nebius and rule-based paths can pick up the request. If a provider fails after an action has been attempted, Bodi stops and reports the results it already has. Tool definitions and validation live in `lib/agent-tools.ts`. Chrome prompts the user before closing tabs, and Bodi limits requests to 12 actions.
 Entry points: the extension popup's "Ask Bodi" box, the website's Web control "Do it" button and inbound texts (Linq webhook queues an `agent_task` command). The extension posts the summary to `POST /api/agent/reply`, which adds it to the feed and texts it back for SMS requests. E2E: `extension/scripts/e2e-agent.mjs` (fake Nebius server, real Chromium).
+
+### Enable ElevenLabs
+
+1. Create a private agent in [ElevenLabs](https://elevenlabs.io/app/agents). Enable **Authentication** and **Text only**, and leave **First message** empty. Keep the `conversation_initiation_metadata` and `agent_response` client events enabled. Select an ElevenLabs-provided language model so a separate model provider key is optional.
+2. Set the agent's system prompt to `{{bodi_instructions}}`. If the dashboard asks for a test value, enter `You are Bodi.` The Bodi server supplies the real instructions per request. Publish the agent. [Dynamic variables](https://elevenlabs.io/docs/eleven-agents/customization/personalization/dynamic-variables)
+3. Set `ELEVENLABS_AGENT_ID` to the published agent ID and add a scoped `ELEVENLABS_API_KEY` as a server-only secret. For local use, put both in `.env.local`. For a hosted demo, add both to the Production environment and redeploy. Consider setting a credit quota on the key and zero-day conversation retention for the demo. [API keys](https://elevenlabs.io/docs/overview/administration/workspaces/api-keys) · [Agent privacy](https://elevenlabs.io/docs/eleven-agents/customization/privacy)
+4. Check `GET /api/status` for `webPlanner` and `chromeAgent` set to `elevenlabs`. Run a plan in the web demo and check the provider badge. Then install the updated extension, pair it, and ask Bodi to open a Google Doc. Confirm the action and final reply on the paired browser. The configuration status shows the selected provider, and these two requests verify end-to-end operation.
 
 ### Run it
 ```bash

@@ -4,8 +4,8 @@
 export interface PubSession { id: string; task: string; duration: number; status: "active" | "break" | "completed" | "stopped"; startedAt: string; endsAt: string; }
 export interface PubEvent { eventId: string; type: string; data: Record<string, unknown>; occurredAt: string; receivedAt: string; }
 export interface Conns { extensionConnected: boolean; extensionPaired: boolean; visionEnabled: boolean; phoneVerified: boolean; phonePending: boolean; phoneLast4: string | null; }
-export type PlannerEngine = "groq" | "nebius" | "rules";
-export const plannerNames: Record<PlannerEngine, string> = { groq: "Groq", nebius: "Nebius Token Factory", rules: "Rule-based planner" };
+export type PlannerEngine = "elevenlabs" | "groq" | "nebius" | "rules";
+export const plannerNames: Record<PlannerEngine, string> = { elevenlabs: "ElevenLabs", groq: "Groq", nebius: "Nebius Token Factory", rules: "Rule-based planner" };
 export interface Status { database: "supabase" | "memory"; aiPlanner: "nebius" | "rules"; webPlanner?: PlannerEngine; liveMessaging: boolean; inboundSms: boolean; extensionZip: string; }
 
 const KEY = "bodi.live";
@@ -60,12 +60,12 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "phone_verified": return "Phone verified for reminders";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
-    case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
+    case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "elevenlabs" ? " [ElevenLabs]" : d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
     default: return e.type;
   }
 }
 
-export interface Telemetry { provider: string; model: string; latencyMs: number; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; tokensPerSec: number | null; }
+export interface Telemetry { provider: string; model: string | null; latencyMs: number; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; tokensPerSec: number | null; }
 export interface PlanResponse {
   ok: boolean; command?: { type: string; payload: Record<string, any> }; clarification?: string;
   engine: PlannerEngine; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string; fallbackDetail?: string;

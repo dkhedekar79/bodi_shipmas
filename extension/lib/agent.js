@@ -1,5 +1,5 @@
 // Client side of the Bodi agent loop. The backend (POST /api/agent) decides the next Chrome actions
-// with Nebius (or its labelled rule-based fallback); we run them here and send the results back,
+// with the server's configured provider; we run them here and send the results back,
 // until it replies with a summary. No model key ever lives in the extension.
 import { api } from "./api.js";
 
@@ -20,15 +20,15 @@ function compact(result) {
 /**
  * Run one request to completion.
  * @param {string} goal   what the user asked for
- * @param {object} o      { token, tools, onUpdate(state) }
+ * @param {object} o      { token, tools, source, commandId, onUpdate(state) }
  * @returns {Promise<{ reply, steps, engine, simulated }>}
  */
-export async function runAgent(goal, { token, tools, onUpdate = () => {} }) {
+export async function runAgent(goal, { token, tools, source, commandId, onUpdate = () => {} }) {
   const steps = [];
   const log = [];
   let engine = "rules", simulated = true;
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const r = await api.agentStep(token, { goal, steps, localTime: new Date().toString() });
+    const r = await api.agentStep(token, { goal, steps, source, commandId, previousEngine: engine, localTime: new Date().toString() });
     engine = r.engine || engine; simulated = r.simulated !== false;
     if (r.done) return { reply: String(r.reply || "Done."), steps: log, engine, simulated };
     for (const a of (r.actions || []).slice(0, 6)) {

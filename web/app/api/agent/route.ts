@@ -1,7 +1,9 @@
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate } from "@/lib/core";
-import { agentTurn } from "@/lib/agent";
+import { interactiveAgentTurn } from "@/lib/interactive-agent";
 import { parseSteps } from "@/lib/agent-tools";
+import { getElevenLabsConfig } from "@/lib/elevenlabs";
+import { db } from "@/lib/db";
 
 export const OPTIONS = options;
 export const maxDuration = 30;
@@ -17,5 +19,14 @@ export const POST = route(async (req) => {
   const steps = parseSteps(body.steps);
   const localTime = typeof body.localTime === "string" ? body.localTime.slice(0, 80) : null;
   const active = a.session.status === "active" || a.session.status === "break";
-  return json(await agentTurn(goal, steps, { task: active ? a.session.task : null, status: a.session.status, localTime }));
+  let useElevenLabs = false;
+  if (getElevenLabsConfig() && (!steps.length || body.previousEngine === "elevenlabs")) {
+    if (typeof body.commandId === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.commandId)) {
+      const command = await db().getCommand(a.session.id, body.commandId);
+      useElevenLabs = command?.type === "agent_task" && command.source === "web" && command.payload.text === goal;
+    } else if (body.commandId == null) {
+      useElevenLabs = body.source === "popup";
+    }
+  }
+  return json(await interactiveAgentTurn(goal, steps, { task: active ? a.session.task : null, status: a.session.status, localTime }, useElevenLabs));
 });

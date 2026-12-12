@@ -247,7 +247,7 @@ function agentTask(text, { source, commandId = null }) {
     await set({ agentRun: state });
     let r;
     try {
-      r = await runAgent(goal, { token: p.token, tools: agentTools, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
+      r = await runAgent(goal, { token: p.token, tools: agentTools, source, commandId, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
     } catch (e) {
       await set({ agentRun: { ...state, status: "error", reply: e?.status === 0 ? "Couldn't reach Bodi. Check your connection." : `Something went wrong (${e?.code || e?.message || "error"}).` } });
       await authFailed(e);

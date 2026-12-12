@@ -50,7 +50,8 @@ function renderAgent(run) {
     textContent: LABEL[st.name] || st.summary || st.name.replace(/_/g, " "), className: st.ok ? "" : "bad",
   })));
   $("agentReply").textContent = run.status === "running" ? "…" : run.reply || "";
-  $("agentEngine").textContent = run.status === "running" ? "" : run.engine === "nebius" ? "Planned by an open model on Nebius" : "Simulated: rule-based planner (no AI key on the server)";
+  const engines = { elevenlabs: "Planned by ElevenLabs", nebius: "Planned by an open model on Nebius", rules: "Rule-based agent" };
+  $("agentEngine").textContent = run.status === "done" ? engines[run.engine] || "" : "";
 }
 $("askForm").addEventListener("submit", async (e) => {
   e.preventDefault();

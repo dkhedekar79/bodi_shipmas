@@ -1,13 +1,14 @@
 import "server-only";
 import { plan, type PlanMeta } from "./ai";
 import { getNebiusConfig, parseModelOutput, PLANNER_SYSTEM_PROMPT, type NebiusTelemetry } from "./nebius";
+import { elevenLabsReply, getElevenLabsConfig } from "./elevenlabs";
 import type { PlanResult } from "./planner";
 
 const GROQ_MODEL = "openai/gpt-oss-20b";
 
 type WebPlan = PlanResult & Omit<PlanMeta, "engine" | "telemetry"> & {
-  engine: PlanMeta["engine"] | "groq";
-  telemetry: PlanMeta["telemetry"] | (Omit<NebiusTelemetry, "provider"> & { provider: "groq" });
+  engine: PlanMeta["engine"] | "groq" | "elevenlabs";
+  telemetry: PlanMeta["telemetry"] | (Omit<NebiusTelemetry, "provider" | "model"> & { provider: "groq" | "elevenlabs"; model: string | null });
 };
 
 function groqKey() {
@@ -16,12 +17,19 @@ function groqKey() {
 }
 
 export function configuredWebPlanner(): WebPlan["engine"] {
+  if (getElevenLabsConfig()) return "elevenlabs";
   if (groqKey()) return "groq";
   return getNebiusConfig() ? "nebius" : "rules";
 }
 
 function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function parseWebPlan(content: string) {
+  const result = parseModelOutput(content);
+  if (result.ok && result.command.type === "agent_task") throw new Error("Unsupported web plan");
+  return result;
 }
 
 async function planWithGroq(apiKey: string, text: string, contextTask?: string): Promise<WebPlan> {
@@ -48,8 +56,7 @@ async function planWithGroq(apiKey: string, text: string, contextTask?: string):
   const latencyMs = Math.max(1, Math.round(performance.now() - started));
   const content = completion?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new Error("Groq returned no plan");
-  const result = parseModelOutput(content);
-  if (result.ok && result.command.type === "agent_task") throw new Error("Groq returned an unsupported plan");
+  const result = parseWebPlan(content);
 
   const completionTokens = tokenCount(completion.usage?.completion_tokens);
   return {
@@ -68,7 +75,7 @@ async function planWithGroq(apiKey: string, text: string, contextTask?: string):
   };
 }
 
-export async function planWeb(text: string, contextTask?: string): Promise<WebPlan> {
+async function planWebFallback(text: string, contextTask?: string): Promise<WebPlan> {
   const key = groqKey();
   if (!key) return plan(text, contextTask);
 
@@ -81,5 +88,30 @@ export async function planWeb(text: string, contextTask?: string): Promise<WebPl
       return { ...fallback, fallbackReason: "groq_unavailable" };
     }
     return fallback;
+  }
+}
+
+export async function planWeb(text: string, contextTask?: string): Promise<WebPlan> {
+  const config = getElevenLabsConfig();
+  if (!config) return planWebFallback(text, contextTask);
+
+  try {
+    const started = performance.now();
+    const reply = await elevenLabsReply(config, PLANNER_SYSTEM_PROMPT, {
+      message: text.slice(0, 500), currentTask: contextTask?.slice(0, 200) ?? null,
+    });
+    return {
+      ...parseWebPlan(reply),
+      engine: "elevenlabs",
+      simulated: false,
+      telemetry: {
+        provider: "elevenlabs", model: null, latencyMs: Math.max(1, Math.round(performance.now() - started)),
+        promptTokens: null, completionTokens: null, totalTokens: null, tokensPerSec: null,
+      },
+    };
+  } catch {
+    console.warn("elevenlabs_web_planner_fallback");
+    const fallback = await planWebFallback(text, contextTask);
+    return fallback.fallbackReason === "not_configured" ? { ...fallback, fallbackReason: "elevenlabs_unavailable" } : fallback;
   }
 }

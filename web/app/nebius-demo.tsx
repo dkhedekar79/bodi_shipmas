@@ -15,7 +15,7 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs" data-planner-engine={r.engine}>
         <span className="label-live">{plannerNames[r.engine]}</span>
-        <span className="text-mut">·</span><span className="text-ink2">{t.model}</span>
+        {t.model && <><span className="text-mut">·</span><span className="text-ink2">{t.model}</span></>}
         <span className="text-mut">·</span><span className="text-ink2">{t.latencyMs} ms</span>
         <span className="text-mut">·</span><span className="text-ink2">
           {t.totalTokens !== null ? `${t.totalTokens} tokens (from API usage)` : "token usage not reported by API"}

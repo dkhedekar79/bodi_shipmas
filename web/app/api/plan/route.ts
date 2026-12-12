@@ -3,7 +3,7 @@ import { authenticate } from "@/lib/core";
 import { planWeb } from "@/lib/web-planner";
 
 export const OPTIONS = options;
-export const maxDuration = 25;
+export const maxDuration = 35;
 
 // Web control: turn a typed message into a validated command proposal (not queued).
 export const POST = route(async (req) => {
