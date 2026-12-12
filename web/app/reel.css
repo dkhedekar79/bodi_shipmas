@@ -325,6 +325,9 @@
 .reel-end-links .reel-primary { padding-inline: 17px; border-radius: 8px; background: var(--reel-blue); color: #ffffff; }
 .reel-end-links .reel-primary:hover { background: #084f57; color: #ffffff; }
 .reel-privacy { margin-top: 10px; }
+.reel-end .reel-copy .v2-steps { max-width: 720px; margin-inline: auto; padding-left: 0; }
+.reel-copy .store-note { text-wrap: balance; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; max-width: none; margin: clamp(14px, 2.4vh, 22px) auto 0; color: #465458; font-size: clamp(12px, 1.05vw, 15px); }
+.store-note span { padding: 3px 9px; border-radius: 999px; background: #dff0f0; color: var(--reel-blue); font: 600 11px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
 
 @media (max-width: 760px) {
   .reel { --reel-gutter: 21px; }

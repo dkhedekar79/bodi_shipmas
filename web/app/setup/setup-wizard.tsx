@@ -171,6 +171,7 @@ function InstallStep({ stored, setStored, conns }: { stored: Stored; setStored: 
   const mins = Math.floor(Math.max(0, left) / 60000), secs = Math.floor(Math.max(0, left) / 1000) % 60;
   return (
     <>
+      <p className="wiz-store-note"><span>Coming soon</span>Bodi will be on the Chrome Web Store shortly, so you can install it in one click. Until then, add it by hand below.</p>
       <ol className="wiz-tasks">
         <li><strong>Download Bodi</strong> and unzip it.<a className="wiz-btn" href="/downloads/bodi-extension.zip" download>Download extension <Arrow direction="down" /></a></li>
         <li><strong>Open</strong> <code>chrome://extensions</code> in desktop Chrome and turn on <strong>Developer mode</strong> (top right).

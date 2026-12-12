@@ -86,3 +86,5 @@
   .wiz-badge { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .wiz-dot, .wiz-wait i::after { animation: none; } }
+.wiz-store-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #cfe5e6; border-radius: 12px; background: #eef7f7; color: #354548; font-size: 14px; line-height: 1.45; }
+.wiz-store-note span { padding: 2px 8px; border-radius: 999px; background: #d6ecec; color: var(--wiz-accent); font: 600 11px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
