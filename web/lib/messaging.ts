@@ -78,13 +78,18 @@ export function verifyWebhook(rawBody: string, headers: Headers, secret: string 
   });
 }
 
+type LinqTextPart = { type?: string; value?: unknown };
 type WebhookEvent = {
   api_version?: string; webhook_version?: string; event_type?: string; event_id?: string;
   data?: {
     id?: string; direction?: string;
     chat?: { id?: string; is_group?: boolean; owner_handle?: { handle?: string } };
     sender_handle?: { handle?: string };
-    parts?: { type?: string; value?: unknown }[];
+    parts?: LinqTextPart[];
+    chat_id?: string; from?: string; is_from_me?: boolean; is_group?: boolean;
+    from_handle?: { handle?: string };
+    recipient_handle?: { handle?: string }; recipient_phone?: string;
+    message?: { id?: string; parts?: LinqTextPart[] };
   };
 };
 const linqId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -93,12 +98,15 @@ export type Inbound = MessagingIdentity & { eventId: string; messageId: string; 
 export function parseInbound(value: unknown): Inbound | null {
   const event = value as WebhookEvent | null;
   const data = event?.data;
-  if (event?.api_version !== "v3" || event.webhook_version !== "2026-02-03" ||
-      event.event_type !== "message.received" || data?.direction !== "inbound" || data.chat?.is_group !== false) return null;
+  if (event?.api_version !== "v3" || event.event_type !== "message.received" || !data) return null;
+  const legacy = event.webhook_version === "2025-01-01";
+  if (legacy ? data.is_from_me !== false || data.is_group !== false :
+    event.webhook_version !== "2026-02-03" || data.direction !== "inbound" || data.chat?.is_group !== false) return null;
   const { event_id } = event;
-  const { id, chat, sender_handle, parts } = data;
-  const chatId = chat.id;
-  const from = sender_handle?.handle;
+  const chatId = legacy ? data.chat_id : data.chat?.id;
+  const id = legacy ? data.message?.id : data.id;
+  const from = legacy ? data.from_handle?.handle ?? data.from : data.sender_handle?.handle;
+  const parts = legacy ? data.message?.parts : data.parts;
   if (typeof event_id !== "string" || !linqId.test(event_id) || typeof id !== "string" || !linqId.test(id) ||
       typeof chatId !== "string" || !linqId.test(chatId) || typeof from !== "string" || !Array.isArray(parts)) return null;
   const phone = toE164(from);
@@ -108,8 +116,25 @@ export function parseInbound(value: unknown): Inbound | null {
     .filter(Boolean).join("\n").trim().slice(0, 1000);
   return text ? {
     channel: "messages", eventId: event_id, messageId: id, chatId, address, phone, text,
-    recipient: toE164(chat.owner_handle?.handle),
+    recipient: toE164(legacy ? data.recipient_handle?.handle ?? data.recipient_phone : data.chat?.owner_handle?.handle),
   } : null;
+}
+
+/** Resolve the destination when a signed delivery omits or disagrees with the chat's line. */
+export async function isLinqDirectChatFor(chatId: string, line: string, sender: string): Promise<boolean> {
+  const response = await fetch(`${LINQ_BASE}/v3/chats/${encodeURIComponent(chatId)}`, {
+    headers: { authorization: `Bearer ${process.env.LINQ_API_KEY}` },
+    signal: AbortSignal.timeout(4000),
+    redirect: "error",
+  });
+  if (response.status === 429 || response.status >= 500) throw new Error(`Linq chat lookup HTTP ${response.status}`);
+  if (!response.ok) return false;
+  const body = await response.json();
+  const chat = body.chat ?? body;
+  if (chat.is_group !== false || !Array.isArray(chat.handles)) return false;
+  const handles: { handle?: string; is_me?: boolean }[] = chat.handles;
+  return handles.some(handle => handle.is_me === true && toE164(handle.handle) === line) &&
+    handles.some(handle => handle.is_me !== true && (toE164(handle.handle) ?? handle.handle?.toLowerCase()) === sender);
 }
 
 type WhatsAppEvent = {
