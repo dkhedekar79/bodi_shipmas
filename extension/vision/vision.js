@@ -327,17 +327,6 @@ async function onTrigger(ev) {
 $("nudgeOk").addEventListener("click", () => { $("nudge").hidden = true; });
 $("nudgeWork").addEventListener("click", () => { $("nudge").hidden = true; });
 
-async function renderPairing() {
-  const r = await send({ type: "state" });
-  const p = r?.data?.pairing;
-  const el = $("pairStatus");
-  el.innerHTML = "";
-  const dot = Object.assign(document.createElement("span"), { className: "dot " + (p ? "on" : "") });
-  const text = document.createElement("span");
-  text.textContent = p ? `Paired · ${p.session?.task || "Bodi session"}` : "Not paired: nudges stay on this computer";
-  el.append(dot, text);
-}
-
 function fail(title, body) {
   calib?.cancel();
   stopCalibration();
@@ -476,5 +465,4 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 window.__bodiVision = { get state() { return machine.state; }, get signal() { return lastSignal; }, get objects() { return lastObjects; }, get face() { return lastFace; }, get zone() { return zone; }, get delegate() { return delegate; }, machine, settings: () => settings, startCalibration };
 
 renderState(STATES.INACTIVE);
-renderPairing();
 if (new URLSearchParams(location.search).has("autostart")) start();

@@ -1,9 +1,4 @@
 body{min-height:100vh;background:var(--bg)}
-.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 28px;border-bottom:1px solid var(--line)}
-.brand{display:flex;gap:12px;align-items:center}
-.brand img{border-radius:10px}
-.brand h1{font-size:22px;margin-top:4px}
-.pair{display:flex;gap:8px;align-items:center;color:var(--ink2);font-size:13px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;padding:24px 28px;max-width:1280px;margin:0 auto}
 @media (max-width:980px){.grid{grid-template-columns:1fr}}
 
