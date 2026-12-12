@@ -87,12 +87,7 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   if (/^connect\b/i.test(text)) {
     const code = /^connect\s+([a-z0-9-]+)$/i.exec(text)?.[1];
     const normalized = normalizePairingCode(code);
-    const allowed = (process.env.PREVERIFIED_PHONES || "").split(",").map(s => s.trim()).filter(Boolean);
     if (!recipient) return ignored("line_unconfigured");
-    if (allowed.length && !allowed.includes(inbound.phone ?? "")) {
-      await sendReply("This number isn’t on Bodi’s allowed list for this deployment. Ask the site owner to add it.");
-      return ignored("phone_not_allowlisted");
-    }
     const linked = normalized ? await store.claimPhoneInvite(phoneInviteHash(normalized), inbound) : null;
     if (!linked) {
       await sendReply("That Bodi code couldn’t be used. Open Connect phone in Bodi to get a fresh QR, then send the new CONNECT message.");

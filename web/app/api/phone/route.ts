@@ -27,8 +27,6 @@ export const POST = route(async (req) => {
     if (body.consent !== true) throw new HttpError(400, "consent_required");
     const e164 = toE164(body.phone);
     if (!e164) throw new HttpError(400, "invalid_phone");
-    const allow = (process.env.PREVERIFIED_PHONES || "").split(",").map((s) => s.trim()).filter(Boolean);
-    if (allow.length && !allow.includes(e164)) throw new HttpError(403, "phone_not_allowlisted", "Live texting is limited to the team's demo phone.");
     if (phone) await db().updateConnection(phone.id, { revoked_at: now });
     const code = sixDigitCode();
     const c = await db().insertConnection({ session_id: a.session.id, device: "phone", phone_e164: e164, consent_at: now,
