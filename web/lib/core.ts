@@ -9,8 +9,8 @@ export type Role = "web" | "extension";
 export interface Auth { role: Role; session: SessionRow; connection?: ConnectionRow; }
 
 export const HEARTBEAT_TIMEOUT_MS = 45_000;
-export const REMINDER_COOLDOWN_S = 120;
-export const REMINDER_CAP = 5;
+export const REMINDER_COOLDOWN_S = 45;
+export const REMINDER_CAP = 20;
 
 export async function authenticate(req: Request, need?: Role): Promise<Auth> {
   const tok = bearer(req);
@@ -97,7 +97,13 @@ export async function maybeDistractionReminder(s: SessionRow, kind: string, text
   if (s.status !== "active") return;
   const now = new Date();
   const before = new Date(now.getTime() - REMINDER_COOLDOWN_S * 1000).toISOString();
-  if (await db().claimReminder(s.id, now.toISOString(), before, REMINDER_CAP)) await notify(s.id, kind, text);
+  if (await db().claimReminder(s.id, now.toISOString(), before, REMINDER_CAP)) {
+    await notify(s.id, kind, text);
+    return;
+  }
+  // Held back: say why, so the Vision screen shows it instead of silence.
+  const reason = s.reminder_count >= REMINDER_CAP ? "cap_reached" : "cooldown";
+  await feed(s.id, "reminder", { kind, text, delivery: "held", reason });
 }
 
 export const BREAK_TEXT = "Focus block complete. Take five minutes for water, a stretch or a walk.";
