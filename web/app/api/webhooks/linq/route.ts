@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { db } from "@/lib/db";
+import { trackShipmasUser } from "@/lib/shipmas";
 import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, parseInbound, toE164, send, liveMessaging } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
@@ -12,6 +14,8 @@ export const POST = route(async (req) => {
   const inbound = parseInbound(evt);
   if (!inbound) return json({ ok: true, ignored: true });
   const from = toE164(inbound.from);
+  // Count this real texter for Merry Shipmas after the response is sent (hashed id only, never blocks).
+  after(() => trackShipmasUser(from ?? inbound.from));
   const phone = from ? await db().activePhoneByE164(from) : null;
   if (!phone) return json({ ok: true, ignored: "unverified_sender" }); // never act for unknown senders
   const session = await db().sessionById(phone.session_id);
