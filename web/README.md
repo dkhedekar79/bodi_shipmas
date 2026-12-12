@@ -2,8 +2,9 @@
 
 Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the shared API contract v1.0.
 
-## Deploy (Vercel)
-- Root directory: `web`
+## Deploy (Netlify)
+- Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic.
+- (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
   - `GROQ_API_KEY` — enables Groq for the website's Plan button and public planner demo. Add it to Production and redeploy.
@@ -37,7 +38,7 @@ npm install
 npm run demo          # http://localhost:3000/#open-model
 npm test              # offline tests with mocked providers
 ```
-Add `GROQ_API_KEY` to `.env.local` for local development, or to Vercel for deployment. Set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` if using Nebius as well. Restart or redeploy after changing environment variables. `GET /api/status` reports the configured website preference as `webPlanner`.
+Add `GROQ_API_KEY` to `.env.local` for local development or to the deployment environment on Netlify or Vercel. Set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` if using Nebius as well. Restart or redeploy after changing environment variables. `GET /api/status` reports the configured website preference as `webPlanner`.
 
 ### Verify real token usage
 1. Run one plan in the demo and note the model, latency and token count on the badge.
