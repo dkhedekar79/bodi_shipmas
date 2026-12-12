@@ -20,7 +20,10 @@ const obj = (properties: Record<string, unknown> = {}, required: string[] = []):
 const tabIds = S("array", "Tab ids from list_tabs", { items: { type: "integer" }, maxItems: 30 });
 const COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
 const SEARCH_SITES = ["google", "youtube", "scholar", "wikipedia", "maps", "images", "news", "github", "stackoverflow", "amazon"];
-const DOC_KINDS = ["doc", "sheet", "slides", "form", "drawing"];
+/** Things new_document can create, each opened via its official ".new" shortcut or create URL. */
+export const DOC_KINDS = ["doc", "sheet", "slides", "form", "drawing", "site", "keep", "event", "meeting", "word", "excel", "powerpoint", "notion", "figma", "figjam", "canva", "repo", "gist", "codepen", "replit"];
+const DOC_GUIDE = "doc = Google Doc (essays, notes, 'Word doc'); sheet = Google Sheet (spreadsheet, 'Excel', budget, table); slides = Google Slides (PowerPoint, presentation, deck, pitch); form = Google Form (survey, quiz); drawing; site = Google Site; keep = Google Keep note; event = Google Calendar event; meeting = Google Meet call; word / excel / powerpoint = Microsoft 365 versions, only when the user says Microsoft, Office or 365; notion = Notion page; figma = Figma design; figjam = FigJam whiteboard; canva = Canva design; repo = GitHub repository; gist = GitHub gist; codepen = CodePen; replit = Replit project";
+const SEARCH_ITEM = { type: "object", properties: { query: { type: "string" }, site: { type: "string", enum: SEARCH_SITES } }, required: ["query"] };
 
 export const TOOLS: ToolDef[] = [
   { name: "get_current_tab", description: "Get the id, title and URL of the tab the user is looking at.", parameters: obj() },
@@ -28,8 +31,11 @@ export const TOOLS: ToolDef[] = [
   { name: "read_page", description: "Read what a tab is about: title, URL, main heading, description, search query, video channel. Defaults to the current tab.", parameters: obj({ tabId: S("integer", "Tab id; omit for the current tab") }) },
   { name: "get_focus_status", description: "Get the user's current Bodi focus session: task, status, minutes left, block and allow lists.", parameters: obj() },
   { name: "open_url", description: "Open a web page in a new tab.", parameters: obj({ url: S("string", "Full https:// URL"), background: S("boolean", "Open without switching to it") }, ["url"]) },
-  { name: "web_search", description: "Search the web and open the results in a new tab.", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }) }, ["query"]) },
-  { name: "new_document", description: "Create a new blank Google Doc, Sheet, Slides deck, Form or Drawing in a new tab.", parameters: obj({ kind: S("string", "Type of document", { enum: DOC_KINDS }) }, ["kind"]) },
+  { name: "web_search", description: "Search the web and open the results in a new tab. Only for looking information up: never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }) }, ["query"]) },
+  { name: "new_document", description: `Create something new and open it in a new tab. Use this whenever the user wants to make, start or open a new file, deck, sheet, note, design, meeting or project. ${DOC_GUIDE}.`, parameters: obj({ kind: S("string", "What to create", { enum: DOC_KINDS }) }, ["kind"]) },
+  { name: "open_workspace", description: "Set up a work area in one go: opens new documents, web pages and searches as tabs and puts them all in one named, coloured tab group. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Things to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }) }, ["title"]) },
+  { name: "compose_email", description: "Open a new Gmail draft, pre-filled. The user reviews and presses Send themselves.", parameters: obj({ to: S("string", "Email address(es), comma separated"), subject: S("string", "Subject"), body: S("string", "Email text") }) },
+  { name: "create_event", description: "Open a pre-filled Google Calendar event for the user to save. Times are the user's local time.", parameters: obj({ title: S("string", "Event title"), start: S("string", "Local start, YYYY-MM-DDTHH:MM (or YYYY-MM-DD for all day)"), end: S("string", "Local end, same format; default 1 hour after start"), details: S("string", "Description"), location: S("string", "Location") }, ["title"]) },
   { name: "focus_tab", description: "Switch to a tab and bring its window to the front.", parameters: obj({ tabId: S("integer", "Tab id") }, ["tabId"]) },
   { name: "group_tabs", description: "Put tabs into a named, coloured tab group.", parameters: obj({ tabIds, title: S("string", "Group name"), color: S("string", "Group colour", { enum: COLORS }) }, ["tabIds", "title"]) },
   { name: "ungroup_tabs", description: "Remove tabs from their groups.", parameters: obj({ tabIds }, ["tabIds"]) },
@@ -79,6 +85,9 @@ export function cleanDomain(d: unknown): string | null {
   return /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s) ? s : null;
 }
 
+const KIND_ALIASES: Record<string, string> = { document: "doc", docs: "doc", "google doc": "doc", spreadsheet: "sheet", sheets: "sheet", presentation: "slides", deck: "slides", slide: "slides", survey: "form", note: "keep", calendar: "event", meet: "meeting", ppt: "powerpoint", github: "repo" };
+const docKind = (v: unknown): string | null => { const k = String(v ?? "").toLowerCase().trim(); return DOC_KINDS.includes(k) ? k : KIND_ALIASES[k] ?? null; };
+
 const int = (v: unknown, lo: number, hi: number, name: string) => {
   const n = Number(v);
   if (!Number.isInteger(n) || n < lo || n > hi) throw `${name} must be an integer ${lo}-${hi}`;
@@ -103,7 +112,33 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
       const site = SEARCH_SITES.includes(String(a.site)) ? String(a.site) : "google";
       return { query, site };
     }
-    case "new_document": { const kind = DOC_KINDS.includes(String(a.kind)) ? String(a.kind) : "doc"; return { kind }; }
+    case "new_document": return { kind: docKind(a.kind) || "doc" };
+    case "open_workspace": {
+      const title = clean(a.title, 40) || "Bodi";
+      const documents = (Array.isArray(a.documents) ? a.documents : []).slice(0, 3).map(docKind).filter((k): k is string => !!k);
+      const urls = (Array.isArray(a.urls) ? a.urls : []).slice(0, 6).map(safeUrl).filter((u): u is string => !!u);
+      const searches = (Array.isArray(a.searches) ? a.searches : []).slice(0, 4).flatMap((x) => {
+        const o = (x && typeof x === "object" ? x : { query: x }) as Record<string, unknown>;
+        const query = clean(o.query, 200);
+        return query ? [{ query, site: SEARCH_SITES.includes(String(o.site)) ? String(o.site) : "google" }] : [];
+      });
+      if (!documents.length && !urls.length && !searches.length) throw "give at least one document, url or search";
+      return { title, color: COLORS.includes(String(a.color)) ? String(a.color) : "blue", documents, urls, searches };
+    }
+    case "compose_email": {
+      const to = clean(a.to, 300).split(/[,;\s]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e)).join(",");
+      return { to, subject: clean(a.subject, 200), body: typeof a.body === "string" ? a.body.replace(/\u0000/g, "").slice(0, 2000) : "" };
+    }
+    case "create_event": {
+      const title = clean(a.title, 150); if (!title) throw "title required";
+      const out: Record<string, unknown> = { title, details: clean(a.details, 500), location: clean(a.location, 150) };
+      const when = (v: unknown) => { const t = clean(v, 25); return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(t) ? t.slice(0, 16) : null; };
+      const start = when(a.start), end = when(a.end);
+      if (a.start && !start) throw "start must be YYYY-MM-DDTHH:MM or YYYY-MM-DD";
+      if (start) out.start = start;
+      if (start && end && end.length === start.length && end > start) out.end = end;
+      return out;
+    }
     case "focus_tab": case "reload_tab": return { tabId: int(a.tabId, 0, 2 ** 31, "tabId") };
     case "group_tabs": {
       const title = clean(a.title, 40) || "Bodi";
@@ -156,7 +191,7 @@ export function parseSteps(v: unknown): AgentStep[] {
     const o = s as Record<string, unknown>;
     const name = typeof o.name === "string" && TOOL_NAMES.has(o.name) ? o.name : null;
     if (!name) return [];
-    const id = typeof o.id === "string" && /^[\w-]{1,64}$/.test(o.id) ? o.id : `call_${i}`;
+    const id = typeof o.id === "string" && /^[\w.:-]{1,128}$/.test(o.id) ? o.id : `call_${i}`;
     const args = o.args && typeof o.args === "object" && !Array.isArray(o.args) ? (o.args as Record<string, unknown>) : {};
     return [{ id, name, args, result: o.result ?? null }];
   });
@@ -170,7 +205,9 @@ export function resultText(r: unknown, max = 1500): string {
 
 /** Plain-language recap of what was done, from the extension's per-step summaries. */
 export function summarise(steps: AgentStep[]): string {
+  const blocked = steps.filter((s) => s.name === "block_site" && (s.result as { ok?: boolean })?.ok !== false).map((s) => String(s.args.domain));
   const lines = steps.flatMap((s) => {
+    if (s.name === "block_site" && blocked.length > 1 && (s.result as { ok?: boolean })?.ok !== false) return s === steps.find((x) => x.name === "block_site" && (x.result as { ok?: boolean })?.ok !== false) ? [`Blocked ${blocked.join(", ")} during focus.`] : [];
     const r = (s.result && typeof s.result === "object" ? s.result : {}) as { ok?: boolean; summary?: string; error?: string };
     if (/^(get_|list_|read_)/.test(s.name)) return [];
     if (r.ok === false) return [`Couldn't ${s.name.replace(/_/g, " ")}: ${r.error || "failed"}.`];
@@ -180,44 +217,153 @@ export function summarise(steps: AgentStep[]): string {
 }
 
 // ---------------- rule-based agent (no model) ----------------
+// Known apps and sites by the names people text. Values are where "open X" goes.
 const SITES: Record<string, string> = {
-  gmail: "https://mail.google.com", email: "https://mail.google.com", "google calendar": "https://calendar.google.com", calendar: "https://calendar.google.com",
-  "google drive": "https://drive.google.com", drive: "https://drive.google.com", youtube: "https://www.youtube.com", notion: "https://www.notion.so",
-  github: "https://github.com", chatgpt: "https://chatgpt.com", claude: "https://claude.ai", spotify: "https://open.spotify.com", wikipedia: "https://en.wikipedia.org",
-  "google classroom": "https://classroom.google.com", classroom: "https://classroom.google.com", "khan academy": "https://www.khanacademy.org", figma: "https://www.figma.com",
-  slack: "https://app.slack.com", linkedin: "https://www.linkedin.com", "google scholar": "https://scholar.google.com", scholar: "https://scholar.google.com",
-  maps: "https://maps.google.com", "google maps": "https://maps.google.com", whatsapp: "https://web.whatsapp.com", outlook: "https://outlook.live.com",
+  gmail: "https://mail.google.com", email: "https://mail.google.com", inbox: "https://mail.google.com", mail: "https://mail.google.com",
+  "google calendar": "https://calendar.google.com", calendar: "https://calendar.google.com", "google drive": "https://drive.google.com", drive: "https://drive.google.com",
+  "google docs": "https://docs.google.com/document", docs: "https://docs.google.com/document", "google sheets": "https://docs.google.com/spreadsheets", sheets: "https://docs.google.com/spreadsheets",
+  "google slides": "https://docs.google.com/presentation", "google meet": "https://meet.google.com", meet: "https://meet.google.com", "google keep": "https://keep.google.com", keep: "https://keep.google.com",
+  "google classroom": "https://classroom.google.com", classroom: "https://classroom.google.com", "google scholar": "https://scholar.google.com", scholar: "https://scholar.google.com",
+  "google translate": "https://translate.google.com", translate: "https://translate.google.com", maps: "https://maps.google.com", "google maps": "https://maps.google.com",
+  "google photos": "https://photos.google.com", photos: "https://photos.google.com", google: "https://www.google.com", "google forms": "https://docs.google.com/forms",
+  youtube: "https://www.youtube.com", "youtube music": "https://music.youtube.com", notion: "https://www.notion.so", github: "https://github.com", gitlab: "https://gitlab.com",
+  chatgpt: "https://chatgpt.com", claude: "https://claude.ai", gemini: "https://gemini.google.com", perplexity: "https://www.perplexity.ai",
+  spotify: "https://open.spotify.com", "apple music": "https://music.apple.com", soundcloud: "https://soundcloud.com", wikipedia: "https://en.wikipedia.org",
+  "khan academy": "https://www.khanacademy.org", quizlet: "https://quizlet.com", duolingo: "https://www.duolingo.com", coursera: "https://www.coursera.org",
+  desmos: "https://www.desmos.com/calculator", wolfram: "https://www.wolframalpha.com", "wolfram alpha": "https://www.wolframalpha.com", overleaf: "https://www.overleaf.com",
+  figma: "https://www.figma.com", canva: "https://www.canva.com", miro: "https://miro.com", trello: "https://trello.com", asana: "https://app.asana.com", linear: "https://linear.app", jira: "https://www.atlassian.com/software/jira",
+  slack: "https://app.slack.com", discord: "https://discord.com/app", teams: "https://teams.microsoft.com", "microsoft teams": "https://teams.microsoft.com", zoom: "https://zoom.us",
+  linkedin: "https://www.linkedin.com", whatsapp: "https://web.whatsapp.com", messenger: "https://www.messenger.com", outlook: "https://outlook.live.com",
+  office: "https://www.office.com", "microsoft 365": "https://www.office.com", onedrive: "https://onedrive.live.com", dropbox: "https://www.dropbox.com",
+  amazon: "https://www.amazon.com", netflix: "https://www.netflix.com", twitch: "https://www.twitch.tv", reddit: "https://www.reddit.com", x: "https://x.com", twitter: "https://x.com",
+  instagram: "https://www.instagram.com", tiktok: "https://www.tiktok.com", facebook: "https://www.facebook.com", pinterest: "https://www.pinterest.com",
+  "stack overflow": "https://stackoverflow.com", stackoverflow: "https://stackoverflow.com", vercel: "https://vercel.com", replit: "https://replit.com", codepen: "https://codepen.io",
+  "hacker news": "https://news.ycombinator.com", bbc: "https://www.bbc.co.uk", "bbc news": "https://www.bbc.co.uk/news", weather: "https://www.google.com/search?q=weather",
 };
 const DISTRACTING = ["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com", "twitter.com", "facebook.com", "netflix.com", "twitch.tv", "primevideo.com", "disneyplus.com", "9gag.com", "snapchat.com", "pinterest.com"];
+const FOCUS_BLOCKS = ["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com"];
 const siteDomain = (w: string) => { const s = SITES[w.toLowerCase().trim()]; return s ? new URL(s).hostname.replace(/^www\./, "") : cleanDomain(/\./.test(w) ? w : `${w}.com`); };
+
+/** Which new_document kind a phrase asks for, if any ("a powerpoint" → slides, "excel" → sheet …). */
+export function createKind(t: string): string | null {
+  const ms = /\b(microsoft|office|365|onedrive)\b/.test(t);
+  if (/\b(power ?point|pptx?|slides?|slide ?deck|deck|presentation|pitch deck|keynote)\b/.test(t)) return ms || /\bpower ?point\b.*\b(microsoft|office)\b/.test(t) ? "powerpoint" : "slides";
+  if (/\b(excel|spreadsheet|sheets?|xlsx|budget|table)\b/.test(t)) return ms ? "excel" : "sheet";
+  if (/\b(word doc(ument)?|word file|ms word|microsoft word)\b/.test(t)) return ms ? "word" : "doc";
+  if (/\b(google )?forms?\b|\bsurvey\b|\bquestionnaire\b/.test(t)) return "form";
+  if (/\b(drawing|diagram)\b/.test(t)) return "drawing";
+  if (/\b(whiteboard|figjam|brainstorm board)\b/.test(t)) return "figjam";
+  if (/\bfigma\b/.test(t)) return "figma";
+  if (/\bcanva\b|\bposter\b|\bflyer\b|\binstagram post\b/.test(t)) return "canva";
+  if (/\bnotion\b/.test(t)) return "notion";
+  if (/\b(repo|repository)\b/.test(t)) return "repo";
+  if (/\bgist\b/.test(t)) return "gist";
+  if (/\bcodepen\b|\bpen\b/.test(t)) return "codepen";
+  if (/\breplit\b|\brepl\b/.test(t)) return "replit";
+  if (/\b(google )?site\b|\bwebsite\b/.test(t) && /\b(new|create|make|build)\b/.test(t)) return "site";
+  if (/\b(meet|meeting|video call|call link)\b/.test(t)) return "meeting";
+  if (/\b(keep|sticky)\b|\bnote\b(?!s? (doc|document))/.test(t)) return "keep";
+  if (/\b(doc|document|essay|report|letter|cv|resume|notes|paper|word)\b/.test(t)) return "doc";
+  return null;
+}
+
+/** What a work/study session on a task needs: what to create, what to research, how to group it. */
+export function workspaceFor(task: string) {
+  const t = task.toLowerCase();
+  const documents = [createKind(t) || (/\b(code|coding|app|bug|build|deploy|program)\b/.test(t) ? "" : "doc")].filter(Boolean) as string[];
+  const topic = task.replace(/\b(my|the|a|an|for|on|about|work|working|session|homework|assignment|revision|revise|revising|study|studying|essay|report|presentation|slides|deck|project|write|writing|prep|prepare|preparing)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const searches: { query: string; site: string }[] = [];
+  const urls: string[] = [];
+  if (/\b(code|coding|app|bug|build|deploy|program|hackathon)\b/.test(t)) urls.push("https://github.com", "https://chatgpt.com");
+  else if (/\b(math|maths|algebra|calculus|physics|chemistry)\b/.test(t)) { urls.push("https://www.desmos.com/calculator", "https://www.khanacademy.org"); if (topic) searches.push({ query: topic, site: "youtube" }); }
+  else if (topic) {
+    searches.push({ query: topic, site: "wikipedia" });
+    if (/\b(essay|report|research|paper|dissertation|thesis|history|science|biology|geography|english|literature)\b/.test(t)) searches.push({ query: topic, site: "scholar" });
+  }
+  if (/\b(revise|revision|exam|test|quiz|study|studying|flashcards?)\b/.test(t)) urls.push("https://quizlet.com");
+  return { documents, urls: urls.slice(0, 4), searches: searches.slice(0, 3), title: task.slice(0, 40) };
+}
 
 type Planned = { name: string; args: Record<string, unknown>; needsTabs?: (tabs: TabInfo[], current: TabInfo | null) => { name: string; args: Record<string, unknown> }[] };
 interface TabInfo { id: number; title?: string; host?: string; url?: string; audible?: boolean; active?: boolean; }
 
+const VERBS = "open|search|look|google|close|mute|unmute|block|unblock|allow|start|stop|group|pin|remind|bookmark|make|create|new|set|give|take|find|email|schedule|add|play|write|draft|put";
 function clauses(goal: string): string[] {
-  return goal.split(/\s*(?:,|;|\band then\b|\bthen\b|\band also\b|\balso\b|\band\b(?=\s+(?:open|search|look|google|close|mute|unmute|block|unblock|allow|start|stop|group|pin|remind|bookmark|make|create|new|set|give|take|find)\b))\s*/i).map((c) => c.trim()).filter(Boolean);
+  return goal.split(new RegExp(`\\s*(?:,|;|\\band then\\b|\\bthen\\b|\\band also\\b|\\balso\\b|\\band\\b(?=\\s+(?:${VERBS})\\b))\\s*`, "i")).map((c) => c.trim()).filter(Boolean);
 }
 
-function planClause(c: string, ctxTask?: string): Planned[] {
-  const t = c.toLowerCase().replace(/[.!?]+$/, "").trim();
+const strip = (s: string) => s.replace(/^(?:please\s+|can you\s+|could you\s+|pls\s+|bodi,?\s+|hey bodi,?\s+|i want to\s+|i need to\s+|i wanna\s+|help me\s+)+/i, "").trim();
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Best-effort local start time from "tomorrow at 3pm", "friday 10:30", "at 9". */
+export function parseWhen(t: string, now = new Date()): string | null {
+  const d = new Date(now);
+  let dated = false;
+  if (/\btomorrow\b/.test(t)) { d.setDate(d.getDate() + 1); dated = true; }
+  else { const day = DAYS.findIndex((x) => new RegExp(`\\b${x}\\b`).test(t)); if (day >= 0) { d.setDate(d.getDate() + ((day - d.getDay() + 7) % 7 || 7)); dated = true; } }
+  if (/\btoday\b|\btonight\b/.test(t)) dated = true;
+  const m = /\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/.exec(t.replace(/\b\d{1,3}\s*(?:min|mins|minutes|hours?|hrs?)\b/g, ""));
+  const hasTime = !!m && (!!m[3] || !!m[2] || /\bat\s+\d/.test(t));
+  if (!dated && !hasTime) return null;
+  if (!hasTime) return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let h = +m![1]; const min = m![2] ? +m![2] : 0;
+  if (m![3] === "pm" && h < 12) h += 12;
+  if (m![3] === "am" && h === 12) h = 0;
+  if (!m![3] && h < 8) h += 12; // "at 3" means the afternoon
+  if (h > 23 || min > 59) return null;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:${pad(min)}`;
+}
+
+function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] {
+  const c = strip(raw.replace(/[.!?]+$/, "").trim());
+  const t = c.toLowerCase();
   let m: RegExpExecArray | null;
-  const host = (tabs: TabInfo) => (tabs.host || "").toLowerCase();
+  const host = (tab: TabInfo) => (tab.host || "").toLowerCase();
   const matchHost = (d: string) => (tab: TabInfo) => host(tab) === d || host(tab).endsWith("." + d);
-  if ((m = /\b(?:new|create|make|start|open)\b.*?\b(doc|document|sheet|spreadsheet|slides?|presentation|deck|form|drawing)\b/.exec(t))) {
-    const k = m[1];
-    const kind = /sheet|spreadsheet/.test(k) ? "sheet" : /slide|presentation|deck/.test(k) ? "slides" : k === "form" ? "form" : k === "drawing" ? "drawing" : "doc";
+
+  // Set up a whole work session: create, research, group, block, time.
+  if ((m = /^(?:set (?:me )?up|get (?:me )?(?:ready|set up)|prep(?:are)?(?: me)?|workspace|lock (?:me )?in|let'?s (?:start|work on|do)|start (?:working on|on)|time to (?:work on|study|do)|start my|begin my)\b\s*(?:a |my |the )?(?:workspace |session |everything )?(?:for |to |on )?(?:my |the |a )?(.*)$/.exec(t))) {
+    const p = rulePlan(`start ${m[1]}`, ctxTask);
+    const dm = /(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/.exec(t);
+    const duration = dm ? Math.min(90, Math.max(1, +dm[1] * (/^h/.test(dm[2]) ? 60 : 1))) : 25;
+    const task = (m[1].replace(/\b(for )?\d{1,3}\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/g, "").replace(/\s+/g, " ").trim() || ctxTask || "Focus session").replace(/\b\w/g, (x) => x.toUpperCase()).slice(0, 80);
+    const ws = workspaceFor(task);
+    const out: Planned[] = [{ name: "start_focus", args: { task, duration } }, { name: "open_workspace", args: { ...ws, color: "blue" } }];
+    for (const d of FOCUS_BLOCKS) if (!(d === "youtube.com" && ws.searches.some((x) => x.site === "youtube"))) out.push({ name: "block_site", args: { domain: d } });
+    if (p.ok && Array.isArray(p.command.payload.outline)) out.push({ name: "set_outline", args: { items: p.command.payload.outline } });
+    return out;
+  }
+  // Email
+  if ((m = /^(?:write|draft|send|compose|start|new)?\s*(?:an?\s+)?(?:e-?mail|mail)\b\s*(?:to\s+)?([^\s]+@[^\s]+)?\s*(?:about|re|regarding|saying|that)?\s*(.*)$/.exec(t)) || (m = /^email\s+([^\s]+@[^\s]+|\w+)\s*(?:about|re|regarding|saying|that)?\s*(.*)$/.exec(t))) {
+    const to = m[1] && m[1].includes("@") ? m[1] : "";
+    const rest = (m[1] && !to ? "" : "") + (m[2] || "");
+    return [{ name: "compose_email", args: { to, subject: rest ? rest.charAt(0).toUpperCase() + rest.slice(1, 120) : "" } }];
+  }
+  // Calendar
+  if (/\b(schedule|calendar|add (?:an? )?event|book (?:a |an )?(?:slot|time|meeting)|put .* on my calendar|meeting with|event for)\b/.test(t) && !/^open\b/.test(t)) {
+    const title = c.replace(/\b(schedule|add|an?|event|to|on|in|my|calendar|put|book|slot|time|for|tomorrow|today|tonight|at\s+\d{1,2}(:\d{2})?\s*(am|pm)?|\d{1,2}(:\d{2})?\s*(am|pm)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi, " ").replace(/\s+/g, " ").trim();
+    const start = parseWhen(t, now);
+    return [{ name: "create_event", args: { title: title || "Focus time", ...(start ? { start } : {}) } }];
+  }
+  // "open notion" opens the app; "open a notion page" / "new notion page" creates one.
+  if ((m = /^(?:open|go to|launch|pull up)\s+(?:my\s+)?([a-z0-9 .]+?)$/.exec(t)) && SITES[m[1]]) return [{ name: "open_url", args: { url: SITES[m[1]] } }];
+  // Create something new (also "open a powerpoint", "I need a spreadsheet").
+  const kind = createKind(t);
+  if (kind && (/\b(new|create|make|start|open|need|want|blank|fresh|give me|build|draft|write)\b/.test(t) || t.split(/\s+/).length <= 3) && !/\b(search|look up|find)\b/.test(t)) {
     return [{ name: "new_document", args: { kind } }];
   }
-  if ((m = /^(?:please\s+)?(?:search(?: for)?|look up|google|find)\s+(.+?)(?:\s+on\s+(youtube|google scholar|scholar|wikipedia|maps|google maps|github|amazon|stack ?overflow|images|news))?$/.exec(t))) {
-    const where = (m[2] || "google").replace("google ", "").replace(/\s/g, "");
-    return [{ name: "web_search", args: { query: m[1], site: SEARCH_SITES.includes(where) ? where : "google" } }];
+  // Play music / video
+  if ((m = /^play\s+(.+?)(?:\s+on\s+(spotify|youtube))?$/.exec(t))) {
+    const q = m[1];
+    return m[2] === "spotify" ? [{ name: "open_url", args: { url: `https://open.spotify.com/search/${encodeURIComponent(q)}` } }] : [{ name: "web_search", args: { query: q, site: "youtube" } }];
   }
-  if ((m = /^(?:please\s+)?(?:open|go to|launch|pull up)\s+(?:up\s+)?(?:my\s+|the\s+)?(.+?)$/.exec(t))) {
-    const what = m[1].replace(/\s+(?:tab|site|website|page)$/, "");
-    const known = SITES[what];
-    const url = known || (/\.[a-z]{2,}/.test(what) ? safeUrl(what) : null);
-    if (url) return [{ name: "open_url", args: { url } }];
-    return [{ name: "web_search", args: { query: what, site: "google" } }];
+  if ((m = /^(?:directions|navigate|route)\s+(?:to\s+)?(.+)$/.exec(t))) return [{ name: "open_url", args: { url: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(m[1])}` } }];
+  if ((m = /^translate\s+(.+?)(?:\s+(?:in)?to\s+(\w+))?$/.exec(t))) return [{ name: "open_url", args: { url: `https://translate.google.com/?sl=auto&text=${encodeURIComponent(m[1])}&op=translate` } }];
+  if ((m = /^(?:search(?: for)?|look up|google|find|what is|what's|who is|how to|how do i)\s+(.+?)(?:\s+on\s+(youtube|google scholar|scholar|wikipedia|maps|google maps|github|amazon|stack ?overflow|images|news))?$/.exec(t))) {
+    const where = (m[2] || "google").replace("google ", "").replace(/\s/g, "");
+    const q = /^(what|who|how)/.test(t) ? c : m[1];
+    return [{ name: "web_search", args: { query: q, site: SEARCH_SITES.includes(where) ? where : "google" } }];
   }
   if ((m = /\b(close|shut)\b\s+(?:all\s+)?(?:my\s+|the\s+)?(.*?)\s*tabs?\b/.exec(t))) {
     const what = m[2].trim();
@@ -229,10 +375,8 @@ function planClause(c: string, ctxTask?: string): Planned[] {
       return pick.length ? [{ name: "close_tabs", args: { tabIds: pick.map((x) => x.id) } }] : [];
     } }];
   }
-  if (/\b(unmute|mute|silence|quiet)\b/.test(t)) {
-    return [{ name: "mute_tabs", args: { all_audible: true, muted: !/\bunmute\b/.test(t) } }];
-  }
-  if ((m = /\bgroup\b\s+(?:all\s+)?(?:my\s+|the\s+)?(.*?)\s*tabs?(?:\s+(?:as|into|called|named)\s+(.+))?$/.exec(t))) {
+  if (/\b(unmute|mute|silence|quiet)\b/.test(t)) return [{ name: "mute_tabs", args: { all_audible: true, muted: !/\bunmute\b/.test(t) } }];
+  if ((m = /\b(?:group|organi[sz]e|tidy|sort)\b\s+(?:all\s+)?(?:my\s+|the\s+)?(.*?)\s*tabs?(?:\s+(?:as|into|called|named)\s+(.+))?$/.exec(t))) {
     const what = m[1].trim(), title = (m[2] || what || ctxTask || "Focus").slice(0, 40);
     return [{ name: "list_tabs", args: {}, needsTabs: (tabs) => {
       const d = what && !/^(all|open|these|my)$/.test(what) ? siteDomain(what.split(/\s+/)[0]) : null;
@@ -240,31 +384,42 @@ function planClause(c: string, ctxTask?: string): Planned[] {
       return pick.length ? [{ name: "group_tabs", args: { tabIds: pick.map((x) => x.id), title, color: "blue" } }] : [];
     } }];
   }
-  if ((m = /\b(unblock|allow|whitelist|block)\b\s+(.+)$/.exec(t))) {
-    const d = siteDomain(m[2].replace(/^(?:me from\s+)?/, "").split(/\s+/)[0]);
-    if (d) return [{ name: m[1] === "block" ? "block_site" : m[1] === "unblock" ? "unblock_site" : "allow_site", args: { domain: d } }];
+  if ((m = /^(unblock|allow|whitelist|block)\s+(?:me from\s+)?(.+?)(?:\s+for\s+\d.*)?$/.exec(t))) {
+    const words = m[2].replace(/\bsocial media\b/g, "social").split(/\s*(?:,|and|&)\s*|\s+/).filter((w) => w && !/^(sites?|websites?|apps?|the|my)$/.test(w));
+    const ds = words.map((w) => (/^(social|social media|distractions?|distracting)$/.test(w) ? FOCUS_BLOCKS : [siteDomain(w)])).flat().filter((d): d is string => !!d);
+    if (ds.length) return [...new Set(ds)].map((d) => ({ name: m![1] === "block" ? "block_site" : m![1] === "unblock" ? "unblock_site" : "allow_site", args: { domain: d } }));
   }
-  if ((m = /\bremind me\s+(?:in\s+)?(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b\s*(?:to\s+)?(.*)$/.exec(t)) || (m = /\bremind me\s+to\s+(.+?)\s+in\s+(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/.exec(t))) {
+  if ((m = /\b(?:remind me|reminder)\s+(?:in\s+)?(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b\s*(?:to\s+)?(.*)$/.exec(t)) || (m = /\b(?:remind me|reminder)\s+(?:to\s+)?(.+?)\s+in\s+(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/.exec(t))) {
     const [n, unit, msg] = /^\d/.test(m[1]) ? [m[1], m[2], m[3]] : [m[2], m[3], m[1]];
-    const minutes = Math.min(720, Math.max(1, +n * (/^h/.test(unit) ? 60 : 1)));
-    return [{ name: "set_reminder", args: { minutes, message: msg || "Time to check in." } }];
+    return [{ name: "set_reminder", args: { minutes: Math.min(720, Math.max(1, +n * (/^h/.test(unit) ? 60 : 1))), message: msg || "Time to check in." } }];
+  }
+  if ((m = /\b(?:set )?(?:a )?timer (?:for )?(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/.exec(t))) {
+    return [{ name: "set_reminder", args: { minutes: Math.min(720, +m[1] * (/^h/.test(m[2]) ? 60 : 1)), message: "Timer's up." } }];
   }
   if (/\bbookmark\b/.test(t)) return [{ name: "add_bookmark", args: {} }];
   if (/\bpin\b/.test(t)) return [{ name: "get_current_tab", args: {}, needsTabs: (_tabs, cur) => (cur ? [{ name: "pin_tabs", args: { tabIds: [cur.id], pinned: true } }] : []) }];
   if (/\b(what|which)\b.*\b(tab|page|on)\b|\bstatus\b|\bhow long\b|\btime left\b/.test(t)) return [{ name: "get_focus_status", args: {} }];
+  // Open an app or site by name ("open notion", "go to bbc news", "open canva.com").
+  if ((m = /^(?:open|go to|launch|pull up|take me to|show me|visit|load)\s+(?:up\s+)?(?:my\s+|the\s+)?(.+?)$/.exec(t))) {
+    const what = m[1].replace(/\s+(?:tab|site|website|page|app)$/, "").trim();
+    const url = SITES[what] || (/\.[a-z]{2,}(\/|$)/.test(what) ? safeUrl(what) : /^[a-z0-9-]{2,30}$/.test(what) ? `https://www.${what}.com` : null);
+    if (url) return [{ name: "open_url", args: { url } }];
+    return [{ name: "web_search", args: { query: what, site: "google" } }];
+  }
   const p = rulePlan(c, ctxTask);
   if (p.ok) {
     const { type, payload } = p.command;
     if (type === "stop_focus") return [{ name: "stop_focus", args: {} }];
     if (type === "start_break") return [{ name: "start_break", args: { duration: payload.duration } }];
-    const out: Planned[] = [{ name: "start_focus", args: { task: payload.task, duration: payload.duration } }];
+    const task = String(payload.task);
+    const out: Planned[] = [{ name: "start_focus", args: { task, duration: payload.duration } }];
     if (type === "setup_workspace") {
-      if ((payload.urls as string[]).some((u) => u.includes("docs.new"))) out.push({ name: "new_document", args: { kind: "doc" } });
-      for (const u of (payload.urls as string[]).filter((u) => !u.includes("docs.new"))) out.push({ name: "open_url", args: { url: u, background: true } });
-      out.push({ name: "set_outline", args: { items: payload.outline } });
+      out.push({ name: "open_workspace", args: { ...workspaceFor(task), color: "blue" } });
+      if (Array.isArray(payload.outline)) out.push({ name: "set_outline", args: { items: payload.outline } });
     }
     return out;
   }
+  if (SITES[t]) return [{ name: "open_url", args: { url: SITES[t] } }];
   return [];
 }
 
@@ -275,10 +430,10 @@ const key = (name: string, args: Record<string, unknown>) => {
 };
 
 /** Deterministic agent: plans every clause, runs tab look-ups first, then the actions that depend on them. */
-export function ruleAgentTurn(goal: string, steps: AgentStep[], ctxTask?: string): AgentTurn {
-  const planned = clauses(goal).flatMap((c) => planClause(c, ctxTask));
+export function ruleAgentTurn(goal: string, steps: AgentStep[], ctxTask?: string, now = new Date()): AgentTurn {
+  const planned = clauses(goal).flatMap((c) => planClause(c, ctxTask, now));
   if (!planned.length) {
-    return { done: true, reply: "I can open sites and searches, make new Google Docs/Sheets/Slides, group, pin, mute or close tabs, block or allow sites, set reminders and run focus timers. Try: open a new doc and block youtube." };
+    return { done: true, reply: "I can open apps and sites, make new Docs, Slides, Sheets, Notion pages or Figma files, draft emails, add calendar events, set up a study workspace, group, mute or close tabs, block sites and run timers. Try: set me up for my history essay." };
   }
   const done = new Set(steps.map((s) => key(s.name, s.args)));
   const tabsStep = [...steps].reverse().find((s) => s.name === "list_tabs");

@@ -30,9 +30,23 @@ const SEARCH = {
   stackoverflow: (q) => `https://stackoverflow.com/search?q=${q}`, amazon: (q) => `https://www.amazon.com/s?k=${q}`,
 };
 const DOCS = {
-  doc: ["https://docs.new", "Google Doc"], sheet: ["https://sheets.new", "Google Sheet"], slides: ["https://slides.new", "Google Slides deck"],
-  form: ["https://forms.new", "Google Form"], drawing: ["https://docs.google.com/drawings/create", "Google Drawing"],
+  doc: ["https://docs.new", "Google Doc"], sheet: ["https://sheets.new", "Google Sheet"], slides: ["https://slides.new", "Google Slides presentation"],
+  form: ["https://forms.new", "Google Form"], drawing: ["https://docs.google.com/drawings/create", "Google Drawing"], site: ["https://sites.new", "Google Site"],
+  keep: ["https://keep.new", "Google Keep note"], event: ["https://cal.new", "Google Calendar event"], meeting: ["https://meet.new", "Google Meet call"],
+  word: ["https://word.new", "Word document"], excel: ["https://excel.new", "Excel workbook"], powerpoint: ["https://powerpoint.new", "PowerPoint presentation"],
+  notion: ["https://notion.new", "Notion page"], figma: ["https://figma.new", "Figma design file"], figjam: ["https://figjam.new", "FigJam board"],
+  canva: ["https://www.canva.com/create/", "Canva design"], repo: ["https://repo.new", "GitHub repository"], gist: ["https://gist.new", "GitHub gist"],
+  codepen: ["https://pen.new", "CodePen"], replit: ["https://replit.new", "Replit project"],
 };
+// Google Calendar wants local times as YYYYMMDDTHHMMSS (no zone) or YYYYMMDD for all-day events.
+const calTime = (s) => s.length === 10 ? s.replace(/-/g, "") : `${s.replace(/[-:]/g, "").slice(0, 13)}00`;
+function calRange(start, end) {
+  if (!start) return null;
+  if (start.length === 10) { const d = new Date(`${start}T00:00`); d.setDate(d.getDate() + 1); const e = end || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return `${calTime(start)}/${calTime(e)}`; }
+  let e = end;
+  if (!e) { const d = new Date(start); d.setHours(d.getHours() + 1); e = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
+  return `${calTime(start)}/${calTime(e)}`;
+}
 
 async function currentTab() {
   const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -89,6 +103,46 @@ export function makeTools(deps) {
       const [url, label] = DOCS[kind] || DOCS.doc;
       const t = await chrome.tabs.create({ url, active: true });
       return { ok: true, tabId: t.id, summary: `Opened a new ${label}.` };
+    },
+
+    async open_workspace({ title, color, documents, urls, searches }) {
+      const list = [
+        ...(documents || []).filter((k) => DOCS[k]).map((k) => ({ url: DOCS[k][0], label: DOCS[k][1] })),
+        ...(urls || []).map(webUrl).filter(Boolean).map((u) => ({ url: u, label: hostOf(u) })),
+        ...(searches || []).map((q) => ({ url: (SEARCH[q.site] || SEARCH.google)(encodeURIComponent(String(q.query).slice(0, 200))), label: `${q.site || "google"} search for “${q.query}”` })),
+      ].slice(0, 10);
+      if (!list.length) return { ok: false, error: "nothing to open" };
+      const tabs = [];
+      for (const [i, x] of list.entries()) tabs.push(await chrome.tabs.create({ url: x.url, active: i === 0 }));
+      let grouped = false;
+      try {
+        const groupId = await chrome.tabs.group({ tabIds: tabs.map((t) => t.id), createProperties: { windowId: tabs[0].windowId } });
+        await chrome.tabGroups.update(groupId, { title: String(title || "Bodi").slice(0, 40), color: color || "blue" });
+        grouped = true;
+      } catch { /* grouping is a nice-to-have */ }
+      const made = list.filter((x, i) => i < (documents || []).length).map((x) => `a new ${x.label}`);
+      const rest = list.length - made.length;
+      return { ok: true, tabIds: tabs.map((t) => t.id), opened: list.map((x) => x.label),
+        summary: `Opened ${[...made, rest ? plural(rest, "research tab") : ""].filter(Boolean).join(" and ")}${grouped ? ` in a “${title}” tab group` : ""}.` };
+    },
+
+    async compose_email({ to, subject, body }) {
+      const q = new URLSearchParams({ view: "cm", fs: "1" });
+      if (to) q.set("to", String(to).slice(0, 300));
+      if (subject) q.set("su", String(subject).slice(0, 200));
+      if (body) q.set("body", String(body).slice(0, 2000));
+      const t = await chrome.tabs.create({ url: `https://mail.google.com/mail/?${q}`, active: true });
+      return { ok: true, tabId: t.id, summary: `Opened a Gmail draft${to ? ` to ${to}` : ""}${subject ? ` about “${String(subject).slice(0, 60)}”` : ""}, ready for you to send.` };
+    },
+
+    async create_event({ title, start, end, details, location }) {
+      const q = new URLSearchParams({ action: "TEMPLATE", text: String(title).slice(0, 150) });
+      const dates = calRange(start, end);
+      if (dates) q.set("dates", dates);
+      if (details) q.set("details", String(details).slice(0, 500));
+      if (location) q.set("location", String(location).slice(0, 150));
+      const t = await chrome.tabs.create({ url: `https://calendar.google.com/calendar/render?${q}`, active: true });
+      return { ok: true, tabId: t.id, summary: `Opened a calendar event “${String(title).slice(0, 60)}”${start ? ` for ${start.replace("T", " ")}` : ""}; press Save to add it.` };
     },
 
     async focus_tab({ tabId }) {

@@ -264,7 +264,7 @@ function agentTask(text, { source, commandId = null }) {
       await authFailed(e);
       throw e;
     }
-    await set({ agentRun: { ...state, status: "done", steps: r.steps, reply: r.reply, engine: r.engine, simulated: r.simulated } });
+    await set({ agentRun: { ...state, status: "done", steps: r.steps, reply: r.reply, engine: r.engine, simulated: r.simulated, fallbackDetail: r.fallbackDetail || null } });
     if (source !== "popup") notify("bodi-agent", "Bodi did it", r.reply.slice(0, 180));
     try { await api.agentReply(p.token, { reply: r.reply, goal, steps: r.steps.length, engine: r.engine, source, commandId }); } catch { /* feed is best-effort */ }
     return r;

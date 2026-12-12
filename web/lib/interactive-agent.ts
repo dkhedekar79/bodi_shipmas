@@ -1,5 +1,5 @@
 import "server-only";
-import { AGENT_SYSTEM_PROMPT, agentTurn, type AgentContext } from "./agent";
+import { AGENT_SYSTEM_PROMPT, agentTurn, ruleHint, type AgentContext } from "./agent";
 import { MAX_ACTIONS_PER_TURN, MAX_AGENT_STEPS, resultText, summarise, toAction, TOOLS, type AgentStep, type AgentTurn } from "./agent-tools";
 import { interactiveProviders, interactiveReply, type InteractiveEngine } from "./interactive-providers";
 
@@ -39,6 +39,7 @@ export async function interactiveAgentTurn(goal: string, steps: AgentStep[], con
   const input = {
     request: goal,
     context,
+    ...(!steps.length && { ruleHint: ruleHint(goal, context) }),
     previousActions: steps.map(({ name, args, result }) => ({ name, args, result: resultText(result, 6000) })),
     actionsRemaining: Math.max(room, 0),
     ...(room <= 0 && { next: "Reply with a summary. The action limit has been reached." }),

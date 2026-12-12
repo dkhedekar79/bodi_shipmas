@@ -155,10 +155,47 @@ describe("rule-based agent (no key)", () => {
   it("sets up a focus workspace from a plain study request", async () => {
     const r = await drive("help me start my history essay for 45 minutes", noKey);
     expect(r.log[0]).toMatch(/^start_focus .*"duration":45/);
-    expect(r.log).toContain('new_document {"kind":"doc"}');
+    expect(r.log.some((l) => l.startsWith('open_workspace {"title":"History Essay"') && l.includes('"documents":["doc"]'))).toBe(true);
     expect(r.log.some((l) => l.startsWith("set_outline"))).toBe(true);
   });
   it("explains what it can do when it doesn't understand", () => {
-    expect(ruleAgentTurn("what is the meaning of life", [])).toMatchObject({ done: true, reply: expect.stringContaining("I can") });
+    expect(ruleAgentTurn("asdf qwerty zxcv", [])).toMatchObject({ done: true, reply: expect.stringContaining("I can") });
+  });
+});
+
+describe("smarter intents (rule agent)", () => {
+  const now = new Date("2026-12-12T10:00:00");
+  const first = (goal: string) => {
+    const t = ruleAgentTurn(goal, [], undefined, now);
+    return t.done ? [] : t.actions.map((a) => ({ name: a.name, args: a.args }));
+  };
+  it.each([
+    ["open a powerpoint", "slides"], ["make me a presentation", "slides"], ["open powerpoint", "slides"],
+    ["new microsoft powerpoint", "powerpoint"], ["I need a spreadsheet for my budget", "sheet"], ["open excel", "sheet"],
+    ["start a word doc", "doc"], ["create a survey", "form"], ["new notion page", "notion"], ["start a google meet", "meeting"],
+  ])("%s → new_document %s", (goal, kind) => {
+    expect(first(goal)).toEqual([{ name: "new_document", args: { kind } }]);
+  });
+  it("opens apps by name instead of searching", () => {
+    expect(first("open notion")).toEqual([{ name: "open_url", args: { url: "https://www.notion.so/", background: false } }]);
+    expect(first("open canva")[0].args.url).toBe("https://www.canva.com/");
+    expect(first("go to bbc news")[0].args.url).toBe("https://www.bbc.co.uk/news");
+  });
+  it("drafts emails and calendar events", () => {
+    expect(first("email bob@example.com about the project deadline")).toEqual([{ name: "compose_email", args: { to: "bob@example.com", subject: "The project deadline", body: "" } }]);
+    expect(first("schedule study group tomorrow at 3pm")).toEqual([{ name: "create_event", args: { title: "study group", details: "", location: "", start: "2026-12-13T15:00" } }]);
+  });
+  it("sets up a whole study session", () => {
+    const a = first("set me up for my history essay for 45 minutes");
+    expect(a[0]).toEqual({ name: "start_focus", args: { task: "History Essay", duration: 45 } });
+    expect(a[1]).toMatchObject({ name: "open_workspace", args: { title: "History Essay", documents: ["doc"], searches: [{ query: "History", site: "wikipedia" }, { query: "History", site: "scholar" }] } });
+    expect(a.filter((x) => x.name === "block_site").map((x) => x.args.domain)).toContain("youtube.com");
+  });
+  it("blocks social media as a group", () => {
+    expect(first("block social media").map((x) => x.args.domain)).toEqual(["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com"]);
+  });
+  it("the model is told what the rule parser would do", () => {
+    const msgs = buildMessages("open a powerpoint", [], {});
+    expect(JSON.parse(msgs[1].content as string).ruleHint).toEqual([{ tool: "new_document", args: { kind: "slides" } }]);
   });
 });
