@@ -410,7 +410,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   };
   const h = handlers[msg?.type];
   if (!h) return false;
-  Promise.resolve().then(h).then((data) => reply({ ok: true, data }), (e) => reply({ ok: false, error: e?.code || String(e?.message || e), message: e?.message }));
+  Promise.resolve().then(h).then((data) => reply({ ok: true, data }), (error) => {
+    const failure = { ok: false, error: error?.code || String(error?.message || error), message: error?.message };
+    if ((msg.type === "start-session" || msg.type === "pair") && error instanceof ApiError && error.request) {
+      failure.request = { ...error.request, status: error.status };
+      console.warn("[Bodi] Session setup request failed", failure.request);
+    }
+    reply(failure);
+  });
   return true;
 });
 

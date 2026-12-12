@@ -35,7 +35,7 @@ function deliver(handler: typeof webhook, event: unknown, id: string, key = sign
   const body = JSON.stringify(event);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
-  return handler(new Request("https://usebodi.vercel.app/api/webhooks/linq", {
+  return handler(new Request("https://bodi-shipmas.vercel.app/api/webhooks/linq", {
     method: "POST", body, headers: {
       "webhook-id": id, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}`,
     },
@@ -56,7 +56,7 @@ async function pairFixture(linked = true) {
   const token = `be_${randomUUID()}`;
   await db().insertConnection({ session_id: s.id, device: "extension", token_hash: sha256(token) });
   const poll = async () => {
-    const response = await pollCommands(new Request("https://usebodi.vercel.app/api/commands", {
+    const response = await pollCommands(new Request("https://bodi-shipmas.vercel.app/api/commands", {
       headers: { authorization: `Bearer ${token}` },
     }));
     expect(response.status).toBe(200);
@@ -64,15 +64,15 @@ async function pairFixture(linked = true) {
   };
   return Object.assign(poll, {
     sessionId: s.id,
-    askAgent: (goal: string) => agentStep(new Request("https://usebodi.vercel.app/api/agent", {
+    askAgent: (goal: string) => agentStep(new Request("https://bodi-shipmas.vercel.app/api/agent", {
       method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ goal, steps: [] }),
     })),
-    reportReply: (commandId: string, reply: string) => agentReply(new Request("https://usebodi.vercel.app/api/agent/reply", {
+    reportReply: (commandId: string, reply: string) => agentReply(new Request("https://bodi-shipmas.vercel.app/api/agent/reply", {
       method: "POST", headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ commandId, reply, source: "sms", engine: "groq" }),
     })),
     invite: async () => {
-      const response = await createInvite(new Request("https://usebodi.vercel.app/api/phone/invite", {
+      const response = await createInvite(new Request("https://bodi-shipmas.vercel.app/api/phone/invite", {
         method: "POST", headers: { authorization: `Bearer ${webToken}` },
       }));
       expect(response.status).toBe(200);

@@ -1,3 +1,5 @@
+import { SITE_URL } from "../lib/api.js";
+
 const $ = (id) => document.getElementById(id);
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -17,7 +19,9 @@ async function render() {
   for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (siteMode || "block");
   const s = (await chrome.runtime.sendMessage({ type: "state" }).catch(() => null))?.data || {};
   const p = s.pairing;
-  $("site").href = s.siteUrl || "https://usebodi.vercel.app";
+  const site = new URL(s.siteUrl || SITE_URL);
+  $("site").href = site.href;
+  $("site").textContent = site.hostname;
   $("conn").textContent = p ? "Paired" : "Not paired";
   $("ses").textContent = p?.session ? `${p.session.task} · ${p.session.status}` : "–";
   $("unpair").hidden = !p;

@@ -10,7 +10,7 @@ Install Bodi (Chrome, Edge, Brave, Arc)
 Start a focus block
 -------------------
 Click the Bodi icon, type what you're working on, pick a length and press "Lock in".
-Started on https://usebodi.vercel.app instead? Use "Pair with a code" in the popup
+Started on https://bodi-shipmas.vercel.app instead? Use "Pair with a code" in the popup
 (codes last 5 minutes). Distracting sites are blocked during a block; change the list
 or switch to gentle nudges in Bodi's Settings.
 

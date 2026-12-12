@@ -16,8 +16,8 @@ const origin = new URL(API).origin;
 const copy = mkdtempSync(join(tmpdir(), "bodi-ext-"));
 cpSync(join(dirname(fileURLToPath(import.meta.url)), ".."), copy, { recursive: true, filter: (p) => !p.includes("node_modules") && !p.includes("/dist") });
 const sub = (f, a, b) => writeFileSync(join(copy, f), readFileSync(join(copy, f), "utf8").replaceAll(a, b));
-sub("lib/api.js", "https://usebodi.vercel.app/api", API);
-sub("manifest.json", "https://usebodi.vercel.app", origin);
+sub("lib/api.js", "https://bodi-shipmas.vercel.app/api", API);
+sub("manifest.json", "https://bodi-shipmas.vercel.app", origin);
 
 // ---- fake Nebius: decides from the conversation so far ----
 const requests = [];

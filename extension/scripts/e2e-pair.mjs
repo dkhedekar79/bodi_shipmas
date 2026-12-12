@@ -1,4 +1,4 @@
-// Live check against https://usebodi.vercel.app: creates a short test session, pairs the
+// Live check against https://bodi-shipmas.vercel.app: creates a short test session, pairs the
 // extension through the popup, fires a Vision trigger, and reads the session feed back.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -7,15 +7,15 @@ import { mkdtempSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 const { chromium } = createRequire(import.meta.url)("playwright");
 // BODI_API=http://localhost:3000/api tests against a local `next dev` of web/ (a patched copy of the extension is used).
-const API = process.env.BODI_API || "https://usebodi.vercel.app/api";
+const API = process.env.BODI_API || "https://bodi-shipmas.vercel.app/api";
 let ext = join(dirname(fileURLToPath(import.meta.url)), "..");
 if (process.env.BODI_API) {
   const copy = mkdtempSync(join(tmpdir(), "bodi-ext-"));
   cpSync(ext, copy, { recursive: true, filter: (p) => !p.includes("node_modules") });
   const origin = new URL(API).origin;
   const sub = (f, a, b) => writeFileSync(join(copy, f), readFileSync(join(copy, f), "utf8").replaceAll(a, b));
-  sub("lib/api.js", "https://usebodi.vercel.app/api", API);
-  sub("manifest.json", "https://usebodi.vercel.app", origin);
+  sub("lib/api.js", "https://bodi-shipmas.vercel.app/api", API);
+  sub("manifest.json", "https://bodi-shipmas.vercel.app", origin);
   ext = copy;
 }
 

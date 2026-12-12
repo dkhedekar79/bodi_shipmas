@@ -4,6 +4,12 @@ const $ = (id) => document.getElementById(id);
 const bg = (msg) => chrome.runtime.sendMessage(msg);
 if (new URLSearchParams(location.search).has("welcome")) document.body.classList.add("page");
 
+function missingRouteMessage(request) {
+  if (request?.status !== 404) return null;
+  const endpoint = new URL(request.url);
+  return `Bodi’s server couldn’t find ${request.method} ${endpoint.pathname} (HTTP 404). Check the deployment at ${endpoint.host}.`;
+}
+
 const VLABEL = { inactive: "Off", monitoring: "Watching", possible_distraction: "Possible phone", distraction_detected: "Check-in sent", cooldown: "Cooldown", paused: "Paused", error: "Error", loading: "Starting" };
 
 async function render() {
@@ -70,9 +76,9 @@ $("pairForm").addEventListener("submit", async (e) => {
   const r = await bg({ type: "pair", code: $("code").value.trim() });
   $("pairBtn").disabled = false; $("pairBtn").textContent = "Pair this browser";
   if (!r?.ok) {
-    $("pairErr").textContent = r?.error === "pairing_code_invalid_or_expired" ? "That code is invalid or expired. Codes last 5 minutes; get a fresh one on the site."
+    $("pairErr").textContent = missingRouteMessage(r?.request) || (r?.error === "pairing_code_invalid_or_expired" ? "That code is invalid or expired. Codes last 5 minutes; get a fresh one on the site."
       : r?.error === "invalid_pairing_code" ? "That doesn't look like a pairing code (26 letters and numbers)."
-      : r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : `Pairing failed (${r?.error || "unknown"}).`;
+      : r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : `Pairing failed (${r?.error || "unknown"}).`);
     $("pairErr").hidden = false; return;
   }
   render();
@@ -88,7 +94,7 @@ $("startForm").addEventListener("submit", async (e) => {
   const r = await bg({ type: "start-session", task: $("task").value, duration: minutes, workspace: $("workspace").checked });
   $("startBtn").disabled = false; $("startBtn").textContent = "Lock in";
   if (!r?.ok) {
-    $("startErr").textContent = r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : r?.message || `Couldn't start (${r?.error || "unknown"}).`;
+    $("startErr").textContent = missingRouteMessage(r?.request) || (r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : r?.message || `Couldn't start (${r?.error || "unknown"}).`);
     $("startErr").hidden = false; return;
   }
   render();

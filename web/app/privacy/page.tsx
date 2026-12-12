@@ -16,7 +16,7 @@ export default function Privacy() {
         <div className="policy-heading">
           <Link className="inline-action" href="/"><Arrow direction="left" /> Back to Bodi</Link>
           <h1>Privacy policy</h1>
-          <p>Last updated 12 December 2026. This covers the website usebodi.vercel.app and the Bodi Chrome extension.</p>
+          <p>Last updated 12 December 2026. This covers the website bodi-shipmas.vercel.app and the Bodi Chrome extension.</p>
         </div>
         <div className="policy-body">
 
@@ -30,8 +30,8 @@ export default function Privacy() {
             <p>Off by default. It turns on only after you click &quot;Start monitoring&quot; on the Bodi Vision page and allow camera access. Frames are analysed in memory on your computer with MediaPipe models bundled in the extension, then discarded. No video, images, faces or landmarks are uploaded, stored or logged. Bodi measures head angle and eye direction from face landmarks; there is no face recognition, identity recognition or emotion inference. Calibration saves only a few angle ranges in your browser. Pause or Stop turns the camera off.</p>
           </S>
           <S title="What the extension sends (only when paired with a session)">
-            <p>Event type, time, and small fields: <code>phone_detected</code> with a confidence (0–1) and a duration in seconds; <code>browser_distraction</code> with a domain name only (never a full URL); if the AI option is on, page title, search and channel for unclear pages as described above; session start, break and stop; and a heartbeat saying whether Vision is on. Sent over HTTPS to https://usebodi.vercel.app/api.</p>
-            <p>The extension&apos;s content security policy only allows network connections to usebodi.vercel.app. The MediaPipe library&apos;s optional usage-logging call is blocked by that policy.</p>
+            <p>Event type, time, and small fields: <code>phone_detected</code> with a confidence (0–1) and a duration in seconds; <code>browser_distraction</code> with a domain name only (never a full URL); if the AI option is on, page title, search and channel for unclear pages as described above; session start, break and stop; and a heartbeat saying whether Vision is on. Sent over HTTPS to https://bodi-shipmas.vercel.app/api.</p>
+            <p>The extension&apos;s content security policy only allows network connections to bodi-shipmas.vercel.app. The MediaPipe library&apos;s optional usage-logging call is blocked by that policy.</p>
           </S>
           <S title="Stored in your browser">
             <p>The extension keeps your pairing token, Vision settings and a short list of recent nudges in <code>chrome.storage.local</code>. Unpair removes the token. The website keeps your guest session token in this tab&apos;s session storage only.</p>
