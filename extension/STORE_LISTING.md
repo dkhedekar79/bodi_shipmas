@@ -1,6 +1,6 @@
 # Chrome Web Store submission kit
 
-Upload `dist/bodi-extension.zip` (run `npm run zip`) at https://chrome.google.com/webstore/devconsole (one-time $5 developer fee).
+Upload `dist/bodi-extension.zip` (run `npm run zip`; the same build is served at https://usebodi.vercel.app/downloads/bodi-extension.zip) at https://chrome.google.com/webstore/devconsole (one-time $5 developer fee).
 
 **Name:** Bodi
 **Summary (≤132 chars):** Bodi keeps you locked in: synced focus timer, gentle nudges, and optional on-device phone detection with your webcam.
@@ -25,6 +25,6 @@ You can pause or stop Vision at any time. Looking down at notes is never counted
 
 **Remote code:** No. All JavaScript, WASM and models are bundled.
 
-**Data usage disclosures:** Collects "User activity" (domain of distracting sites during a session, phone-detected events) only to provide the feature; not sold; not used for unrelated purposes. Privacy policy: link `PRIVACY.md` (host it, e.g. usebodi.vercel.app/privacy).
+**Data usage disclosures:** Collects "User activity" (domain of distracting sites during a session, phone-detected events) only to provide the feature; not sold; not used for unrelated purposes. Privacy policy URL: https://usebodi.vercel.app/privacy
 
 **Assets needed:** 128×128 icon (`icons/icon128.png`), at least one 1280×800 screenshot (Bodi Vision page), optional 440×280 promo tile.
