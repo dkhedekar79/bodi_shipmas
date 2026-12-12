@@ -185,8 +185,9 @@ function draw(objects, pose, hands, signal) {
     const x = X(o.box.x + o.box.w), y = Y(o.box.y), w = o.box.w * W, h = o.box.h * H;
     ctx.strokeRect(x, y, w, h);
     const label = `${o.label} ${Math.round(o.score * 100)}%`;
-    ctx.fillStyle = "rgba(10,13,20,.75)"; ctx.fillRect(x, y - 18 * dpr, ctx.measureText(label).width + 10 * dpr, 18 * dpr);
-    ctx.fillStyle = ctx.strokeStyle; ctx.fillText(label, x + 5 * dpr, y - 5 * dpr);
+    const ly = y >= 18 * dpr ? y - 18 * dpr : y; // keep the label inside the frame
+    ctx.fillStyle = "rgba(10,13,20,.75)"; ctx.fillRect(x, ly, ctx.measureText(label).width + 10 * dpr, 18 * dpr);
+    ctx.fillStyle = ctx.strokeStyle; ctx.fillText(label, x + 5 * dpr, ly + 13 * dpr);
   }
   if (pose) {
     ctx.strokeStyle = "rgba(143,224,185,.8)";
