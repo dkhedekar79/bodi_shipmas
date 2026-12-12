@@ -13,23 +13,40 @@
   </header>
 
   <section id="unpaired" hidden>
-    <p class="hint">Start a focus session at <a id="siteLink" target="_blank">usebodi.vercel.app</a>, then paste the pairing code here.</p>
-    <form id="pairForm" class="stack">
-      <input class="field mono" id="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XX" autocomplete="off" spellcheck="false" required>
-      <button class="btn pri wide" id="pairBtn">Pair this browser</button>
+    <form id="startForm" class="stack">
+      <label class="label" for="task">What are you working on?</label>
+      <input class="field" id="task" maxlength="200" placeholder="History essay" autocomplete="off" required>
+      <div class="seg" role="radiogroup" id="dur">
+        <button type="button" role="radio" aria-checked="false" data-m="15">15m</button>
+        <button type="button" role="radio" aria-checked="true" data-m="25">25m</button>
+        <button type="button" role="radio" aria-checked="false" data-m="45">45m</button>
+        <button type="button" role="radio" aria-checked="false" data-m="60">60m</button>
+      </div>
+      <label class="ws"><input type="checkbox" class="check" id="workspace" checked> Set up my workspace (opens a doc, adds an outline)</label>
+      <button class="btn pri wide" id="startBtn">Lock in</button>
     </form>
-    <p class="err" id="pairErr" hidden></p>
+    <p class="err" id="startErr" hidden></p>
+    <details class="paircode">
+      <summary class="hint">Started on the website? Pair with a code</summary>
+      <form id="pairForm" class="stack">
+        <input class="field mono" id="code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X" autocomplete="off" spellcheck="false" required>
+        <button class="btn wide" id="pairBtn">Pair this browser</button>
+      </form>
+      <p class="err" id="pairErr" hidden></p>
+    </details>
   </section>
 
   <section id="paired" hidden>
     <div class="well session">
       <span class="label">Session</span>
-      <b id="task">–</b>
+      <b id="sesTask">–</b>
       <span class="muted num" id="sessionMeta"></span>
+      <ol class="outline" id="outline" hidden></ol>
     </div>
     <div class="row">
       <button class="btn sm" id="breakBtn">Take a 5 min break</button>
       <button class="btn sm ghost" id="stopSession">Stop session</button>
+      <button class="btn sm pri" id="newSession" hidden>Start a new block</button>
     </div>
   </section>
 
@@ -46,7 +63,7 @@
     </div>
   </section>
 
-  <footer><button class="btn ghost sm" id="unpair" hidden>Unpair</button></footer>
+  <footer><a class="btn ghost sm" href="../options/options.html" target="_blank">Settings</a><button class="btn ghost sm" id="unpair" hidden>Unpair</button></footer>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

@@ -10,17 +10,20 @@ async function render() {
   const r = await bg({ type: "state" });
   const s = r?.data || {};
   const p = s.pairing;
-  $("siteLink").href = s.siteUrl || "https://usebodi.vercel.app";
   $("unpaired").hidden = !!p;
   $("paired").hidden = !p;
   $("unpair").hidden = !p;
   if (p) {
     const ses = p.session || {};
-    $("task").textContent = ses.task || "Focus session";
+    $("sesTask").textContent = ses.task || "Focus session";
+    const outline = p.plan?.outline || [];
+    $("outline").hidden = !outline.length || ses.status !== "active";
+    $("outline").replaceChildren(...outline.map((o) => Object.assign(document.createElement("li"), { textContent: o })));
     const ends = ses.endsAt ? new Date(ses.endsAt) : null;
     const left = ends ? Math.max(0, Math.round((ends - Date.now()) / 60000)) : null;
     $("sessionMeta").textContent = `${ses.status || "unknown"}${left !== null && ses.status === "active" ? ` · ${left} min left` : ""}`;
-    $("title").textContent = ses.status === "active" ? "Locked in" : ses.status === "break" ? "On a break" : "Bodi is paired";
+    $("title").textContent = ses.status === "active" ? "Locked in" : ses.status === "break" ? "On a break" : "Session over";
+    $("newSession").hidden = ses.status === "active" || ses.status === "break";
     $("breakBtn").disabled = ses.status !== "active";
     $("stopSession").disabled = !(ses.status === "active" || ses.status === "break");
   }
@@ -44,6 +47,23 @@ $("pairForm").addEventListener("submit", async (e) => {
   }
   render();
 });
+let minutes = 25;
+for (const b of document.querySelectorAll("#dur button")) b.addEventListener("click", () => {
+  minutes = Number(b.dataset.m);
+  for (const o of document.querySelectorAll("#dur button")) o.setAttribute("aria-checked", String(o === b));
+});
+$("startForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("startErr").hidden = true; $("startBtn").disabled = true; $("startBtn").textContent = "Starting…";
+  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes, workspace: $("workspace").checked });
+  $("startBtn").disabled = false; $("startBtn").textContent = "Lock in";
+  if (!r?.ok) {
+    $("startErr").textContent = r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : r?.message || `Couldn't start (${r?.error || "unknown"}).`;
+    $("startErr").hidden = false; return;
+  }
+  render();
+});
+$("newSession").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });
