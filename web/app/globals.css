@@ -32,3 +32,42 @@ h1, h2, h3 { font-family: var(--font-serif); font-weight: 400; letter-spacing: -
 @utility label-sim { @apply inline-block rounded-full bg-amber-400/15 px-2.5 py-0.5 font-mono text-xs text-amber-300 ring-1 ring-amber-300/30; }
 @utility label-live { @apply inline-block rounded-full bg-mint/15 px-2.5 py-0.5 font-mono text-xs text-mint ring-1 ring-mint/30; }
 @utility eyebrow { @apply font-mono text-sm text-accent; }
+
+/* ===== Hero + nav: copied from the original Bodi site (dkhedekar79/bodi, night theme) ===== */
+:root { --ink:#F4F1EA; --ink2:#C9CDD6; --cyan:#8BE3F0; --mint:#8FE0B9; --line:rgba(255,255,255,.09);
+  --serif:'Young Serif',Georgia,'Times New Roman',serif; --mono:'Compagnon',ui-monospace,monospace; --sans:'Mona Sans',system-ui,-apple-system,'Segoe UI',sans-serif; }
+.nt-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border:0;border-radius:12px;cursor:pointer;font:600 15px/1 var(--sans);letter-spacing:-.01em;text-decoration:none;white-space:nowrap;color:#0E2A22;background:var(--mint);box-shadow:inset 0 -1px 0 rgba(14,36,48,.16);transition:background .15s,box-shadow .15s,color .15s}
+.nt-btn:hover{background:#B2ECD0}
+.nt-btn:active{transform:translateY(1px)}
+.nt-btn-sm{height:36px;padding:0 14px;font-size:14px;border-radius:10px}
+.nt-btn-lg{height:54px;padding:0 26px;font-size:16px;border-radius:14px}
+.nt-btn-line,.nt-btn-glass{color:var(--ink);background:rgba(18,22,31,.35);box-shadow:inset 0 0 0 1px rgba(244,241,234,.26)}
+.nt-btn-line:hover,.nt-btn-glass:hover{background:rgba(18,22,31,.55);box-shadow:inset 0 0 0 1px rgba(244,241,234,.5)}
+.nt-nav{position:fixed;top:0;left:0;right:0;z-index:50;transition:background .3s,box-shadow .3s}
+.nt-nav.scrolled{background:rgba(18,22,31,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 var(--line)}
+.nt-nav-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:34px;padding:16px 24px}
+.nt-logo{display:inline-flex;align-items:center;gap:9px;font:700 27px/1 var(--serif);text-decoration:none;color:var(--ink);letter-spacing:-.01em}
+.nt-links{display:flex;gap:26px;font-size:14.5px;color:var(--ink2)}
+.nt-links a{text-decoration:none;transition:color .2s}.nt-links a:hover{color:#fff}
+.nt-nav-r{margin-left:auto;display:flex;align-items:center;gap:10px}
+.nt-hero{position:relative;min-height:max(100svh,760px);display:flex;align-items:flex-start;justify-content:center;padding:132px 20px 80px;isolation:isolate}
+.nt-scene{position:absolute;inset:0;z-index:-1;background:center bottom/cover no-repeat}
+.nt-scene-night{background-image:linear-gradient(180deg,rgba(18,22,31,.55) 0%,rgba(18,22,31,0) 30%,rgba(18,22,31,0) 78%,#12161F 100%),url(/hero-night.webp)}
+.nt-hero-in{position:relative;z-index:2;width:100%;max-width:1040px;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:clamp(0px,4vh,40px)}
+.nt-note{display:inline-flex;align-items:center;gap:8px;margin:0;font:500 13px/1 var(--mono);letter-spacing:.04em;color:var(--ink2)}
+.nt-hero h1{margin-top:22px;font-family:var(--serif);font-weight:400;color:var(--ink);font-size:clamp(44px,6.4vw,92px);line-height:1.02;letter-spacing:-.025em;text-shadow:0 2px 30px rgba(10,12,20,.4)}
+.nt-h1-row{display:flex;align-items:center;justify-content:center;gap:.22em;flex-wrap:wrap}
+.nt-tile{display:inline-grid;place-items:center;width:1.02em;height:1.02em;border-radius:.22em;box-shadow:0 .1em .35em rgba(0,0,0,.5),0 0 .5em rgba(110,150,255,.18);overflow:hidden;transform:rotate(-3deg);flex:none}
+.nt-tile img{width:1.02em;height:1.02em;display:block}
+.nt-rot-row{min-height:1.08em}
+.nt-rot{display:inline-block;transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1),filter .35s}
+.nt-rot.out{opacity:0;transform:translateY(.25em);filter:blur(6px)}
+.nt-hero-ctas{margin-top:24px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.nt-hero-note{margin-top:18px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2)}
+.nt-hero-note svg{flex:none;width:15px;height:15px;color:var(--cyan)}
+@media (max-width:760px){
+  .nt-links,.nt-nav-r .nt-btn-line{display:none}
+  .nt-nav-in{padding:12px 16px;gap:12px}
+  .nt-hero{padding:104px 16px 60px;min-height:auto}
+  .nt-hero h1{font-size:clamp(40px,12vw,56px)}
+}
