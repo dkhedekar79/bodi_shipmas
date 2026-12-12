@@ -267,6 +267,13 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
     } catch (e) { setNote((e as Error).message); }
     setBusy(false);
   };
+  // Agent mode: send the request as-is; the extension's agent works out the steps and reports back in the feed.
+  const doIt = async () => {
+    setBusy(true); setNote(null); setProposal(null); setMeta(null);
+    try { await api("/api/commands", { method: "POST", token: live.stored.token, body: { type: "agent_task", payload: { text } } }); setNote("Sent to Bodi on your laptop. It picks it up within about 30 seconds and the result appears in your activity feed."); setText(""); onChange(); }
+    catch (e) { setNote((e as Error).message); }
+    setBusy(false);
+  };
   const queue = async () => {
     if (!proposal) return;
     setBusy(true);
@@ -277,9 +284,10 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
   return (
     <div className="card space-y-3">
       <h3 className="font-semibold">Web control <span className="label-live ml-1">Live</span></h3>
-      <p className="text-xs text-white/60">Type a request and Bodi plans a workspace ({status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based planner, Nebius not configured"}). It is queued for your paired extension. This is web control, not SMS.</p>
+      <p className="text-xs text-white/60">Ask for anything in your browser (open sites or searches, new Google Docs, group, mute or close tabs, block sites, reminders, timers) and press Do it: Bodi&apos;s agent runs it on your paired laptop. Plan previews a single focus workspace ({status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based planner, Nebius not configured"}). It is queued for your paired extension. This is web control, not SMS.</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
-        <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Start my history essay for 25 minutes" />
+        <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Close YouTube, open a new doc and block reddit for 45 min" />
+        <button type="button" className="btn-primary" disabled={busy || !text.trim() || !paired} onClick={doIt} title={paired ? "" : "Pair the extension first"}>Do it</button>
         <button className="btn-ghost" disabled={busy || !text.trim()}>Plan</button>
       </form>
       {proposal && (
