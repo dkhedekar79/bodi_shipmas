@@ -72,6 +72,7 @@
 .wiz-finish h2 { font-size: clamp(30px, 5vw, 48px); letter-spacing: -.06em; }
 .wiz-finish p { max-width: 560px; color: #38484a; }
 .wiz-actions { margin-top: 6px; }
+.wiz-studio:focus { outline: 2px solid #0e7480; outline-offset: 4px; box-shadow: 0 0 0 8px rgba(14, 116, 128, .14); }
 
 .selfhost { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 18px; }
 .selfhost summary { cursor: pointer; color: var(--color-mut); font-size: 14px; font-weight: 600; }
