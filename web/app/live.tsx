@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, Conns, describe, event, fmt, PlanResponse, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
 import { PlannerBadge } from "./nebius-demo";
 
@@ -8,7 +8,7 @@ type Local = { task: string; duration: number; startedAt: number; endsAt: number
 
 const PRESETS = [25, 45, 90];
 
-export default function LiveApp({ status }: { status: Status | null }) {
+export default function LiveApp({ status, intro }: { status: Status | null; intro?: ReactNode }) {
   const [live, setLive] = useState<Live | null>(null);
   const [local, setLocal] = useState<Local | null>(null); // degraded mode
   const [now, setNow] = useState(0);
@@ -92,11 +92,16 @@ export default function LiveApp({ status }: { status: Status | null }) {
 
   return (
     <>
-      <StartForm onStart={start} error={error} disabled={!restored} hasSession={!!(live || local)} onReset={reset} />
+      <section id="top" className="hero">
+        <div className="wrap pt-20 pb-16 sm:pt-28">
+          {intro}
+          <StartForm onStart={start} error={error} disabled={!restored} hasSession={!!(live || local)} onReset={reset} />
+        </div>
+      </section>
       {(live || local) && (
-        <section id="dashboard" className="mx-auto max-w-6xl px-4 pb-8">
+        <section id="dashboard" className="wrap scroll-mt-20 pb-20">
           {degraded && (
-            <div className="mb-4 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200 ring-1 ring-amber-300/30">
+            <div className="mb-4 rounded-lg border border-amber-300/25 bg-amber-400/10 p-3 text-sm text-amber-200">
               Degraded mode: the server can&apos;t be reached right now. {local ? "Your timer runs locally in this tab; pairing and texts are unavailable." : "Showing the last known state and retrying."}
             </div>
           )}
@@ -116,38 +121,35 @@ function StartForm({ onStart, error, disabled, hasSession, onReset }: { onStart:
   const duration = custom ? Number(custom) : dur;
   const valid = task.trim().length > 0 && task.length <= 200 && Number.isInteger(duration) && duration >= 1 && duration <= 90;
   return (
-    <section id="start" className="mx-auto max-w-6xl px-4 pb-10">
-      <form className="card mx-auto max-w-2xl space-y-4" onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); await onStart(task.trim(), duration); setBusy(false); }}>
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl">{hasSession ? "Start another session" : "Start a focus session"}</h2>
-          {hasSession && <button type="button" className="text-sm text-white/60 underline" onClick={onReset}>Clear current</button>}
+    <form id="start" className="card mx-auto mt-10 max-w-xl scroll-mt-24 space-y-4 p-6 shadow-2xl shadow-black/40" onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); await onStart(task.trim(), duration); setBusy(false); }}>
+      <div className="flex items-center justify-between">
+        <h2 className="font-sans text-base font-semibold tracking-normal">{hasSession ? "Start another session" : "Start a focus session"}</h2>
+        {hasSession && <button type="button" className="text-sm text-mut hover:text-foreground" onClick={onReset}>Clear current</button>}
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-sm text-ink2">What are you working on?</span>
+        <input id="task" className="input" required maxLength={200} value={task} onChange={(e) => setTask(e.target.value)} placeholder="e.g. History essay" />
+      </label>
+      <div>
+        <span className="mb-1.5 block text-sm text-ink2">For how long?</span>
+        <div className="seg" role="group" aria-label="Duration">
+          {PRESETS.map((p) => (
+            <button type="button" key={p} aria-pressed={!custom && dur === p} onClick={() => { setDur(p); setCustom(""); }}>{p} min</button>
+          ))}
+          <input type="number" min={1} max={90} placeholder="Custom" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Custom minutes (1-90)" />
         </div>
-        <label className="block">
-          <span className="mb-1 block text-sm text-white/70">What are you working on?</span>
-          <input className="input" required maxLength={200} value={task} onChange={(e) => setTask(e.target.value)} placeholder="History essay" />
-        </label>
-        <div>
-          <span className="mb-1 block text-sm text-white/70">How long?</span>
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((p) => (
-              <button type="button" key={p} onClick={() => { setDur(p); setCustom(""); }}
-                className={`btn ${!custom && dur === p ? "bg-accent text-[#0E2430]" : "border border-white/15"}`}>{p} min</button>
-            ))}
-            <input className="input w-32" type="number" min={1} max={90} placeholder="Custom" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Custom minutes (1-90)" />
-          </div>
-        </div>
-        {error && <p className="text-sm text-rose-300">{error}</p>}
-        <button className="btn-primary w-full text-lg" disabled={!valid || busy || disabled}>{busy ? "Starting…" : "Lock in now"}</button>
-        <p className="text-center text-xs text-white/50">No sign-up, email or payment. Guest sessions expire after 24 hours.</p>
-      </form>
-    </section>
+      </div>
+      {error && <p className="text-sm text-rose-300">{error}</p>}
+      <button type="submit" className="btn-primary h-12 w-full text-base" disabled={!valid || busy || disabled}>{busy ? "Starting…" : "Start focusing"}</button>
+      <p className="text-center text-xs text-mut">Free. No sign-up. Works without the extension.</p>
+    </form>
   );
 }
 
 function Chip({ label, on, detail }: { label: string; on: boolean; detail: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm ring-1 ${on ? "bg-emerald-400/10 text-emerald-200 ring-emerald-300/30" : "bg-white/5 text-white/60 ring-white/15"}`}>
-      <span className={`h-2 w-2 rounded-full ${on ? "bg-emerald-400" : "bg-white/30"}`} />{label}: {detail}
+    <span className="inline-flex items-center gap-2 text-sm text-ink2">
+      <span className={`h-2 w-2 rounded-full ${on ? "bg-mint" : "bg-white/25"}`} /><span className="text-foreground">{label}</span> <span className="text-mut">{detail}</span>
     </span>
   );
 }
@@ -164,29 +166,29 @@ function Dashboard({ live, local, now, onStop }: { live: Live | null; local: Loc
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="card lg:col-span-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-white/[.08] pb-4">
           <Chip label="Browser" on={!!c?.extensionConnected} detail={c?.extensionConnected ? "connected" : c?.extensionPaired ? "paired, not responding" : "not connected"} />
           <Chip label="Vision" on={!!c?.visionEnabled} detail={c?.visionEnabled ? "camera on (local)" : "off"} />
           <Chip label="Phone" on={!!c?.phoneVerified} detail={c?.phoneVerified ? `verified ••${c.phoneLast4}` : "not connected"} />
         </div>
-        <div className="mt-6 text-sm uppercase tracking-wider text-white/50">{statusLabel}</div>
-        <div className="text-lg font-semibold">{s.task}</div>
-        <div className={`my-4 font-mono text-7xl font-bold tabular-nums sm:text-8xl ${s.status === "break" ? "text-sky-300" : "text-white"}`}>
+        <div className={`mt-6 text-sm font-medium ${s.status === "active" ? "text-mint" : s.status === "break" ? "text-sky-300" : "text-mut"}`}>{statusLabel}</div>
+        <div className="mt-1 text-xl font-semibold">{s.task}</div>
+        <div className={`my-4 text-7xl font-semibold tracking-tight tabular-nums sm:text-8xl ${s.status === "break" ? "text-sky-300" : "text-foreground"}`}>
           {s.status === "active" || s.status === "break" ? fmt(remaining) : "00:00"}
         </div>
-        <div className="flex flex-wrap gap-6 text-sm text-white/70">
-          <div><div className="text-2xl font-bold text-white">{Math.floor(Math.max(0, focusMs) / 60000)} min</div>focused</div>
-          <div><div className="text-2xl font-bold text-white">{drift}</div>drifts caught</div>
-          <div><div className="text-2xl font-bold text-white">{s.duration} min</div>block</div>
-        </div>
+        <dl className="flex flex-wrap gap-10 text-sm text-mut">
+          <div><dd className="text-2xl font-semibold text-foreground">{Math.floor(Math.max(0, focusMs) / 60000)} min</dd><dt>focused</dt></div>
+          <div><dd className="text-2xl font-semibold text-foreground">{drift}</dd><dt>drifts caught</dt></div>
+          <div><dd className="text-2xl font-semibold text-foreground">{s.duration} min</dd><dt>block length</dt></div>
+        </dl>
         {(s.status === "active" || s.status === "break") && <button className="btn-ghost mt-6" onClick={onStop}>Stop session</button>}
         {s.status === "break" && <p className="mt-3 text-sky-200">Focus block complete. Take five minutes for water, a stretch or a walk.</p>}
       </div>
       <div className="card">
-        <h3 className="mb-2 font-semibold">Activity <span className="label-live ml-1">Live</span></h3>
-        {!live ? <p className="text-sm text-white/50">Activity is unavailable in local mode.</p> : events.length === 0 ? <p className="text-sm text-white/50">Nothing yet.</p> : (
-          <ul className="max-h-80 space-y-1.5 overflow-y-auto text-sm">
-            {events.map((e) => <li key={e.eventId}><span className="text-white/40">{new Date(e.receivedAt).toLocaleTimeString()}</span> {describe(e)}</li>)}
+        <h3 className="mb-3 flex items-center justify-between">Activity <span className="label-live">Live</span></h3>
+        {!live ? <p className="text-sm text-mut">Activity is unavailable in local mode.</p> : events.length === 0 ? <p className="text-sm text-mut">Nothing yet.</p> : (
+          <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
+            {events.map((e) => <li key={e.eventId}><span className="mr-2 text-mut tabular-nums">{new Date(e.receivedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>{describe(e)}</li>)}
           </ul>
         )}
       </div>
@@ -196,11 +198,14 @@ function Dashboard({ live, local, now, onStop }: { live: Live | null; local: Loc
 
 function Connect({ live, status, onChange }: { live: Live; status: Status | null; onChange: () => void }) {
   return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-3">
-      <PairCard live={live} onChange={onChange} />
-      <WebControl live={live} onChange={onChange} status={status} />
-      <PhoneCard live={live} status={status} onChange={onChange} />
-    </div>
+    <>
+      <h2 className="mt-12 mb-4 font-sans text-base font-semibold tracking-normal text-ink2">Connect your devices</h2>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <PairCard live={live} onChange={onChange} />
+        <WebControl live={live} onChange={onChange} status={status} />
+        <PhoneCard live={live} status={status} onChange={onChange} />
+      </div>
+    </>
   );
 }
 
@@ -220,33 +225,33 @@ function PairCard({ live, onChange }: { live: Live; onChange: () => void }) {
   const c = live.conns;
   return (
     <div className="card space-y-3">
-      <h3 className="font-semibold">Connect browser</h3>
+      <h3>Connect Chrome</h3>
       {c?.extensionPaired ? (
         <>
-          <p className="text-sm text-emerald-200">{c.extensionConnected ? "Extension connected." : "Extension paired but not responding. Keep its control page open."}</p>
+          <p className="text-sm text-mint">{c.extensionConnected ? "Extension connected." : "Extension paired but not responding. Keep its control page open."}</p>
           <button className="btn-ghost w-full" onClick={disconnect}>Disconnect extension</button>
         </>
       ) : (
         <>
-          <p className="text-sm text-white/70">Not connected. Pairing code (single use):</p>
+          <p className="text-sm text-ink2">Not connected. Pairing code (single use):</p>
           {code && left > 0 ? (
-            <div className="rounded-xl bg-black/40 p-3 text-center font-mono text-sm tracking-wider break-all">{code}</div>
-          ) : <p className="text-sm text-white/50">Code expired.</p>}
+            <div className="well p-3 text-center font-mono text-sm tracking-wider break-all">{code}</div>
+          ) : <p className="text-sm text-mut">Code expired.</p>}
           <div className="flex gap-2">
             <button className="btn-ghost flex-1" disabled={!code || left <= 0} onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</button>
             <button className="btn-ghost flex-1" onClick={regen}>New code</button>
           </div>
-          {left > 0 && <p className="text-xs text-white/50">Expires in {fmt(left)}</p>}
+          {left > 0 && <p className="text-xs text-mut">Expires in {fmt(left)}</p>}
         </>
       )}
-      <a className="btn-primary w-full" href="/downloads/bodi-extension.zip" download>Download Chrome extension (ZIP)</a>
-      <ol className="list-decimal space-y-0.5 pl-5 text-xs text-white/60">
+      <a className="btn-primary w-full" href="/downloads/bodi-extension.zip" download>Download extension (.zip)</a>
+      <ol className="list-decimal space-y-0.5 pl-5 text-xs text-mut">
         <li>Unzip the download.</li>
         <li>Open chrome://extensions and turn on Developer mode.</li>
         <li>Click Load unpacked and pick the unzipped folder.</li>
         <li>Open the Bodi extension and paste the code above.</li>
       </ol>
-      <p className="text-xs text-white/50">Desktop Chrome only. Mobile browsers can&apos;t monitor other apps.</p>
+      <p className="text-xs text-mut">Desktop Chrome only. Mobile browsers can&apos;t monitor other apps.</p>
     </div>
   );
 }
@@ -283,23 +288,27 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
   };
   return (
     <div className="card space-y-3">
-      <h3 className="font-semibold">Web control <span className="label-live ml-1">Live</span></h3>
-      <p className="text-xs text-white/60">Ask for anything in your browser (open sites or searches, new Google Docs, group, mute or close tabs, block sites, reminders, timers) and press Do it: Bodi&apos;s agent runs it on your paired laptop. Plan previews a single focus workspace ({status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based planner, Nebius not configured"}). It is queued for your paired extension. This is web control, not SMS.</p>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
+      <h3 className="flex items-center justify-between">Control your browser <span className="label-live">Live</span></h3>
+      <p className="text-sm text-ink2">Ask for anything in Chrome: open sites, start a Google Doc, group or close tabs, block sites, set timers. <strong className="font-semibold text-foreground">Do it</strong> runs it on your paired laptop. <strong className="font-semibold text-foreground">Plan</strong> previews a single focus workspace.</p>
+      <p className="text-xs text-mut">Planner: {status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based (Nebius not configured)"}</p>
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
         <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Close YouTube, open a new doc and block reddit for 45 min" />
-        <button type="button" className="btn-primary" disabled={busy || !text.trim() || !paired} onClick={doIt} title={paired ? "" : "Pair the extension first"}>Do it</button>
-        <button className="btn-ghost" disabled={busy || !text.trim()}>Plan</button>
+        <div className="flex gap-2">
+          <button type="button" className="btn-primary flex-1" disabled={busy || !text.trim() || !paired} onClick={doIt} title={paired ? "" : "Pair the extension first"}>Do it</button>
+          <button className="btn-ghost flex-1" disabled={busy || !text.trim()}>Plan</button>
+        </div>
+        {!paired && <p className="text-xs text-mut">Pair the extension to use Do it.</p>}
       </form>
       {proposal && (
-        <div className="rounded-xl bg-accent/10 p-3 text-sm ring-1 ring-accent/30">
-          <div className="font-semibold">{proposal.type.replace("_", " ")}</div>
+        <div className="rounded-lg border border-accent/30 bg-accent/[.06] p-3 text-sm">
+          <div className="font-semibold">{proposal.type.replace(/_/g, " ")}</div>
           {proposal.payload.task && <div>{proposal.payload.task} · {proposal.payload.duration} min</div>}
-          {proposal.payload.urls && <div className="text-white/60">Tabs: {proposal.payload.urls.join(", ")}</div>}
+          {proposal.payload.urls && <div className="text-mut">Tabs: {proposal.payload.urls.join(", ")}</div>}
           {proposal.payload.outline && <ol className="list-decimal pl-5">{proposal.payload.outline.map((o: string) => <li key={o}>{o}</li>)}</ol>}
           <button className="btn-primary mt-2 w-full" disabled={!paired || busy} onClick={queue}>{paired ? "Send to my laptop" : "Pair the extension to send"}</button>
         </div>
       )}
-      {note && <p className="text-sm text-white/80">{note}</p>}
+      {note && <p className="text-sm text-ink2">{note}</p>}
       {meta && <PlannerBadge r={meta} />}
     </div>
   );
@@ -318,21 +327,21 @@ function PhoneCard({ live, status, onChange }: { live: Live; status: Status | nu
   const c = live.conns;
   return (
     <div className="card space-y-3">
-      <h3 className="font-semibold">Connect phone <span className="text-xs font-normal text-white/50">(optional)</span></h3>
+      <h3>Connect phone <span className="text-sm font-normal text-mut">optional</span></h3>
       {!status?.liveMessaging ? (
         <>
-          <p className="text-sm text-white/70">Live texting isn&apos;t switched on for this public site yet, so reminders appear in your activity feed marked <em>simulated</em> instead of being texted.</p>
+          <p className="text-sm text-ink2">Live texting isn&apos;t switched on for this public site yet, so reminders appear in your activity feed marked <em>simulated</em> instead of being texted.</p>
           <a className="btn-ghost w-full" href="#demo">Try the simulated text chat</a>
         </>
       ) : c?.phoneVerified ? (
         <>
-          <p className="text-sm text-emerald-200">Reminders go to ••{c.phoneLast4}. Text STOP any time to opt out.</p>
+          <p className="text-sm text-mint">Reminders go to ••{c.phoneLast4}. Text STOP any time to opt out.</p>
           <button className="btn-ghost w-full" onClick={async () => { await call({ action: "disable" }); onChange(); }}>Disconnect phone</button>
         </>
       ) : !sent ? (
         <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (await call({ action: "start", phone, consent })) setSent(true); }}>
           <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 7700 900123" />
-          <label className="flex items-start gap-2 text-xs text-white/70">
+          <label className="flex items-start gap-2 text-xs text-ink2">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
             I agree to receive focus and break reminder texts from Bodi for this session. Reply STOP to opt out.
           </label>
