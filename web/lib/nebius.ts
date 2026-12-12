@@ -84,7 +84,13 @@ export async function planWithNebius(
     throw new NebiusError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error", `Nebius request failed (${name}).`);
   }
   const latencyMs = Math.max(1, Math.round(now() - started));
-  if (!res.ok) throw new NebiusError("http_error", `Nebius HTTP ${res.status}.`);
+  if (!res.ok) {
+    // Keep a short provider message (no request data or key) so misconfiguration is diagnosable.
+    const raw = await res.text().catch(() => "");
+    let msg = raw;
+    try { const j = JSON.parse(raw); msg = j?.error?.message ?? j?.detail ?? j?.message ?? raw; } catch {}
+    throw new NebiusError("http_error", `Nebius HTTP ${res.status}: ${String(msg).replace(/\s+/g, " ").slice(0, 160)}`);
+  }
   let data: { model?: string; usage?: Record<string, unknown>; choices?: Array<{ message?: { content?: string } }> };
   try { data = await res.json(); } catch { throw new NebiusError("malformed_output", "Nebius response was not JSON."); }
   const completionTokens = num(data.usage?.completion_tokens);
