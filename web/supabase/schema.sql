@@ -1,4 +1,4 @@
--- LockIn (Bodi) schema. Run once in the Supabase SQL editor.
+-- Bodi schema. Run in the Supabase SQL editor for new or existing Bodi databases.
 create extension if not exists pgcrypto;
 
 create table if not exists sessions (
@@ -53,7 +53,7 @@ create index if not exists events_session_created on events(session_id, created_
 create table if not exists commands (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references sessions(id) on delete cascade,
-  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus')),
+  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task')),
   payload jsonb not null default '{}'::jsonb,
   status text not null default 'pending' check (status in ('pending','executed','failed')),
   source text not null default 'web',
@@ -65,11 +65,19 @@ create table if not exists commands (
 );
 create index if not exists commands_session_status on commands(session_id, status);
 
+-- Existing databases may still have the constraint from before the Chrome agent.
+alter table public.commands
+  drop constraint if exists commands_type_check,
+  add constraint commands_type_check check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task'));
+
 -- Deny all anonymous access: RLS on, no policies. Server uses the service role.
 alter table sessions enable row level security;
 alter table connections enable row level security;
 alter table events enable row level security;
 alter table commands enable row level security;
+
+-- New Supabase projects require explicit Data API grants.
+grant select, insert, update on table public.sessions, public.connections, public.events, public.commands to service_role;
 
 -- Cleanup of expired guest data (run manually or via pg_cron after the demo).
 create or replace function cleanup_expired_guests() returns void language sql as $$

@@ -6,7 +6,7 @@ Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the 
 - Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic. Its `ignore` rule skips builds when `web/` is unchanged, so a config-only push needs "Trigger deploy → Deploy site" in Netlify.
 - (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first. Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
   - `GROQ_API_KEY` — enables Groq for website planning and interactive Chrome requests.
   - `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` — enables ElevenLabs for website planning and interactive Chrome requests.
   - `BODI_AI_PROVIDER` — optional preference. Use `elevenlabs` or `groq`. If both providers are configured, Bodi defaults to ElevenLabs and switches to Groq when needed.
@@ -36,7 +36,7 @@ Entry points: the extension popup's "Ask Bodi" box, the website's Web control "D
 ### Enable ElevenLabs
 
 1. Save an Agents-enabled `ELEVENLABS_API_KEY` in `web/.env.local`, then run `node --env-file=.env.local scripts/setup-elevenlabs.mjs` from `web/`. The command creates or verifies a private, text-only Bodi agent and prints its `ELEVENLABS_AGENT_ID`. The key stays in the local environment file.
-2. In production, set `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY` as server-side variables and redeploy. Also set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` after applying `supabase/schema.sql`. Pairing and agent requests need shared storage on serverless deployments.
+2. In production, set `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY` as server-side variables and redeploy. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as well. Apply the current `supabase/schema.sql` even if you ran an earlier version, so the website can enqueue Chrome agent requests.
 3. Install the updated extension from [the live Bodi site](https://bodi-shipmas.vercel.app/downloads/bodi-extension.zip), pair it to a fresh session, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered. Run a plan in the web demo to verify the other entry point. `GET /api/status` reports the preferred provider in `webPlanner` and `chromeAgent` and reports `database: "supabase"` when shared storage is configured.
 4. To enable automatic failover, add `GROQ_API_KEY`. Set `BODI_AI_PROVIDER=groq` if you want Groq to go first.
 
