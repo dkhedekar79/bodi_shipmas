@@ -86,10 +86,10 @@
     for (const why of d.reasons || []) { const li = document.createElement("li"); li.textContent = why; ul.append(li); }
     root.addEventListener("click", async (e) => {
       const a = e.target?.dataset?.a;
-      if (!a) return;
+      if (!a || !e.isTrusted) return;
       host$.remove(); host$ = null;
       if (a === "allow") await chrome.runtime.sendMessage({ type: "context:allow", host: host(), path: page().path, scope: "page" });
-      if (a === "back") { await chrome.runtime.sendMessage({ type: "context:back" }); history.length > 1 ? history.back() : (location.href = "about:blank"); }
+      if (a === "back") await chrome.runtime.sendMessage({ type: "context:back" });
     });
     document.documentElement.append(host$);
     if (!off) setTimeout(() => { host$?.remove(); host$ = null; }, 20000);

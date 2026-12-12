@@ -1,11 +1,14 @@
 import { newPairingCode, phoneInviteHash } from "@/lib/auth";
 import { authenticate } from "@/lib/core";
 import { db } from "@/lib/db";
-import { HttpError, json, rateLimit, route } from "@/lib/http";
+import { HttpError, json, options, rateLimit, route } from "@/lib/http";
 import { messagingNumbers } from "@/lib/messaging";
 
+export const OPTIONS = options;
+
 export const POST = route(async (req) => {
-  const { session } = await authenticate(req, "web");
+  // A paired extension can invite a phone for its own session.
+  const { session } = await authenticate(req);
   rateLimit(req, `phone-invite:${session.id}`, 10, 10 * 60_000);
   const channels = messagingNumbers();
   if (!channels.messages && !channels.whatsapp) throw new HttpError(503, "messaging_unavailable", "Messaging setup is unavailable.");

@@ -71,9 +71,9 @@ async function pairFixture(linked = true) {
       method: "POST", headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ commandId, reply, source: "sms", engine: "groq" }),
     })),
-    invite: async () => {
+    invite: async (fromExtension = false) => {
       const response = await createInvite(new Request("https://bodi-shipmas.vercel.app/api/phone/invite", {
-        method: "POST", headers: { authorization: `Bearer ${webToken}` },
+        method: "POST", headers: { authorization: `Bearer ${fromExtension ? token : webToken}` },
       }));
       expect(response.status).toBe(200);
       return (await response.json()).code as string;
@@ -176,7 +176,7 @@ describe("Linq to Nebius to Chrome", () => {
     vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
     const session = await pairFixture(false);
     const oldCode = await session.invite();
-    const code = await session.invite();
+    const code = await session.invite(true);
     expect((await (await receive(inbound(`CONNECT ${oldCode}`))).json()).ignored).toBe("invalid_invite");
     const claim = inbound(`CONNECT ${code}`);
     expect((await (await receive(claim)).json()).connected).toBe(true);

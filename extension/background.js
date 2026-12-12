@@ -6,6 +6,7 @@ import { planFocus, judgePageAI } from "./lib/ai.js";
 import { judgePage, matches as matchList, domainOf } from "./lib/context.js";
 import { makeTools, fireReminder } from "./lib/tools.js";
 import { runAgent } from "./lib/agent.js";
+import { returnToWork } from "./lib/work-tabs.js";
 
 const TICK = "bodi-tick";
 const TIMER = "bodi-timer";
@@ -47,7 +48,7 @@ async function pair(code, extra = {}) {
 async function unpair({ remote = true } = {}) {
   const p = await pairing();
   if (p && remote) { try { await api.disconnect(p.token); } catch { /* already revoked or offline */ } }
-  await local.remove(["pairing", "eventQueue", "lastTransition", "sessionAllow"]);
+  await local.remove(["pairing", "eventQueue", "lastTransition", "sessionAllow", "workTabs"]);
   chrome.alarms.clear(TIMER);
 }
 
@@ -182,13 +183,22 @@ async function startSession({ task, duration, workspace }) {
   await unpair();
   const s = await api.createSession(task, duration);
   await pair(s.pairingCode, { webToken: s.token, startedHere: true });
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  if (activeTab?.url && judgePage({ host: hostOf(activeTab.url) }).verdict === "on_task") {
+    await rememberWorkTab(activeTab, s.sessionId);
+  }
   let plan = null;
   if (workspace) {
     try {
       const r = await planFocus(s.token, `Start ${task} for ${duration} minutes`);
       if (r?.ok && r.command?.type === "setup_workspace") {
         const pl = r.command.payload;
-        for (const u of (pl.urls || []).slice(0, 3)) if (/^https:\/\//.test(u)) await chrome.tabs.create({ url: u, active: false });
+        for (const u of (pl.urls || []).slice(0, 3)) {
+          if (/^https:\/\//.test(u)) {
+            const tab = await chrome.tabs.create({ url: u, active: false });
+            await rememberWorkTab({ ...tab, url: u }, s.sessionId);
+          }
+        }
         plan = { outline: pl.outline || [], urls: pl.urls || [], engine: r.engine, simulated: r.simulated };
       }
     } catch { /* planner is optional; the session is already running */ }
@@ -300,6 +310,14 @@ function behaviourHistory(tabId, key) {
   return { pagesLast3Min: list.length, shortDwellsLast3Min: short };
 }
 
+async function rememberWorkTab(tab, sessionId) {
+  if (!tab?.id || !/^https?:\/\//.test(tab.url || "")) return;
+  const previous = await get("workTabs");
+  const work = previous?.sessionId === sessionId ? previous.tabs : [];
+  if (work[0]?.id === tab.id && work[0]?.url === tab.url) return;
+  await set({ workTabs: { sessionId, tabs: [{ id: tab.id, url: tab.url }, ...work.filter(item => item.id !== tab.id)].slice(0, 12) } });
+}
+
 async function offTask(tab, page, j, p) {
   const domain = page.host;
   const last = (await get("lastDistraction")) || {};
@@ -325,7 +343,11 @@ async function contextPage(msg, sender) {
   if (!page.host) return { active: true };
   const allow = await sessionAllow(ses.id);
   const pageKey = `${page.host}${page.path || ""}`;
-  if (allow.pages.includes(pageKey) || matchList(page.host, allow.domains)) { lastJudgement.set(tab.id, { verdict: "on_task", reasons: ["You said this is for your task"], page }); return { active: true }; }
+  if (allow.pages.includes(pageKey) || matchList(page.host, allow.domains)) {
+    lastJudgement.set(tab.id, { verdict: "on_task", reasons: ["You said this is for your task"], page });
+    if (tab.active) await rememberWorkTab(tab, ses.id);
+    return { active: true };
+  }
   const hist = behaviourHistory(tab.id, pageKey);
   const ctx = { task: ses.task, outline: p.plan?.outline || [], alwaysAllow: (await get("alwaysAllow")) || [], alwaysBlock: (await get("alwaysBlock")) || [] };
   let j = judgePage(page, { ...msg.behaviour, ...hist }, ctx);
@@ -335,6 +357,7 @@ async function contextPage(msg, sender) {
   }
   lastJudgement.set(tab.id, { ...j, page: { host: page.host, title: page.title, kind: page.kind } });
   const base = { active: true, verdict: j.verdict, reasons: j.reasons, task: ses.task };
+  if (j.verdict === "on_task" && tab.active) await rememberWorkTab(tab, ses.id);
   if (j.verdict === "off_task") return { ...base, show: await offTask(tab, page, j, p) };
   if (j.verdict === "unsure" && (msg.behaviour?.dwellSec || 0) >= 8) return { ...base, show: "ask" };
   return base;
@@ -397,9 +420,24 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     },
     "vision:trigger": () => visionTrigger(msg),
     "start-session": () => startSession(msg),
+    "connect-phone": async () => {
+      const p = await pairing();
+      if (!p) throw new Error("Start or pair a session first.");
+      const { code } = await api.phoneInvite(p.token);
+      const setup = new URL("/connect?scan=1", SITE_URL);
+      setup.hash = code;
+      await chrome.tabs.create({ url: setup.href });
+      return true;
+    },
     "context:page": () => contextPage(msg, sender),
     "context:allow": () => allowContext(msg),
-    "context:back": async () => true,
+    "context:back": async () => {
+      if (!sender.tab || sender.frameId !== 0 || sender.url !== sender.tab.url) return false;
+      const p = await pairing();
+      if (p?.session?.status !== "active") return false;
+      const work = await get("workTabs");
+      return returnToWork(chrome, sender.tab, work?.sessionId === p.session.id ? work.tabs : []);
+    },
     "context:why": async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return tab ? lastJudgement.get(tab.id) || null : null;

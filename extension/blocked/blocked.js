@@ -20,9 +20,9 @@ if (ses?.endsAt && ses.status === "active") {
 }
 
 const safeBack = /^https?:\/\//.test(back) ? back : domain ? `https://${domain}/` : null;
-$("back").addEventListener("click", () => {
-  if (history.length > 2) history.go(-2); // skip the page that was blocked
-  else chrome.tabs.getCurrent((t) => t && chrome.tabs.remove(t.id));
+$("back").addEventListener("click", async (event) => {
+  if (!event.isTrusted) return;
+  await chrome.runtime.sendMessage({ type: "context:back" });
 });
 $("allow").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ type: "context:allow", host: domain, path, scope: "page" });

@@ -35,6 +35,7 @@ export const api = {
   judge: (token, body) => call("/judge", { method: "POST", token, body }),
   plan: (webToken, text) => call("/plan", { method: "POST", token: webToken, body: { text } }),
   pair: (pairingCode) => call("/pair", { method: "POST", body: { pairingCode } }),
+  phoneInvite: (token) => call("/phone/invite", { method: "POST", token }),
   session: (token) => call("/session", { token }),
   event: (token, type, data = {}, eventId = crypto.randomUUID(), occurredAt = new Date().toISOString()) =>
     call("/events", { method: "POST", token, body: { eventId, type, occurredAt, data } }),

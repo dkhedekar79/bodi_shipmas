@@ -100,6 +100,25 @@ $("startForm").addEventListener("submit", async (e) => {
   render();
 });
 $("newSession").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
+$("connectPhone").addEventListener("click", async () => {
+  const button = $("connectPhone");
+  const note = $("phoneNote");
+  button.disabled = true;
+  note.hidden = true;
+  try {
+    const result = await bg({ type: "connect-phone" });
+    if (result?.ok) return;
+    note.textContent = result?.error === "messaging_unavailable"
+      ? "Phone messaging isn’t enabled on this deployment. Ask the site owner to configure Apple Messages or WhatsApp."
+      : result?.message || "Couldn’t open phone setup. Try again.";
+    note.hidden = false;
+  } catch {
+    note.textContent = "Couldn’t open phone setup. Try again.";
+    note.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });

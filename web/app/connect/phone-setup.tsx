@@ -1,13 +1,19 @@
 "use client";
+import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useState } from "react";
 
 export default function PhoneSetup({ numbers }: { numbers: { messages: string | null; whatsapp: string | null } }) {
-  const [code, setCode] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ code: string; scanUrl: string | null } | null>(null);
   const [copyNote, setCopyNote] = useState("");
   useEffect(() => {
-    const fragment = window.location.hash.slice(1);
-    setCode(/^[a-z0-9-]{26,34}$/i.test(fragment) && fragment.replaceAll("-", "").length === 26 ? fragment : "");
+    const url = new URL(window.location.href);
+    const fragment = url.hash.slice(1);
+    const code = /^[a-z0-9-]{26,34}$/i.test(fragment) && fragment.replaceAll("-", "").length === 26 ? fragment : "";
+    const scan = url.searchParams.get("scan") === "1";
+    url.search = "";
+    setInvite({ code, scanUrl: scan && code ? url.href : null });
   }, []);
+  const code = invite?.code;
   const message = `CONNECT ${code ?? ""}`;
   const available = code && (numbers.messages || numbers.whatsapp);
   return (
@@ -20,6 +26,14 @@ export default function PhoneSetup({ numbers }: { numbers: { messages: string | 
         </div>
         {available ? (
           <div className="space-y-3">
+            {invite?.scanUrl && (
+              <div className="space-y-2 text-center">
+                <p className="text-sm text-ink2">Scan with your phone’s camera to open this setup page on your phone.</p>
+                <div className="mx-auto w-fit rounded-xl bg-white p-1">
+                  <QRCodeCanvas value={invite.scanUrl} size={184} level="M" marginSize={4} title="Open Bodi phone setup" />
+                </div>
+              </div>
+            )}
             {numbers.messages && (
               <>
                 <label htmlFor="connect-message" className="block text-sm text-ink2">Copy this message and paste it into Apple Messages.</label>
@@ -39,7 +53,7 @@ export default function PhoneSetup({ numbers }: { numbers: { messages: string | 
               </a>
             )}
           </div>
-        ) : <p className="text-sm text-ink2">{code === null ? "Loading your link…" : "Open your Bodi dashboard and scan a new QR code to connect."}</p>}
+        ) : <p className="text-sm text-ink2">{invite === null ? "Loading your link…" : code ? "Phone messaging isn’t enabled on this deployment." : "Open a Bodi session to get a new phone setup link."}</p>}
       </div>
     </main>
   );

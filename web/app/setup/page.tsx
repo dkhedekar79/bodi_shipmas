@@ -36,7 +36,7 @@ export default function SetupPage() {
           <section className="space-y-3" id="phone">
             <h2>Connect your phone</h2>
             <ol>
-              <li>Start a focus session and scan the <strong>Message Bodi</strong> QR code on the dashboard. The link expires after ten minutes.</li>
+              <li>Start a focus session, then choose <strong>Connect phone</strong> in the Chrome extension or scan the <strong>Message Bodi</strong> QR code on the dashboard. The QR link expires after ten minutes.</li>
               <li>Open Apple Messages or WhatsApp, depending on what’s available, and send the prefilled or copied <strong>CONNECT</strong> message.</li>
               <li>Text Bodi a task like “Help me plan 25 minutes for my history essay.” Pair Chrome and reply <strong>READY</strong> to open the suggested workspace.</li>
             </ol>
