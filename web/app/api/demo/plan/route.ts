@@ -2,7 +2,7 @@ import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http
 import { planWeb } from "@/lib/web-planner";
 
 export const OPTIONS = options;
-export const maxDuration = 25;
+export const maxDuration = 35;
 
 // Public, no-login demo of the planner. Plans only: nothing is queued, texted or opened.
 export const POST = route(async (req) => {

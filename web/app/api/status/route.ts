@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { liveMessaging, messagingNumbers, webhookConfigured } from "@/lib/messaging";
 import { getNebiusConfig } from "@/lib/nebius";
 import { configuredWebPlanner } from "@/lib/web-planner";
+import { interactiveProviders } from "@/lib/interactive-providers";
 
 export const OPTIONS = options;
 
@@ -16,6 +17,7 @@ export const GET = route(async () => {
     database: db().kind,
     aiPlanner: planner,
     webPlanner: planner,
+    chromeAgent: interactiveProviders()[0]?.name ?? (getNebiusConfig() ? "nebius" : "rules"),
     nebiusModel: getNebiusConfig()?.model ?? null,
     liveMessaging: liveMessaging(),
     inboundSms: liveMessaging() && webhookConfigured(),

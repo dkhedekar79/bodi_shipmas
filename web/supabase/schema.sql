@@ -1,4 +1,4 @@
--- LockIn (Bodi) schema. Run once in the Supabase SQL editor.
+-- Bodi schema. Run in the Supabase SQL editor for new or existing Bodi databases.
 create extension if not exists pgcrypto;
 
 create table if not exists sessions (

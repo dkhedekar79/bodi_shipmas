@@ -2,7 +2,7 @@
 // The loop is driven by the paired extension: it sends the goal plus the steps it has executed so far,
 // we return the next Chrome actions (or a final reply), it runs them and calls again. No server state.
 import { getNebiusConfig, NebiusError, type NebiusTelemetry } from "./nebius";
-import { GROQ_CHAT_URL, GROQ_MODEL, groqKey } from "./web-planner";
+import { GROQ_CHAT_URL, GROQ_MODEL, groqKey } from "./interactive-providers";
 import {
   openAiTools, toAction, ruleAgentTurn, summarise, resultText,
   MAX_AGENT_STEPS, MAX_ACTIONS_PER_TURN, type AgentStep, type AgentTurn,

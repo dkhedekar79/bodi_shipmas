@@ -6,9 +6,11 @@ Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulate
 - Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic. Its `ignore` rule skips builds when `web/` is unchanged, so a config-only push needs "Trigger deploy → Deploy site" in Netlify.
 - (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
-  - `GROQ_API_KEY` — enables Groq for focus plans, Linq drafts and Bodi agent turns.
-  - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — optional Nebius configuration.
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first. Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
+  - `GROQ_API_KEY` — enables Groq for website planning and interactive Chrome requests.
+  - `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` — enables ElevenLabs for website planning and interactive Chrome requests.
+  - `BODI_AI_PROVIDER` — optional preference. Use `elevenlabs` or `groq`. If both providers are configured, Bodi defaults to ElevenLabs and switches to Groq when needed.
+  - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — enables Nebius Token Factory for the Bodi agent and as backup for the website planner.
   - `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, `LIVE_MESSAGING=true`, `PREVERIFIED_PHONES=+44...` — optional; otherwise texts are simulated and labelled.
   - `ALLOWED_EXTENSION_ORIGINS=chrome-extension://<id>` — optional; defaults to any chrome-extension origin (bearer tokens are the real auth).
 - Extension ZIP goes in `public/downloads/bodi-extension.zip`.
@@ -38,7 +40,7 @@ Tokens: `bw_…` web, `be_…` extension; 256-bit, stored as SHA-256 hashes. Pai
 
 ## Focus planner
 
-The website turns a sentence into a validated focus plan (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`). It uses **Groq** (`openai/gpt-oss-20b`) first when `GROQ_API_KEY` is set, then tries **Nebius Token Factory** if configured. If neither provider returns a usable result, the website labels the result as rule-based.
+The website turns a sentence into a validated focus plan (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`). It tries the preferred provider first, then the other of **ElevenLabs** and **Groq** (`openai/gpt-oss-20b`) when configured. It can also fall back to **Nebius Token Factory** or the labelled rule-based planner.
 
 - Provider keys stay on the server.
 - Every model output is parsed and validated (command type, 1–90 min, URL allowlist, max 6 outline items).
@@ -46,8 +48,17 @@ The website turns a sentence into a validated focus plan (`setup_workspace`, `st
 - Public no-login demo: the Workspace planner on `/focus#open-model`, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
 
 ### Bodi agent: text it anything
-`POST /api/agent` (extension bearer) runs one tool-calling turn using Groq when configured. The extension sends `{goal, steps}` and the server returns the next approved Chrome actions or a final reply. Tools and validation live in `lib/agent-tools.ts`. Chrome asks for confirmation before closing tabs. When a model is unavailable, the agent labels its rule-based response *Simulated*.
+`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop. The extension sends the goal and the results of any previous actions, and the server returns the next validated Chrome actions or a final reply. Requests from **Do it**, **Ask Bodi** and texts use the preferred configured provider (ElevenLabs by default) and switch between ElevenLabs and Groq if a turn fails. The replacement provider receives the tool results already collected. Bodi filters out repeated attempts to change the browser with the same arguments. If both providers fail after actions have been attempted, Bodi reports the results it already has. Before actions start it can also fall back to Nebius or rules. Chrome prompts the user before closing tabs, and Bodi limits requests to 12 actions.
 Entry points: the extension popup's "Ask Bodi" box, the website's Web control "Do it" button and inbound texts (Linq webhook queues an `agent_task` command). The extension posts the summary to `POST /api/agent/reply`, which adds it to the feed and texts it back for SMS requests. E2E: `extension/scripts/e2e-agent.mjs` (fake Nebius server, real Chromium).
+
+### Enable ElevenLabs
+
+1. Save an Agents-enabled `ELEVENLABS_API_KEY` in `web/.env.local`, then run `node --env-file=.env.local scripts/setup-elevenlabs.mjs` from `web/`. The command creates or verifies a private, text-only Bodi agent and prints its `ELEVENLABS_AGENT_ID`. The key stays in the local environment file.
+2. In production, set `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY` as server-side variables and redeploy. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as well. Apply the current `supabase/schema.sql` even if you ran an earlier version, so the website can enqueue Chrome agent requests.
+3. Install the updated extension from [the live Bodi site](https://bodi-shipmas.vercel.app/downloads/bodi-extension.zip), pair it to a fresh session, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered. Run a plan in the web demo to verify the other entry point. `GET /api/status` reports the preferred provider in `webPlanner` and `chromeAgent` and reports `database: "supabase"` when shared storage is configured.
+4. To enable automatic failover, add `GROQ_API_KEY`. Set `BODI_AI_PROVIDER=groq` if you want Groq to go first.
+
+For manual setup, [create an ElevenLabs agent](https://elevenlabs.io/app/agents) with **Authentication** and **Text only** enabled and an empty **First message**. Enable the `agent_response` client event and set the system prompt to `{{bodi_instructions}}` with a test value such as `You are Bodi.` Choose a model supplied by ElevenLabs and publish the agent. [Dynamic variables](https://elevenlabs.io/docs/eleven-agents/customization/personalization/dynamic-variables)
 
 ### Run it
 ```bash
