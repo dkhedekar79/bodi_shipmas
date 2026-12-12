@@ -33,5 +33,7 @@ export const api = {
     call("/events", { method: "POST", token, body: { eventId, type, occurredAt, data } }),
   commands: (token) => call("/commands", { token }),
   ack: (token, id, status, error) => call("/commands/ack", { method: "POST", token, body: { id, status, error } }),
+  agentStep: (token, body) => call("/agent", { method: "POST", token, body }),
+  agentReply: (token, body) => call("/agent/reply", { method: "POST", token, body }),
   disconnect: (token) => call("/disconnect", { method: "POST", token, body: {} }),
 };

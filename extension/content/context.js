@@ -104,5 +104,10 @@
     }
   }, 1000);
   setInterval(() => { if (active || Math.random() < 0.34) report("tick"); }, 10000); // idle pages check in every ~30 s
+  // The Bodi agent can ask what this page is about (same few fields as above, nothing more).
+  chrome.runtime.onMessage.addListener((m, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || m?.type !== "bodi:page") return false;
+    reply(page()); return false;
+  });
   report("load");
 })();
