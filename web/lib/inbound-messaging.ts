@@ -90,7 +90,7 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     const allowed = (process.env.PREVERIFIED_PHONES || "").split(",").map(s => s.trim()).filter(Boolean);
     if (!recipient) return ignored("line_unconfigured");
     if (allowed.length && !allowed.includes(inbound.phone ?? "")) {
-      await sendReply("Live texting with Bodi is limited to the team’s demo phones right now, so this number can’t connect.");
+      await sendReply("This number isn’t on Bodi’s allowed list for this deployment. Ask the site owner to add it.");
       return ignored("phone_not_allowlisted");
     }
     const linked = normalized ? await store.claimPhoneInvite(phoneInviteHash(normalized), inbound) : null;
@@ -123,6 +123,13 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   }
   sessionId = session.id;
   if (await store.hasEvent(session.id, receivedId)) return json({ ok: true, duplicate: true });
+  // Abuse guard: at most 200 texts per session per day, counted from the event feed.
+  const since = Date.now() - 24 * 3600_000;
+  const recent = (await store.listEvents(session.id, 500)).filter(e => e.type === "sms_received" && Date.parse(e.occurred_at) >= since).length;
+  if (!optOut.test(text) && recent >= 200) {
+    await sendReply("You’ve hit today’s limit of texts for this Bodi session. Try again tomorrow, or open Bodi on your laptop.");
+    return json({ ok: true, ignored: "daily_limit" });
+  }
   if (optOut.test(text)) {
     await store.updateConnection(phone.id, { revoked_at: now });
     await feed(session.id, "phone_disconnected", { reason: "STOP" });

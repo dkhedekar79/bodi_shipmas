@@ -29,7 +29,7 @@ export default function SetupPage() {
             <ol>
               <li>Set up a Linq messaging account. Save its API key as <code>LINQ_API_KEY</code> and the assigned E.164 sending number as <code>LINQ_PHONE_NUMBER</code> on the server.</li>
               <li>Point Linq’s <code>message.received</code> webhook at your public Bodi URL followed by <code>/api/webhooks/linq?version=2026-02-03</code>. Save the webhook signing secret as <code>LINQ_WEBHOOK_SECRET</code>.</li>
-              <li>For a limited rollout, set <code>PREVERIFIED_PHONES</code> to a comma-separated list of test numbers with country codes. The people using those numbers still need to link each session.</li>
+              <li>Leave <code>PREVERIFIED_PHONES</code> unset for a public deployment. Anyone can connect with a CONNECT code from a Bodi session they opened. Set it only to limit texting to a fixed list of numbers, with country codes.</li>
               <li>Set <code>LIVE_MESSAGING=true</code>, then redeploy. In <Link href="/api/status">the status endpoint</Link>, check <code>messagingChannels.messages</code> for Apple Messages. Verify delivery by connecting your own test phone.</li>
             </ol>
             <p>For WhatsApp, connect your Linq WhatsApp line, register its <code>message.received</code> webhook at <code>/api/webhooks/whatsapp</code>, and add <code>LINQ_WHATSAPP_API_KEY</code>, <code>LINQ_WHATSAPP_NUMBER</code>, and <code>LINQ_WHATSAPP_WEBHOOK_SECRET</code>.</p>
