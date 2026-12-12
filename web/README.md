@@ -2,8 +2,9 @@
 
 Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the shared API contract v1.0.
 
-## Deploy (Vercel)
-- Root directory: `web`
+## Deploy (Netlify)
+- Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic.
+- (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` first. Without them the API falls back to in-memory storage (degraded: not shared between serverless instances).
   - `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` — optional; the planner runs on an open model via Nebius Token Factory. Otherwise a rule-based planner runs and every result is labelled *Simulated*.
@@ -36,7 +37,7 @@ npm install
 npm run demo          # http://localhost:3000/#open-model  (simulated unless NEBIUS_* are set)
 npm test              # offline tests, Nebius mocked
 ```
-Live mode: put `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` in `.env.local` (or Vercel env) and restart. `GET /api/status` then reports `"aiPlanner":"nebius"`.
+Live mode: put `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` in `.env.local` (or Netlify/Vercel env) and restart. `GET /api/status` then reports `"aiPlanner":"nebius"`.
 
 ### Verify real token usage
 1. Run one plan in the demo and note the model, latency and token count on the badge.
