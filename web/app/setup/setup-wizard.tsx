@@ -87,6 +87,17 @@ export default function SetupWizard() {
   const current = done.findIndex(d => !d);
   const allDone = current === -1;
 
+  // When the last step lands, bring the finish card into view and put focus on Open Focus Studio.
+  const studioLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!allDone) return;
+    const link = studioLink.current;
+    if (!link) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    link.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    link.focus({ preventScroll: true });
+  }, [allDone]);
+
   const steps: { title: string; why: string; doneText: string; body: ReactNode }[] = [
     {
       title: "Add Bodi to Chrome",
@@ -145,7 +156,7 @@ export default function SetupWizard() {
           <h2>You’re set up.</h2>
           <p>Bodi is running your first session. Try texting it something like <q>set up my laptop for biology revision, 45 min</q> and watch your laptop do it.</p>
           <div className="wiz-actions">
-            <OpenStudio className="site-button">Open Focus Studio <Arrow /></OpenStudio>
+            <OpenStudio ref={studioLink} className="site-button wiz-studio">Open Focus Studio <Arrow /></OpenStudio>
           </div>
         </div>
       )}
