@@ -3,8 +3,9 @@
   base = "web"
   command = "npm run build"
   publish = ".next"
-  # Skip builds when a push doesn't touch web/ (paths are relative to base).
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+  # Skip builds only when a later push doesn't touch web/ (paths relative to base).
+  # On the first build CACHED_COMMIT_REF equals COMMIT_REF, so the test fails and the build runs.
+  ignore = 'test "$CACHED_COMMIT_REF" != "$COMMIT_REF" && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .' 
 
 [build.environment]
   NODE_VERSION = "22"
