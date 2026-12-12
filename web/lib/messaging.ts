@@ -64,6 +64,16 @@ export async function replyInChat(channel: MessagingChannel, chatId: string, tex
 }
 
 /** Standard-webhooks style HMAC-SHA256 verification as documented by Linq. */
+/** Why a signature failed, with no secret material: for diagnostics only. */
+export function webhookFailureReason(headers: Headers, secret: string | undefined): string {
+  if (!secret) return "no_secret";
+  if (!secret.startsWith("whsec_")) return "secret_not_whsec";
+  if (!headers.get("webhook-id") || !headers.get("webhook-timestamp") || !headers.get("webhook-signature")) return "headers_missing";
+  const ts = Number(headers.get("webhook-timestamp"));
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return "timestamp_out_of_range";
+  return "mismatch";
+}
+
 export function verifyWebhook(rawBody: string, headers: Headers, secret: string | undefined): boolean {
   if (!secret) return false;
   const id = headers.get("webhook-id"), ts = headers.get("webhook-timestamp"), sig = headers.get("webhook-signature");

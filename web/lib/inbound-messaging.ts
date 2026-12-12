@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
-import { verifyWebhook, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
+import { verifyWebhook, webhookFailureReason, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
 import { planWeb } from "@/lib/web-planner";
 import { validateCommand } from "@/lib/planner";
@@ -34,6 +34,7 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
     return res;
   } catch (error) {
     result = error instanceof HttpError ? error.code : "error";
+    if (process.env.NODE_ENV !== "production") console.warn("webhook_rejected", result);
     throw error;
   } finally {
     await db().recordWebhook(channel, result).catch(() => undefined);
@@ -45,8 +46,10 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   const secret = isMessages ? process.env.LINQ_WEBHOOK_SECRET : process.env.LINQ_WHATSAPP_WEBHOOK_SECRET;
   const raw = await req.text();
   if (Buffer.byteLength(raw) > 64_000) throw new HttpError(413, "payload_too_large");
-  if (!(isMessages ? liveMessaging() : whatsappEnabled()) ||
-      !verifyWebhook(raw, req.headers, secret)) throw new HttpError(401, "invalid_signature");
+  if (!(isMessages ? liveMessaging() : whatsappEnabled())) throw new HttpError(401, "messaging_off");
+  if (!verifyWebhook(raw, req.headers, secret)) {
+    throw new HttpError(401, `invalid_signature:${webhookFailureReason(req.headers, secret)}`);
+  }
   let event: unknown;
   try { event = JSON.parse(raw); } catch { throw new HttpError(400, "invalid_json"); }
   const deliveryId = req.headers.get("webhook-id")?.replace(/[^\w-]/g, "").slice(0, 80);
