@@ -316,7 +316,7 @@ function renderSignals(signal) {
   let sub = "Work in any tab. Keep this camera tab open.";
   if (!calib && (machine.state === STATES.POSSIBLE || signal.engaged) && machine.state !== STATES.DETECTED && machine.state !== STATES.COOLDOWN) {
     status = "phone";
-    label = signal.kind === "phone" ? "Distracted · phone" : `Distracted · ${(signal.attention?.label || "looking away").toLowerCase()}`;
+    label = signal.kind === "phone" ? "Distracted · phone" : `Distracted · ${(signal.attention?.label || "head down").toLowerCase()}`;
     const left = machine.state === STATES.POSSIBLE ? Math.max(0, settings.sustainSeconds - (Date.now() - machine.since) / 1000) : settings.sustainSeconds;
     sub = `Check-in in ${left.toFixed(1)}s unless you look back.`;
   } else if (calib || (!zone && settings.useFace)) {
@@ -373,7 +373,7 @@ machine.on((ev) => {
 });
 
 async function onTrigger(ev) {
-  $("nudgeText").textContent = ev.kind === "drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?";
+  $("nudgeText").textContent = ev.kind === "drift" ? "Head up! Ready to get back to your task?" : "Phone down? Ready to get back to your task?";
   $("nudge").hidden = false;
   $("sendLine").hidden = false;
   $("sendLine").dataset.tone = "";
@@ -516,7 +516,9 @@ $("stopBtn").addEventListener("click", stop);
 // Popup controls
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg?.type !== "vision:control") return false;
-  ({ start, pause, resume, stop }[msg.action] || (() => {}))();
+  // "resume" after a break also starts a stopped monitor, so the camera always comes back on.
+  const resumeOrStart = () => (machine.state === STATES.PAUSED ? resume() : machine.running ? undefined : start());
+  ({ start, pause, resume: resumeOrStart, stop }[msg.action] || (() => {}))();
   reply({ ok: true, state: machine.state });
   return false;
 });

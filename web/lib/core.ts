@@ -97,22 +97,29 @@ export function nudgeGapSeconds(count: number) {
   return count < 2 ? REMINDER_COOLDOWN_S : count < 4 ? 120 : 300;
 }
 
-// Three lines per level, picked by count % 3 so the same line never repeats back to back.
+// Several lines per level, walked through by count so the same line never repeats back to back.
+// "drift" is only sent for a head craned down (looking sideways never counts).
 const NUDGES: Record<"drift" | "phone" | "tab", string[][]> = {
   drift: [
-    ["Still with {task}? Your eyes wandered for a bit.", "Quick check-in: {task}, {mins} min in.", "Looks like you drifted. Back to {task}?"],
-    ["You've been away from {task} for a while. Two minutes to get back?", "{task} is still waiting. Want a 1-minute restart?", "Eyes back on {task}, when you're ready."],
-    ["You've drifted for {mins} min. Want me to end this block and give you a break?", "I'm going to keep checking in. Reply BREAK to pause, or get back to {task}.", "{task} needs you. Text BREAK for a 5 min pause."],
+    ["Head's been down a while. Still on {task}?", "Chin up 👀 {task}, {mins} min in.", "Looking down at something? Back to {task}.",
+      "Quick check: you good? {task} is waiting on screen.", "Eyes up, you're {mins} min into {task}."],
+    ["You've been heads-down away from the screen for a bit. Two minutes back on {task}?", "{task} is still open. Sit up and give it one more push?",
+      "Neck break or phone break? Either way, {task} misses you.", "Let's get back to {task}. Even 5 focused minutes counts.", "Still looking down. Want to reset with a quick stretch, then {task}?"],
+    ["You've been off for {mins} min. Want a proper 5 min break instead? Just text me \"break\".", "Real talk: {task} needs you back, or text \"break\" and rest properly.",
+      "I'll keep checking in until you're back on {task}. Text \"break\" if you need one.", "This one's firmer: head up, back to {task}."],
   ],
   phone: [
-    ["Phone in hand? {task} can wait two minutes.", "Put the phone down for a bit? You're {mins} min into {task}.", "Quick nudge: back to {task}."],
-    ["Your phone's been up for a bit. Lock it and return to {task}?", "Still on the phone. {task} is {mins} min in and going well.", "Phone down, {task} back up. Two minutes is all it takes."],
-    ["You've been on your phone a while. Reply BREAK for a 5 min pause, or put it away and get back to {task}.", "This is the firmer one: {task} needs you back now.", "I'll keep nudging until you're back on {task}. Or text BREAK."],
+    ["Phone in hand? {task} can wait two minutes.", "Put the phone down for a bit? You're {mins} min into {task}.", "Quick nudge: back to {task}.",
+      "Caught you scrolling 👀 {task} is right there.", "Phone face down, {task} face up?"],
+    ["Your phone's been up for a bit. Lock it and return to {task}?", "Still on the phone. {task} is {mins} min in and going well.", "Phone down, {task} back up. Two minutes is all it takes.",
+      "Whatever it is can wait till your break. Back to {task}?", "Flip it over and put it out of reach. {task} time."],
+    ["You've been on your phone a while. Text \"break\" for a 5 min pause, or put it away and get back to {task}.", "This is the firmer one: {task} needs you back now.",
+      "I'll keep nudging until you're back on {task}. Or text \"break\".", "Phone's winning right now. Let's flip that: back to {task}."],
   ],
   tab: [
-    ["That tab isn't {task}. Want to switch back?", "Off-task page open. {task} is {mins} min in.", "Back to your working tab for {task}?"],
-    ["That's a distraction tab. Close it and go back to {task}?", "Still on the off-task page. Two minutes to switch?", "{task} is where you want to be. Switch tabs?"],
-    ["You've been off task for {mins} min. Close that tab and reply when you're back.", "I'm blocking more if this keeps up. Back to {task} now?", "Last nudge for a while: {task} needs you. Reply BREAK to pause."],
+    ["That tab isn't {task}. Want to switch back?", "Off-task page open. {task} is {mins} min in.", "Back to your working tab for {task}?", "Little detour? {task} is one tab away."],
+    ["That's a distraction tab. Close it and go back to {task}?", "Still on the off-task page. Two minutes to switch?", "{task} is where you want to be. Switch tabs?", "Close it, you can come back on your break."],
+    ["You've been off task for {mins} min. Close that tab and text me when you're back.", "I'm blocking more if this keeps up. Back to {task} now?", "Last nudge for a while: {task} needs you. Text \"break\" to pause."],
   ],
 };
 
@@ -121,7 +128,10 @@ function nudgeText(s: SessionRow, count: number, kind: string) {
   const level = count < 2 ? 0 : count < 4 ? 1 : 2;
   const mins = Math.max(1, Math.round((Date.now() - Date.parse(s.started_at)) / 60_000));
   const task = s.task.length > 60 ? `${s.task.slice(0, 57)}…` : s.task;
-  return NUDGES[family][level][count % 3].replace("{task}", task).replace("{mins}", String(mins));
+  const lines = NUDGES[family][level];
+  // Each session starts at a different line, then steps through them, so texts vary and never repeat back to back.
+  const seed = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return lines[(seed + count) % lines.length].replace("{task}", task).replace("{mins}", String(mins));
 }
 
 /** Distraction nudge: escalating, varied, backed off while ignored, and silent during a break. */
