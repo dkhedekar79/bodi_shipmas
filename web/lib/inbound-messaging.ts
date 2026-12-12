@@ -24,6 +24,23 @@ function commandReply(command: CommandRow): string {
 }
 
 export const channelWebhook = (channel: MessagingChannel) => route(async (req) => {
+  // Record every hit (result only, no content) so /api/status shows whether the provider reaches us.
+  let result = "error";
+  try {
+    const res = await handleWebhook(channel, req);
+    const body = await res.clone().json().catch(() => ({})) as Record<string, unknown>;
+    result = body.ignored ? `ignored:${body.ignored === true ? "event" : body.ignored}` : body.error ? String(body.error)
+      : body.duplicate ? "duplicate" : body.connected ? "connected" : "ok";
+    return res;
+  } catch (error) {
+    result = error instanceof HttpError ? error.code : "error";
+    throw error;
+  } finally {
+    await db().recordWebhook(channel, result).catch(() => undefined);
+  }
+});
+
+async function handleWebhook(channel: MessagingChannel, req: Request): Promise<Response> {
   const isMessages = channel === "messages";
   const secret = isMessages ? process.env.LINQ_WEBHOOK_SECRET : process.env.LINQ_WHATSAPP_WEBHOOK_SECRET;
   const raw = await req.text();
@@ -154,4 +171,4 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
     if (sessionId) await feed(sessionId, "sms_error", { error: message }).catch(() => undefined);
     return json({ ok: false, error: "inbound_failed" });
   }
-});
+}

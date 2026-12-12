@@ -140,3 +140,12 @@ grant select, insert, update, delete on public.phone_invites to service_role;
 create or replace function cleanup_expired_guests() returns void language sql as $$
   delete from sessions where expires_at < now();
 $$;
+
+-- Diagnostics: last inbound webhook per channel (result code only, no message content).
+create table if not exists webhook_hits (
+  channel text primary key,
+  result text not null,
+  received_at timestamptz not null default now()
+);
+alter table webhook_hits enable row level security;
+grant all on table webhook_hits to service_role;

@@ -55,6 +55,9 @@ export interface Store {
   issuePhoneInvite(sessionId: string, hash: string, expiresAt: string): Promise<void>;
   claimPhoneInvite(hash: string, identity: MessagingIdentity): Promise<ConnectionRow | null>;
   clearPhoneInvite(sessionId: string): Promise<void>;
+  /** Diagnostics: last inbound webhook per channel. Returns null if the table is missing (old schema). */
+  recordWebhook(channel: string, result: string): Promise<void>;
+  lastWebhooks(): Promise<{ channel: string; result: string; received_at: string }[] | null>;
   /** Insert event; returns false on duplicate (session_id,event_id). */
   insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
   hasEvent(sessionId: string, eventId: string): Promise<boolean>;
@@ -134,6 +137,13 @@ class SupaStore implements Store {
       p_hash: hash, p_channel: identity.channel, p_address: identity.address,
       p_phone: identity.phone, p_chat: identity.chatId,
     }));
+  }
+  async recordWebhook(channel: string, result: string) {
+    await this.sb.from("webhook_hits").upsert({ channel, result: result.slice(0, 80), received_at: new Date().toISOString() });
+  }
+  async lastWebhooks() {
+    const r = await this.sb.from("webhook_hits").select("channel,result,received_at");
+    return r.error ? null : (r.data as { channel: string; result: string; received_at: string }[]);
   }
   async clearPhoneInvite(sid: string) {
     const r = await this.sb.from("phone_invites").delete().eq("session_id", sid);
@@ -255,6 +265,9 @@ class MemStore implements Store {
     return connection;
   }
   async clearPhoneInvite(sid: string) { this.phoneInvites.delete(sid); }
+  private hits = new Map<string, { channel: string; result: string; received_at: string }>();
+  async recordWebhook(channel: string, result: string) { this.hits.set(channel, { channel, result, received_at: new Date().toISOString() }); }
+  async lastWebhooks() { return [...this.hits.values()]; }
   async insertEvent(r: any) {
     if (this.m.events.some((e) => e.session_id === r.session_id && e.event_id === r.event_id)) return false;
     this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;
