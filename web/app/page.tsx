@@ -113,11 +113,6 @@ export default function Home() {
             </article>
           ))}
         </div>
-        <figure className="card mt-6 p-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/bodi-vision.png" alt="Bodi Vision in the Chrome extension: on-device camera check with a visible indicator" className="w-full rounded-xl" loading="lazy" />
-          <figcaption className="px-2 pt-2 text-sm text-mut">Bodi Vision runs on-device in the extension. Frames never leave your laptop.</figcaption>
-        </figure>
       </section>
 
       <section className="mx-auto max-w-6xl px-5 py-12">
