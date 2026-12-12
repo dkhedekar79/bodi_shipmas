@@ -2,9 +2,10 @@
 // Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
 const $ = (id) => document.getElementById(id);
 const bg = (msg) => chrome.runtime.sendMessage(msg);
+// The popup is only ever a popup now. Old in-tab URLs (welcome, studio) go to the one Focus Studio.
 const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
-if (IN_TAB) { document.body.classList.add("page"); document.title = "Bodi Focus Studio"; }
-const closePopup = () => { if (!IN_TAB) window.close(); };
+if (IN_TAB) location.replace("../studio/studio.html");
+const closePopup = () => window.close();
 
 function missingRouteMessage(request) {
   if (request?.status !== 404) return null;
@@ -134,5 +135,5 @@ render();
 bg({ type: "refresh" }).then(render);
 
 // Focus Studio in a full tab, so it doesn't vanish when the popup loses focus.
-if (IN_TAB) $("openStudio").hidden = true;
+if (IN_TAB) { /* redirecting to Focus Studio */ }
 else $("openStudio").addEventListener("click", async () => { await bg({ type: "open-studio" }); window.close(); });

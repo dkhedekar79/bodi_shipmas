@@ -28,7 +28,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await local.remove("blocklist"); // replaced by context-aware judging + user lists
   await set({ visionActive: false });
   ensureAlarm();
-  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("popup/popup.html?welcome=1") });
+  if (reason === "install") openStudio();
 });
 chrome.runtime.onStartup.addListener(async () => { await set({ visionActive: false }); ensureAlarm(); });
 function ensureAlarm() { chrome.alarms.create(TICK, { periodInMinutes: 0.5 }); }

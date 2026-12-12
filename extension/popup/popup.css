@@ -1,6 +1,5 @@
 /* Bodi popup: a compact, calm control panel. Layout only; behaviour lives in popup.js. */
 body{width:360px;padding:18px 18px 14px;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
-body.page{width:auto;max-width:440px;margin:44px auto;padding:0 20px}
 
 /* header */
 .hd{display:flex;gap:12px;align-items:center;padding-bottom:2px}
@@ -69,5 +68,3 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:4px;mar
 footer .btn.ghost{height:32px;padding:0 8px;font-size:12.5px}
 footer a.btn{text-decoration:none}
 
-/* pages opened in a tab (welcome, studio): roomier, no fixed popup width */
-body.page .vision{max-width:520px}
