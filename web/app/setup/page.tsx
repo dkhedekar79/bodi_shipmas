@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow, SiteFooter, SiteHeader } from "../site-chrome";
+import SetupWizard from "./setup-wizard";
+import "./setup.css";
 
 export const metadata: Metadata = {
   title: "Set up Bodi",
-  description: "Start a focus timer, pair the desktop Chrome extension, and optionally enable Linq text messages.",
+  description: "Four checked steps: add Bodi to Chrome, calibrate Bodi Vision, connect your phone, and start your first focus session.",
 };
 
 export default function SetupPage() {
@@ -15,33 +17,12 @@ export default function SetupPage() {
         <div className="policy-heading">
           <Link className="inline-action" href="/"><Arrow direction="left" /> Back to the film</Link>
           <h1>Set up Bodi.</h1>
-          <p>Start with the timer. Add Chrome for distraction nudges and connect your phone if you want texts.</p>
+          <p>Four steps, about five minutes. Each step checks itself: the next one unlocks only once Bodi can see the last one working.</p>
         </div>
-        <div className="policy-body">
-          <section className="space-y-3" id="timer">
-            <h2>Start a focus block</h2>
-            <p>Open the focus studio, enter your task, choose a time, and press <strong>Start focusing</strong>. The browser timer works on its own. At the end, Bodi starts a five-minute break.</p>
-            <Link className="inline-action" href="/focus#start">Open the focus studio <Arrow /></Link>
-          </section>
-          <section className="space-y-3" id="chrome">
-            <h2>Add the desktop Chrome extension</h2>
-            <ol>
-              <li><a href="/downloads/bodi-extension.zip" download>Download the extension ZIP</a> and unzip it into a folder you’ll keep.</li>
-              <li>In desktop Chrome, type <code>chrome://extensions</code> into the address bar. Turn on <strong>Developer mode</strong>.</li>
-              <li>Click <strong>Load unpacked</strong> and select the folder that contains <code>manifest.json</code>. Pin Bodi from Chrome’s extensions menu if you want it in the toolbar.</li>
-              <li>Start a session in the focus studio. Copy the code under <strong>Connect Chrome</strong>. Open the Bodi popup, choose <strong>Pair with a code</strong>, and paste it. Codes are single-use and expire after five minutes.</li>
-            </ol>
-            <p>Once it’s paired, choose gentle nudges or blocking in the extension’s settings. For optional phone spotting, open <strong>Bodi Vision</strong>, choose <strong>Start monitoring</strong>, and allow your camera. Keep the Vision tab open. Analysis runs on your device, and <strong>Pause</strong> or <strong>Stop</strong> turns off the camera.</p>
-          </section>
-          <section className="space-y-3" id="phone">
-            <h2>Connect your phone</h2>
-            <ol>
-              <li>Start a focus session, then choose <strong>Connect phone</strong> in the Chrome extension or scan the <strong>Message Bodi</strong> QR code on the dashboard. The QR link expires after ten minutes.</li>
-              <li>Open Apple Messages or WhatsApp, depending on what’s available, and send the prefilled or copied <strong>CONNECT</strong> message.</li>
-              <li>Text Bodi a task like “Help me plan 25 minutes for my history essay.” Pair Chrome and reply <strong>READY</strong> to open the suggested workspace.</li>
-            </ol>
-            <p>If you see <strong>Use phone number instead</strong>, you can link with a six-digit verification code. Reply <strong>STOP</strong> or disconnect from the dashboard at any time. If live texting is off, try the <Link href="/focus#demo">simulated chat</Link>.</p>
-          </section>
+        <SetupWizard />
+        <details className="selfhost" id="selfhost">
+          <summary>Hosting Bodi yourself? Server setup for texting, storage and AI</summary>
+          <div className="policy-body">
           <section className="space-y-3" id="linq">
             <h2>Enable Linq on your own deployment</h2>
             <p>Use these steps if you host Bodi. People connecting a phone on an existing deployment can use the steps above.</p>
@@ -59,7 +40,8 @@ export default function SetupPage() {
             <p>For shared session storage, apply <code>web/supabase/schema.sql</code> in Supabase, then add <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> to the server. Without them, sessions use temporary memory.</p>
             <p>Add <code>GROQ_API_KEY</code> for live workspace plans and agent requests. To configure a backup planner, set <code>NEBIUS_API_KEY</code> and <code>NEBIUS_MODEL_ID</code>. The website can still preview plans using rules.</p>
           </section>
-        </div>
+          </div>
+        </details>
       </main>
       <SiteFooter />
     </>
