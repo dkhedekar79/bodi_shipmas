@@ -4,6 +4,7 @@
 // - DistractionMachine: the detection state machine with persistence timer,
 //   dropout tolerance, cooldown, pause and error handling.
 // Nothing here sees pixels. Only boxes, scores and landmark coordinates.
+import { scoreAttention } from "./attention.js";
 
 export const STATES = Object.freeze({
   INACTIVE: "inactive",
@@ -16,11 +17,12 @@ export const STATES = Object.freeze({
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  confidence: 0.7, // object score needed to count a phone
+  confidence: 0.5, // object score needed to count a phone (the detector is only a boost now)
   sustainSeconds: 5, // engagement must persist this long before a nudge
-  fps: 5, // inference rate
+  fps: 8, // face/pose inference rate; the phone detector runs at most ~3 times a second
   cooldownSeconds: 120, // no repeat nudges/events inside this window
   dropoutMs: 800, // short detector misses inside the persistence window are tolerated
+  useFace: true, // head angle + eye gaze vs your calibrated focus zone (main signal)
   usePose: true,
   useHands: true,
   showLandmarks: true,
@@ -29,7 +31,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 export const LIMITS = Object.freeze({
-  confidence: [0.3, 0.95],
+  confidence: [0.2, 0.95],
   sustainSeconds: [1, 60],
   fps: [1, 15],
   cooldownSeconds: [10, 1800],
@@ -134,7 +136,7 @@ export function headMetrics(lm) {
  * @param {object} settings
  * @param {FrameMemory} mem
  */
-export function analyzeFrame({ objects = [], pose = null, hands = [], t = 0 }, settings, mem) {
+export function analyzeFrame({ objects = [], pose = null, hands = [], face = null, zone = null, t = 0 }, settings, mem) {
   const phones = objects.filter((o) => isPhone(o) && o.score >= settings.confidence).sort((a, b) => b.score - a.score);
   const phone = phones[0] || null;
 
@@ -178,7 +180,23 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], t = 0 }, s
     mem.phoneTrack = [];
   }
 
-  // Decision. A visible phone alone is not proof of distraction.
+  // Face-based attention (calibrated head angle + gaze) is the main signal when available.
+  if (settings.useFace && (face || zone)) {
+    const phoneInfo = phone && !(stationary && !held) ? { score: phone.score, held } : null;
+    const att = scoreAttention(face, zone, phoneInfo, headDown);
+    return {
+      t,
+      phone: phone ? { score: phone.score, box: phone.box } : null,
+      confidence: Math.round(att.score * 100) / 100,
+      held, stationary, headDown,
+      head: head ? { pitch: head.pitch, yaw: head.yaw, baseline: mem.baseline } : null,
+      motion: mem.motion,
+      face, attention: att,
+      engaged: att.score >= 0.6, reason: att.label.toLowerCase(),
+    };
+  }
+
+  // Fallback without face tracking. A visible phone alone is not proof of distraction.
   let engaged = false, reason = "no phone";
   const havePoseOrHands = !!head || handPts.length > 0;
   if (phone) {

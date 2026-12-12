@@ -38,7 +38,7 @@ test("no phone means no engagement, even when looking down", () => {
 });
 
 test("low-confidence phone is ignored", () => {
-  const r = analyzeFrame({ objects: [phoneAt(0.4, 0.7, 0.5)], pose: pose(), t: 0 }, S, new FrameMemory());
+  const r = analyzeFrame({ objects: [phoneAt(0.4, 0.7, 0.4)], pose: pose(), t: 0 }, S, new FrameMemory());
   assert.equal(r.phone, null);
 });
 
