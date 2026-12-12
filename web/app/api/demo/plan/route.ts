@@ -1,7 +1,8 @@
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
-import { plan } from "@/lib/ai";
+import { planWeb } from "@/lib/web-planner";
 
 export const OPTIONS = options;
+export const maxDuration = 25;
 
 // Public, no-login demo of the planner. Plans only: nothing is queued, texted or opened.
 export const POST = route(async (req) => {
@@ -10,5 +11,5 @@ export const POST = route(async (req) => {
   const text = typeof body.text === "string" ? body.text.slice(0, 500) : "";
   if (!text.trim()) throw new HttpError(400, "text_required");
   const task = typeof body.task === "string" ? body.task.slice(0, 200) : undefined;
-  return json(await plan(text, task));
+  return json(await planWeb(text, task));
 });

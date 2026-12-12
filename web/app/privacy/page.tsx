@@ -35,7 +35,7 @@ export default function Privacy() {
         <p>When you text Bodi, we send the Merry Shipmas hackathon a one-way keyed hash of your number so it can count real users. Your number itself is never shared.</p>
       </S>
       <S title="AI planning">
-        <p>When you ask Bodi to plan a session, only the text you typed and your current task name are sent to an open model on Nebius Token Factory. Camera data and browsing history are never sent. The response is checked against a fixed list of allowed actions and websites.</p>
+        <p>When you use the website to preview a focus plan, Bodi sends the text you typed and your current task name, if available, to Groq when configured. Nebius Token Factory can process the same request if Groq cannot complete it. Bodi checks the response against a fixed list of allowed actions and websites.</p>
       </S>
       <S title="Not collected">
         <p>Browsing history, page content, keystrokes, audio or contacts. No ads, no selling of data, no analytics trackers.</p>

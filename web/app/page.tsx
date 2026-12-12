@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import LiveApp from "./live";
 import Demo from "./demo";
 import NebiusDemo from "./nebius-demo";
-import { api, Status } from "./lib-client";
+import { api, plannerNames, Status } from "./lib-client";
 
 const STEPS: [string, string][] = [
   ["Say what you're working on", "Type it above or text it to Bodi. The timer starts straight away. No account."],
@@ -40,7 +40,7 @@ export default function Home() {
   const rows: [string, boolean, string][] = [
     ["Focus timer and activity feed", true, status?.database === "supabase" ? "Stored in Supabase" : "Temporary in-memory storage"],
     ["Chrome extension: drift and phone events", true, "Works once the extension is installed"],
-    ["Planning a workspace from text", true, status?.aiPlanner === "nebius" ? "Open model on Nebius" : "Rule-based planner"],
+    ["Planning a workspace from text", true, status ? plannerNames[status.webPlanner ?? status.aiPlanner] : "Preview a focus plan below"],
     ["Reminder texts to your phone", !!status?.liveMessaging, status?.liveMessaging ? "Via Linq, verified numbers only" : "Shown in your feed instead of texted"],
     ["Texting a command to Bodi", !!status?.inboundSms, status?.inboundSms ? "Via Linq" : "Try it in the demo below"],
   ];
