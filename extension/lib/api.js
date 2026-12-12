@@ -1,0 +1,34 @@
+// Thin client for the Bodi API contract v1.0 (https://usebodi.vercel.app/api).
+// Extension bearer tokens (be_…) come from POST /api/pair and live only in chrome.storage.local.
+
+export const API_BASE = "https://usebodi.vercel.app/api";
+export const SITE_URL = "https://usebodi.vercel.app";
+
+export class ApiError extends Error {
+  constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
+}
+
+async function call(path, { method = "GET", token, body } = {}) {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch (e) {
+    throw new ApiError(0, "network", String(e?.message || e));
+  }
+  let data = {};
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) throw new ApiError(res.status, data.error || data.code || `http_${res.status}`, data.message);
+  return data;
+}
+
+export const api = {
+  pair: (pairingCode) => call("/pair", { method: "POST", body: { pairingCode } }),
+  session: (token) => call("/session", { token }),
+  event: (token, type, data = {}, eventId = crypto.randomUUID(), occurredAt = new Date().toISOString()) =>
+    call("/events", { method: "POST", token, body: { eventId, type, occurredAt, data } }),
+  commands: (token) => call("/commands", { token }),
+  ack: (token, id, status, error) => call("/commands/ack", { method: "POST", token, body: { id, status, error } }),
+  disconnect: (token) => call("/disconnect", { method: "POST", token, body: {} }),
+};
