@@ -2,7 +2,9 @@
 // Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
 const $ = (id) => document.getElementById(id);
 const bg = (msg) => chrome.runtime.sendMessage(msg);
-if (new URLSearchParams(location.search).has("welcome")) document.body.classList.add("page");
+const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
+if (IN_TAB) { document.body.classList.add("page"); document.title = "Bodi Focus Studio"; }
+const closePopup = () => { if (!IN_TAB) window.close(); };
 
 function missingRouteMessage(request) {
   if (request?.status !== 404) return null;
@@ -122,10 +124,14 @@ $("connectPhone").addEventListener("click", async () => {
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });
-$("openVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); window.close(); });
+$("openVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); closePopup(); });
 $("pauseVision").addEventListener("click", async () => { await chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {}); setTimeout(render, 300); });
 $("resumeVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); await chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => {}); setTimeout(render, 300); });
 
 chrome.storage.onChanged.addListener(() => render());
 render();
 bg({ type: "refresh" }).then(render);
+
+// Focus Studio in a full tab, so it doesn't vanish when the popup loses focus.
+if (IN_TAB) $("openStudio").hidden = true;
+else $("openStudio").addEventListener("click", async () => { await bg({ type: "open-studio" }); window.close(); });
