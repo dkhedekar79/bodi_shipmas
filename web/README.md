@@ -15,7 +15,7 @@ Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulate
 
 ### Enable live planning and texting
 
-1. Run [the Supabase schema](supabase/schema.sql) in the SQL editor and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the production host. Rerun the schema for an existing database to add drafts and QR links. The webhook, phone verification and Chrome command polling all use that database.
+1. Run [the Supabase schema](supabase/schema.sql) in the SQL editor and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the production host. Rerun the schema for an existing database to add drafts, QR links, and server-role Data API grants. Deploying the web app does not apply the SQL. The webhook, phone verification and Chrome command polling all use that database.
 2. Set `GROQ_API_KEY` in the production environment. Redeploy and run a plan in the public planner demo. Confirm the badge says Groq and shows model usage. [Groq API keys](https://console.groq.com/keys)
 3. Choose the Bodi line in Linq and subscribe to `message.received` at `https://<production-host>/api/webhooks/linq?version=2026-02-03`. Set `LINQ_API_KEY`, the returned `LINQ_WEBHOOK_SECRET`, the assigned E.164 `LINQ_PHONE_NUMBER`, and `LIVE_MESSAGING=true`. The number enables the Apple Messages option on the QR setup page. [Linq webhook setup](https://docs.linqapp.com/channel/imessage/guides/webhooks/)
 4. Redeploy and check `/api/status` on the production host for `database: "supabase"`, `aiPlanner: "groq"` and `messagingChannels.messages: true`. Status reports configuration. Verify delivery with a real test phone.

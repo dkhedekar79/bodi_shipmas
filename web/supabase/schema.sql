@@ -129,6 +129,13 @@ alter table connections enable row level security;
 alter table events enable row level security;
 alter table commands enable row level security;
 
+-- Bodi uses the Data API with the server key. Grant access explicitly for
+-- projects that do not automatically expose new tables to service_role.
+grant usage on schema public to service_role;
+grant select, insert, update on public.sessions, public.connections, public.commands to service_role;
+grant select, insert on public.events to service_role;
+grant select, insert, update, delete on public.phone_invites to service_role;
+
 -- Cleanup of expired guest data (run manually or via pg_cron after the demo).
 create or replace function cleanup_expired_guests() returns void language sql as $$
   delete from sessions where expires_at < now();

@@ -52,7 +52,7 @@ export function route(fn: (req: Request) => Promise<Response>) {
       return cors(req, await fn(req));
     } catch (e) {
       if (e instanceof HttpError) return cors(req, json({ error: e.code, message: e.message }, e.status));
-      console.error("route_error", (e as Error)?.message);
+      console.error("route_error", req.method, new URL(req.url).pathname, (e as Error)?.message);
       return cors(req, json({ error: "server_error" }, 500));
     }
   };
