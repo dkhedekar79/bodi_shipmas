@@ -86,7 +86,10 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     const normalized = normalizePairingCode(code);
     const allowed = (process.env.PREVERIFIED_PHONES || "").split(",").map(s => s.trim()).filter(Boolean);
     if (!recipient) return ignored("line_unconfigured");
-    if (allowed.length && !allowed.includes(inbound.phone ?? "")) return ignored("phone_not_allowlisted");
+    if (allowed.length && !allowed.includes(inbound.phone ?? "")) {
+      await sendReply("Live texting with Bodi is limited to the team’s demo phones right now, so this number can’t connect.");
+      return ignored("phone_not_allowlisted");
+    }
     const linked = normalized ? await store.claimPhoneInvite(phoneInviteHash(normalized), inbound) : null;
     if (!linked) {
       await sendReply("That Bodi code couldn’t be used. Open Connect phone in Bodi to get a fresh QR, then send the new CONNECT message.");
@@ -105,7 +108,11 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   try {
   const phone = await store.activePhoneByAddress(channel, inbound.address) ??
     (isMessages && inbound.phone ? await store.activePhoneByE164(inbound.phone) : null);
-  if (!phone?.verified_at) return ignored("unverified_sender");
+  if (!phone?.verified_at) {
+    // Never leave an unknown sender on "Delivered": tell them how to link this phone.
+    await sendReply("Hi, I’m Bodi! This phone isn’t linked to a Bodi session yet. Open Bodi on your laptop, choose Connect phone, and send me the CONNECT message it shows.");
+    return ignored("unverified_sender");
+  }
   const session = await store.sessionById(phone.session_id);
   if (!session || session.expires_at <= now) {
     await sendReply("This Bodi session has ended. Open Bodi in Chrome and connect your phone again to keep texting me.");
