@@ -10,7 +10,7 @@ const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 const STATE_LABEL = {
-  inactive: "Inactive", monitoring: "Monitoring", possible_distraction: "Checking",
+  inactive: "Inactive", monitoring: "Monitoring", possible_distraction: "Distracted",
   distraction_detected: "Check-in sent", cooldown: "Monitoring", paused: "Paused", error: "Error", loading: "Starting",
 };
 const DETECT_EVERY_MS = 350; // phone detector cadence (heavier model)
@@ -22,6 +22,11 @@ let settings = sanitizeSettings(stored.visionSettings);
 if (!(await chrome.storage.local.get("visionOverlayOn")).visionOverlayOn) {
   settings = { ...settings, showLandmarks: true };
   await chrome.storage.local.set({ visionSettings: settings, visionOverlayOn: true });
+}
+// v0.5.8 makes Vision strict and quick by default, replacing older saved timings.
+if (!(await chrome.storage.local.get("visionStrictV1")).visionStrictV1) {
+  settings = sanitizeSettings({ ...settings, sensitivity: 3, sustainSeconds: 2, cooldownSeconds: 45 });
+  await chrome.storage.local.set({ visionSettings: settings, visionStrictV1: true });
 }
 let zone = [2, 3].includes(stored.visionCalibration?.version) ? stored.visionCalibration : null;
 const machine = new DistractionMachine(settings);
@@ -35,7 +40,7 @@ function renderSettings() {
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = v;
     const out = $(k + "Out");
-    if (out) out.textContent = k === "confidence" ? pct(v) : String(v);
+    if (out) out.textContent = k === "confidence" ? pct(v) : k === "sensitivity" ? ["", "Relaxed", "Balanced", "Strict"][v] : String(v);
   }
 }
 async function saveSettings(patch) {
@@ -291,8 +296,9 @@ function renderDetail(s, objects, z) {
   renderTimer();
 }
 function renderTimer() {
-  const need = Math.max(settings.sustainSeconds, machine.kind === "drift" ? 7 : 0);
-  let p = 0, text = `A check-in needs ${settings.sustainSeconds}s of phone use or ${Math.max(settings.sustainSeconds, 7)}s of looking away.`;
+  const slow = settings.sensitivity <= 1;
+  const need = Math.max(settings.sustainSeconds, machine.kind === "drift" && slow ? 7 : 0);
+  let p = 0, text = `A check-in fires after ${settings.sustainSeconds}s of phone use or ${slow ? Math.max(settings.sustainSeconds, 7) : settings.sustainSeconds}s of looking away.`;
   if (machine.state === STATES.POSSIBLE) {
     const el = (Date.now() - machine.since) / 1000;
     p = Math.min(1, el / need);
@@ -308,17 +314,18 @@ function renderSignals(signal) {
   let status = "focused";
   let label = "Monitoring";
   let sub = "Work in any tab. Keep this camera tab open.";
-  if (calib || (!zone && settings.useFace)) {
+  if (!calib && (machine.state === STATES.POSSIBLE || signal.engaged) && machine.state !== STATES.DETECTED && machine.state !== STATES.COOLDOWN) {
+    status = "phone";
+    label = signal.kind === "phone" ? "Distracted · phone" : `Distracted · ${(signal.attention?.label || "looking away").toLowerCase()}`;
+    const left = machine.state === STATES.POSSIBLE ? Math.max(0, settings.sustainSeconds - (Date.now() - machine.since) / 1000) : settings.sustainSeconds;
+    sub = `Check-in in ${left.toFixed(1)}s unless you look back.`;
+  } else if (calib || (!zone && settings.useFace)) {
     status = "calibrating";
     label = calib ? "Calibrating" : "Calibrate your screen";
-    sub = calib ? "Follow the dot with your eyes." : "Follow a dot for about 15 seconds to enable look-away check-ins.";
+    sub = calib ? "Follow the dot with your eyes." : "Watching with a rough guess. Follow a dot for about 15 seconds so it's accurate for your setup.";
   } else if (machine.state === STATES.DETECTED || machine.state === STATES.COOLDOWN) {
-    label = "Check-in sent";
-    sub = "Return to your task when you’re ready.";
-  } else if (machine.state === STATES.POSSIBLE) {
-    status = "down";
-    label = "Checking in a moment";
-    sub = "Bodi waits to see whether the distraction continues.";
+    if (signal.engaged) { status = "phone"; label = "Still distracted"; sub = `Check-in sent. Next one in ${machine.cooldownRemaining()}s if it continues.`; }
+    else { label = "Check-in sent"; sub = "Return to your task when you’re ready."; }
   } else if (!signal.face && settings.useFace) {
     status = "away";
     label = "Move into frame";

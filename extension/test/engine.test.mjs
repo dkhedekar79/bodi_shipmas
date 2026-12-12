@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, nearBox } from "../vision/engine.js";
 
-const S = { ...DEFAULT_SETTINGS };
+const S = { ...DEFAULT_SETTINGS, sustainSeconds: 5, cooldownSeconds: 120 };
 const phoneAt = (x, y, score = 0.8) => ({ label: "cell phone", score, box: { x, y, w: 0.12, h: 0.2 } });
 
 // A minimal upright pose: nose well above shoulders, wrists low.
@@ -149,7 +149,7 @@ test("fail moves to error and start recovers", () => {
 });
 
 test("sustained calibrated drift can nudge with no phone detection", () => {
-  const machine = new DistractionMachine(DEFAULT_SETTINGS);
+  const machine = new DistractionMachine({ ...S, sensitivity: 1 });
   const drift = { engaged: true, kind: "drift", confidence: 0.73 };
   machine.start(0);
   for (let t = 0; t < 7000; t += 200) assert.equal(machine.update(drift, t), null);
@@ -159,7 +159,7 @@ test("sustained calibrated drift can nudge with no phone detection", () => {
 });
 
 test("a frame gap or change from phone to look-away restarts the timer", () => {
-  const machine = new DistractionMachine(DEFAULT_SETTINGS);
+  const machine = new DistractionMachine({ ...S, sensitivity: 1 });
   const drift = { engaged: true, kind: "drift", confidence: 0.73 };
   machine.start(0);
   machine.update({ ...drift, kind: "phone" }, 0);
@@ -177,4 +177,13 @@ test("phone and drift frames in one look-down keep the timer running", () => {
   for (let t = 0; t <= 9000; t += 250) mach.update({ engaged: true, confidence: 0.7, kind: (t / 250) % 3 ? "drift" : "phone", reason: "x" }, t);
   assert.ok(fired, "should trigger");
   assert.equal(fired.kind, "phone");
+});
+
+test("default settings nudge after about 2 seconds", () => {
+  const mach = new DistractionMachine(DEFAULT_SETTINGS);
+  mach.start(0);
+  let at = null;
+  mach.on((e) => { if (e.type === "trigger") at = e.at; });
+  for (let t = 0; t <= 5000; t += 125) mach.update({ engaged: true, confidence: 0.7, kind: "drift", reason: "x" }, t);
+  assert.ok(at !== null && at <= 2250, `fired at ${at}`);
 });

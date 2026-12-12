@@ -97,8 +97,10 @@
         <form id="settings">
           <label class="rng">Phone detection threshold <output id="confidenceOut"></output>
             <input type="range" name="confidence" min="0.2" max="0.95" step="0.05"></label>
+          <label class="rng">Sensitivity <output id="sensitivityOut"></output>
+            <input type="range" name="sensitivity" min="1" max="3" step="1"></label>
           <label class="rng">Sustain before nudge (s) <output id="sustainSecondsOut"></output>
-            <input type="range" name="sustainSeconds" min="1" max="30" step="1"></label>
+            <input type="range" name="sustainSeconds" min="1" max="30" step="0.5"></label>
           <label class="rng">Camera processing rate <output id="fpsOut"></output>
             <input type="range" name="fps" min="1" max="15" step="1"></label>
           <label class="rng">Cooldown between nudges (s) <output id="cooldownSecondsOut"></output>
