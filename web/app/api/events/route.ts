@@ -81,7 +81,9 @@ export const POST = route(async (req) => {
       const backFromBreak = s.status === "break";
       await set({ task: d.task, duration: d.duration, status: "active", started_at: now, ends_at: new Date(nowMs + d.duration * 60_000).toISOString(), last_reminder_at: null, reminder_count: 0 });
       // A break the user asked for mid-block ends with focus restarting: say so once.
-      if (backFromBreak) await notify(s.id, "break_over", `Break's over. Back to ${d.task}? Your timer is running again (${d.duration} min).`);
+      // Skip it when they just texted Bodi themselves ("I'm back"): Bodi already answered.
+      const justTexted = backFromBreak && (await db().listEvents(s.id, 20)).some((e) => e.type === "sms_received" && nowMs - Date.parse(e.occurred_at) < 3 * 60_000);
+      if (backFromBreak && !justTexted) await notify(s.id, "break_over", `Break's over. Back to ${d.task}? Your timer is running again (${d.duration} min).`);
       break;
     }
     case "browser_distraction":

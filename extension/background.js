@@ -164,11 +164,15 @@ async function runCommand(c) {
       await set({ pairing: { ...(await pairing()), plan: { outline: pl.outline || [], urls: pl.urls || [] } }, lastTransition: null });
       notify("bodi-cmd", "Workspace ready", `${pl.task} · ${pl.duration} min. Lock in!`);
       break;
-    case "start_focus":
+    case "start_focus": {
+      // "I'm back" by text: pick the paused block up where it left off (the camera comes back on refresh).
+      const back = pl.resume ? await get("breakResume") : null;
+      if (back?.task) { pl.task = back.task; pl.duration = back.minutesLeft; }
       await postEvent("session_started", { task: pl.task, duration: pl.duration });
       await set({ lastTransition: null });
       notify("bodi-cmd", "Focus started", `${pl.task} · ${pl.duration} min.`);
       break;
+    }
     case "start_break":
       await postEvent("break_started", { duration: pl.duration ?? 5 });
       notify("bodi-cmd", "Break time", `${pl.duration ?? 5} minutes. Stretch, water, walk.`);

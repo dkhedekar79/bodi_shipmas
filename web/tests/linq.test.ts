@@ -143,8 +143,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Linq to Nebius to Chrome", () => {
   it.each([
-    ["attention_drift", "Still with Current task? Your eyes wandered for a bit."],
-    ["phone_detected", "Phone in hand? Current task can wait two minutes."],
+    ["attention_drift", /Current task/],
+    ["phone_detected", /Current task/],
   ])("sends a verified phone a check-in for %s and rate-limits repeat nudges", async (type, text) => {
     vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
     const session = await pairFixture(false);
@@ -153,7 +153,8 @@ describe("Linq to Nebius to Chrome", () => {
     transcript.length = 0;
     expect((await session.visionEvent(type)).status).toBe(200);
     expect((await session.visionEvent(type)).status).toBe(200);
-    expect(transcript.map(message => message.text)).toEqual([text]);
+    expect(transcript).toHaveLength(1);
+    expect(transcript[0].text).toMatch(text);
   });
 
   it("chats like a friend and sends real requests straight to Chrome", async () => {

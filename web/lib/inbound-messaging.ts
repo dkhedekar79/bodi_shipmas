@@ -5,6 +5,7 @@ import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
 import { triageText } from "@/lib/chat-triage";
+import { buildChatContext } from "@/lib/chat-context";
 import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
 import { trackShipmasUser } from "@/lib/shipmas";
 
@@ -14,6 +15,7 @@ const unpaired = "Pair your Chrome extension on the Bodi website, then text READ
 
 function commandReply(command: CommandRow): string {
   if (command.type === "agent_task") return "I’ve sent that to your paired Chrome extension. I’ll text you when it replies.";
+  if (command.status !== "draft") return "got it, that's already on its way to your laptop 👍";
   if (command.type !== "setup_workspace" && command.type !== "start_focus") return "I’ve queued that request for Chrome.";
   const { task, duration, outline } = command.payload;
   const steps = Array.isArray(outline) ? outline.map((step, index) => `${index + 1}. ${step}`) : [];
@@ -146,21 +148,31 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     if (existing) {
       response = commandReply(existing);
     } else {
-      // Talk like a friend first; only send work to the laptop when the text actually asks for something.
-      const recentMessages = (await store.listEvents(session.id, 20)).filter((e) => e.type === "agent_reply" && typeof e.data?.reply === "string")
-        .slice(0, 3).map((e) => String(e.data.reply).slice(0, 200));
-      const active = session.status === "active" || session.status === "break";
-      const triage = await triageText(text, { task: active ? session.task : null, status: session.status, recentMessages });
-      if (!triage.act) {
-        response = triage.reply;
-      } else if (!activeExtension(await store.listConnections(session.id))) {
-        response = `${triage.reply} …actually your laptop isn't paired yet. Open Bodi on it and connect the Chrome extension, then text me again.`;
-      } else {
+      // Talk like a friend who knows how the session is going; only send work to the laptop when the text asks for it.
+      const paired = !!activeExtension(await store.listConnections(session.id));
+      const context = buildChatContext(session, await store.listEvents(session.id, 300), paired);
+      const triage = await triageText(text, context);
+      const queue = async (type: string, payload: Record<string, unknown>) => {
         const command = await store.insertCommand({
-          session_id: session.id, type: "agent_task", payload: { text, replyConnectionId: phone.id }, source: "sms",
+          session_id: session.id, type, payload, source: "sms",
           expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: providerMessageId,
         });
-        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: "agent" });
+        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: type === "agent_task" ? "agent" : triage.engine });
+        return command;
+      };
+      if (!triage.act) {
+        response = triage.reply;
+      } else if (!paired) {
+        response = `${triage.reply} …actually your laptop isn't paired yet. Open Bodi on it and connect the Chrome extension, then text me again.`;
+      } else if (triage.control) {
+        const c = triage.control;
+        if (c.type === "extend") await queue("start_focus", { task: session.task, duration: Math.min(90, (context.minutesLeft ?? 0) + c.minutes) });
+        else if (c.type === "break") await queue("start_break", { duration: session.status === "break" ? Math.min(30, (context.minutesLeft ?? 0) + c.minutes) : c.minutes });
+        else if (c.type === "resume") await queue("start_focus", { task: session.task, duration: Math.max(1, Math.min(90, session.duration || 25)), resume: true });
+        else await queue("stop_focus", {});
+        response = triage.reply;
+      } else {
+        const command = await queue("agent_task", { text, replyConnectionId: phone.id });
         response = triage.reply || commandReply(command);
       }
     }
@@ -169,7 +181,8 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   await sendReply(response);
   await store.insertEvent({
     session_id: session.id, event_id: receivedId, type: "sms_received",
-    data: { length: text.length }, occurred_at: now,
+    // Keep a short copy of the exchange so Bodi remembers the conversation and doesn't repeat itself.
+    data: { length: text.length, said: text.slice(0, 200), reply: response.slice(0, 200) }, occurred_at: now,
   });
   return json({ ok: true });
   } catch (error) {
