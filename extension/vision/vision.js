@@ -18,6 +18,11 @@ const DETECT_EVERY_MS = 350; // phone detector cadence (heavier model)
 // ---------- settings + calibration ----------
 const stored = await chrome.storage.local.get(["visionSettings", "visionCalibration"]);
 let settings = sanitizeSettings(stored.visionSettings);
+// v0.5.7 brings the live overlay back on by default, even for settings saved while it was off.
+if (!(await chrome.storage.local.get("visionOverlayOn")).visionOverlayOn) {
+  settings = { ...settings, showLandmarks: true };
+  await chrome.storage.local.set({ visionSettings: settings, visionOverlayOn: true });
+}
 let zone = [2, 3].includes(stored.visionCalibration?.version) ? stored.visionCalibration : null;
 const machine = new DistractionMachine(settings);
 const memory = new FrameMemory();
@@ -190,7 +195,8 @@ async function step() {
     const signal = analyzeFrame({ objects, pose, hands, face, zone: calib ? null : z, t: Date.now() }, settings, memory);
     if (!calib) machine.update(signal, Date.now());
     lastSignal = signal;
-    if (!document.hidden) { draw(objects, pose, hands, faceLms, signal); renderSignals(signal); }
+    frames++;
+    if (!document.hidden) { draw(objects, pose, hands, faceLms, signal); renderSignals(signal); renderDetail(signal, objects, z); }
   } catch (e) {
     console.error("inference failed", e);
   } finally {
@@ -211,7 +217,7 @@ function draw(objects, pose, hands, faceLms, signal) {
   if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr)) { canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr); }
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-  if (!settings.showLandmarks || !$("settingsCard").open) return;
+  if (!settings.showLandmarks) return;
   const X = (x) => (1 - x) * W, Y = (y) => y * H;
   ctx.lineWidth = 2 * dpr; ctx.font = `${12 * dpr}px "Mona Sans", system-ui`;
   const color = STATUS_COLOR[signal.attention?.status] || "#8BE3F0";
@@ -257,6 +263,47 @@ function draw(objects, pose, hands, faceLms, signal) {
 }
 
 // ---------- UI ----------
+// Live numbers: meters, countdown to a check-in, raw signals and detected objects.
+let frames = 0, fpsAt = performance.now();
+function renderDetail(s, objects, z) {
+  const now = performance.now();
+  if (now - fpsAt >= 1000) { $("fps").textContent = `${(frames * 1000 / (now - fpsAt)).toFixed(1)} fps · ${delegate}`; frames = 0; fpsAt = now; }
+  const att = s.attention, f = s.face;
+  const attention = att ? att.attention : 1;
+  $("attnBar").style.width = pct(attention); $("attnNum").textContent = pct(attention);
+  $("phoneBar").style.width = pct(s.confidence || 0); $("phoneNum").textContent = pct(s.confidence || 0);
+  $("sigCal").textContent = zone ? `Done · ${new Date(zone.at).toLocaleDateString()}` : z ? "Rough guess (calibrate!)" : "Waiting for your face";
+  $("sigPitch").textContent = f ? `${f.pitch.toFixed(0)}°${z ? ` (focus ≤ ${z.pitch.max.toFixed(0)}°)` : ""}` : "No face";
+  $("sigYaw").textContent = f ? `${f.yaw.toFixed(0)}°` : "–";
+  $("sigGaze").textContent = f ? `${f.gazeV.toFixed(2)}${z ? ` (focus ≤ ${z.gazeV.max.toFixed(2)})` : ""}` : "–";
+  $("sigNeck").textContent = att?.parts ? (att.parts.neck > 0.05 ? "Dropping" : "Normal") : s.headDown ? "Dropping" : "–";
+  $("sigPhone").textContent = s.phone ? pct(s.phone.score) : "Not seen";
+  $("sigHeld").textContent = s.phone ? (s.held ? "Yes" : "No") : "–";
+  $("sigReason").textContent = att?.parts
+    ? `${s.kind === "phone" ? "Phone use" : s.kind === "drift" ? "Looking away" : att.label}: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence || 0)}`
+    : s.reason || "";
+  const list = objects.filter((o) => o.score >= 0.3).slice(0, 6);
+  $("objects").replaceChildren(...(list.length ? list.map((o) => {
+    const li = document.createElement("li"); li.className = isPhone(o) ? "phone" : "";
+    li.append(Object.assign(document.createElement("span"), { textContent: o.label }), Object.assign(document.createElement("span"), { className: "num", textContent: pct(o.score) }));
+    return li;
+  }) : [Object.assign(document.createElement("li"), { className: "muted", textContent: "Nothing above 30%." })]));
+  renderTimer();
+}
+function renderTimer() {
+  const need = Math.max(settings.sustainSeconds, machine.kind === "drift" ? 7 : 0);
+  let p = 0, text = `A check-in needs ${settings.sustainSeconds}s of phone use or ${Math.max(settings.sustainSeconds, 7)}s of looking away.`;
+  if (machine.state === STATES.POSSIBLE) {
+    const el = (Date.now() - machine.since) / 1000;
+    p = Math.min(1, el / need);
+    text = `${machine.kind === "drift" ? "Looking away" : "Phone use"} for ${el.toFixed(1)}s of ${need}s.`;
+  } else if (machine.state === STATES.COOLDOWN || machine.state === STATES.DETECTED) {
+    p = 1; text = `Check-in sent. No more for ${machine.cooldownRemaining()}s.`;
+  }
+  $("persist").style.width = pct(p); $("persistNum").textContent = pct(p);
+  $("persistText").textContent = text;
+}
+
 function renderSignals(signal) {
   let status = "focused";
   let label = "Monitoring";

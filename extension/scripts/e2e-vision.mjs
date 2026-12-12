@@ -55,7 +55,7 @@ while (Date.now() - t0 < seconds * 1000) {
   const s = await page.evaluate(() => ({ state: window.__bodiVision?.state, sig: window.__bodiVision?.signal, objs: window.__bodiVision?.objects?.map((o) => `${o.label}:${o.score.toFixed(2)}`) }));
   console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s`, s.state, s.sig ? `frameAge=${Date.now() - s.sig.t}ms` : "", s.sig ? `phone=${s.sig.confidence.toFixed(2)} held=${s.sig.held} headDown=${s.sig.headDown} stationary=${s.sig.stationary} engaged=${s.sig.engaged} | ${s.sig.reason}` : "no signal", "|", (s.objs || []).join(" "));
 }
-const res = await page.evaluate(() => ({ states: window.__states, triggers: window.__triggers, delegate: window.__bodiVision?.delegate, log: document.getElementById("log").innerText, fps: document.getElementById("fps").innerText }));
+const res = await page.evaluate(() => ({ states: window.__states, triggers: window.__triggers, delegate: window.__bodiVision?.delegate, log: document.getElementById("sendLine")?.innerText || "", fps: document.getElementById("fps").innerText }));
 console.log("delegate", res.delegate, "|", res.fps);
 console.log("states", res.states.map(([t, s, r]) => `${s}${r ? ` (${r})` : ""}`).join(" → "));
 console.log("triggers", JSON.stringify(res.triggers));

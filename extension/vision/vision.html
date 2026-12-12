@@ -19,6 +19,7 @@
           <p><b>Camera is off.</b> Turn it on, then calibrate so Bodi learns how you look at your screen. Video never leaves this computer.</p>
         </div>
         <div class="pill" id="statePill" data-state="inactive"><span class="dot"></span><span id="stateText">Inactive</span></div>
+        <div class="fps num" id="fps"></div>
       </div>
 
       <div class="status card" id="statusCard" data-status="off" role="status">
@@ -29,6 +30,10 @@
             <span id="statusSub">Start monitoring, then calibrate so Bodi learns how you look when you're focused.</span>
           </div>
         </div>
+        <div class="meter" title="How much your head and eyes are on the screen"><span>Attention</span><div class="bar"><i id="attnBar"></i></div><b class="num" id="attnNum">–</b></div>
+        <div class="meter" title="How likely this looks like phone use or looking away"><span>Distraction</span><div class="bar warn"><i id="phoneBar"></i></div><b class="num" id="phoneNum">–</b></div>
+        <div class="meter" title="Progress toward a check-in"><span>Check-in</span><div class="bar"><i id="persist"></i></div><b class="num" id="persistNum">–</b></div>
+        <p class="hint" id="persistText"></p>
 
       </div>
 
@@ -62,6 +67,22 @@
     </section>
 
     <aside class="side">
+      <div class="card">
+        <span class="label">Live detection</span>
+        <dl class="signals">
+          <dt>Calibration</dt><dd id="sigCal">Not yet</dd>
+          <dt>Head angle (down +)</dt><dd id="sigPitch">–</dd>
+          <dt>Head turn</dt><dd id="sigYaw">–</dd>
+          <dt>Eyes (down +)</dt><dd id="sigGaze">–</dd>
+          <dt>Neck / face drop</dt><dd id="sigNeck">–</dd>
+          <dt>Phone seen</dt><dd id="sigPhone">–</dd>
+          <dt>In hand</dt><dd id="sigHeld">–</dd>
+        </dl>
+        <p class="reason hint" id="sigReason">Waiting for frames.</p>
+        <span class="label">Detected objects</span>
+        <ul class="objects" id="objects"><li class="muted">Nothing yet.</li></ul>
+      </div>
+
       <div class="card vision-guide">
         <span class="label">Get started</span>
         <ol>

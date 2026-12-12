@@ -15,7 +15,7 @@ body{min-height:100vh;background:var(--bg)}
 .pill[data-state=cooldown] .dot{background:var(--lav)}
 .pill[data-state=paused] .dot{background:var(--dim)}
 .pill[data-state=error] .dot{background:var(--rose)}
-.fps{position:absolute;top:14px;right:14px;padding:6px 10px;border-radius:999px;background:rgba(10,13,20,.6);font:500 11px/1 var(--mono);color:var(--mut)}
+.fps{position:absolute;top:14px;right:14px;padding:6px 10px;border-radius:999px;background:rgba(10,13,20,.6);font:500 11px/1 var(--mono);color:#fff}
 .fps:empty{display:none}
 
 .controls{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 8px}

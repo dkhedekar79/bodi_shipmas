@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   useFace: true, // head angle + eye gaze vs your calibrated focus zone (main signal)
   usePose: true,
   useHands: true,
-  showLandmarks: false,
+  showLandmarks: true,
   notify: true, // desktop notification on nudge
   sendEvents: true, // POST phone_detected to the Bodi backend when paired
 });
