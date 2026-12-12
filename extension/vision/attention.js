@@ -62,13 +62,15 @@ export class CalibrationRecorder {
     // Trim the extremes of each metric so one glitchy frame doesn't widen the zone.
     const range = (k) => { const v = s.map((x) => x[k]).sort((a, b) => a - b); const i = Math.floor(v.length * 0.05); return [v[i], v[v.length - 1 - i]]; };
     const [pMin, pMax] = range("pitch"), [yMin, yMax] = range("yaw"), [gMin, gMax] = range("gazeV"), [fyMin, fyMax] = range("faceY");
+    const [hMin, hMax] = range("gazeH");
     const center = s.filter((x) => x.target === "camera" || x.target === "center");
     return {
-      version: 2,
+      version: 3,
       at: new Date().toISOString(),
       pitch: { min: pMin - pitchMargin, max: pMax + pitchMargin, rest: median(center.map((x) => x.pitch)) },
       yaw: { min: yMin - yawMargin, max: yMax + yawMargin },
       gazeV: { min: gMin - gazeMargin, max: gMax + gazeMargin },
+      gazeH: { min: hMin - 0.17, max: hMax + 0.17 },
       faceY: { min: fyMin - 0.06, max: fyMax + 0.06 },
       size: median(s.map((x) => x.size)),
       blink: median(s.map((x) => x.blink)),
@@ -104,11 +106,11 @@ export function scoreAttention(m, zone, phone = null, neckDown = false) {
     // No face: turned away, out of frame, or head dropped so far the face is lost.
     const score = clamp01(phonePart + (neckDown ? 0.35 : 0) + (phoneSeen && neckDown ? 0.1 : 0));
     const status = score >= 0.6 ? "phone" : neckDown ? "down" : "away";
-    return { status, label: status === "phone" ? "Phone likely" : neckDown ? "Head down" : "Face not visible", score, attention: 0, parts: { phone: phonePart, neck: neckDown ? 0.35 : 0, head: 0, eyes: 0 } };
+    return { status, kind: status === "phone" ? "phone" : null, label: status === "phone" ? "Phone likely" : neckDown ? "Head down" : "Face not visible", score, attention: 0, parts: { phone: phonePart, neck: neckDown ? 0.35 : 0, head: 0, eyes: 0 } };
   }
   if (!zone) {
     const phoneLikely = phonePart >= 0.6;
-    return { status: phoneLikely ? "phone" : "calibrating", label: phoneLikely ? "Phone in hand" : "Learning your posture…", score: phonePart, attention: phoneLikely ? 0.4 : 1, parts: { phone: phonePart, head: 0, eyes: 0, neck: 0 } };
+    return { kind: phoneLikely ? "phone" : null, status: phoneLikely ? "phone" : "calibrating", label: phoneLikely ? "Phone in hand" : "Learning your posture…", score: phonePart, attention: phoneLikely ? 0.4 : 1, parts: { phone: phonePart, head: 0, eyes: 0, neck: 0 } };
   }
 
   const downBy = m.pitch - zone.pitch.max; // degrees beyond the lowest focused head angle
@@ -121,13 +123,20 @@ export function scoreAttention(m, zone, phone = null, neckDown = false) {
   const eyes = 0.38 * clamp01(Math.max(eyesDownBy / 0.25, eyesClosedLow ? 0.7 : 0));
   const neck = 0.15 * clamp01(Math.max(sankBy / 0.08, neckDown ? 1 : 0));
   const score = clamp01(head + eyes + neck + phonePart + (phoneSeen && (downBy > 0 || eyesDownBy > 0) ? 0.1 : 0));
+  const gazeSide = zone.gazeH ? Math.max(0, m.gazeH - zone.gazeH.max, zone.gazeH.min - m.gazeH) : 0;
+  // Require agreement between cues near the boundary. A large sustained head
+  // turn can still count when the eye estimate is poor at that angle.
+  const lookingDown = downBy >= 3 && (eyesDownBy >= 0.07 || (eyesClosedLow && (sankBy >= 0.026 || neckDown)));
+  const lookingSideways = yawOut >= 18 || (yawOut >= 7 && gazeSide >= 0.09);
+  const drift = !zone.provisional && (lookingDown || lookingSideways);
+  const phoneUse = phoneSeen && score >= 0.6 && (phone.held || downBy >= 3 || eyesDownBy >= 0.07);
+  const kind = phoneUse ? "phone" : drift ? "drift" : null;
+  const strength = kind === "drift"
+    ? Math.max(0.6, clamp01(Math.max(score, yawOut / 28, 0.6 + (downBy - 3) / 55)))
+    : score;
   const inZone = downBy <= 0 && eyesDownBy <= 0 && yawOut === 0 && !eyesClosedLow;
-  const attention = clamp01(1 - score - clamp01(yawOut / 25) * 0.6);
-
-  let status, label;
-  if (score >= 0.6) { status = "phone"; label = phoneSeen ? "Phone in view" : "Phone posture: head and eyes down"; }
-  else if (downBy > 0 || eyesDownBy > 0 || eyesClosedLow) { status = "down"; label = downBy > 0 && eyesDownBy > 0 ? "Looking down" : downBy > 0 ? "Head tilted down" : "Eyes below the screen"; }
-  else if (yawOut > 0) { status = "away"; label = "Looking away from the screen"; }
-  else { status = "focused"; label = "Focused"; }
-  return { status, label, score, attention, inZone, parts: { head, eyes, neck, phone: phonePart }, downBy, eyesDownBy, yawOut };
+  const attention = clamp01(1 - strength - clamp01(yawOut / 25) * 0.6);
+  const status = phoneUse ? "phone" : yawOut > 0 ? "away" : !inZone ? "down" : "focused";
+  const label = phoneUse ? "Phone likely" : drift ? "Away from your screen" : status === "focused" ? "Focused" : "Watching";
+  return { status, label, kind, score: strength, attention, inZone, parts: { head, eyes, neck, phone: phonePart }, downBy, eyesDownBy, yawOut };
 }

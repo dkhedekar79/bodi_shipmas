@@ -147,3 +147,24 @@ test("fail moves to error and start recovers", () => {
   m.start(1000);
   assert.equal(m.state, STATES.MONITORING);
 });
+
+test("sustained calibrated drift can nudge with no phone detection", () => {
+  const machine = new DistractionMachine(DEFAULT_SETTINGS);
+  const drift = { engaged: true, kind: "drift", confidence: 0.73 };
+  machine.start(0);
+  for (let t = 0; t < 7000; t += 200) assert.equal(machine.update(drift, t), null);
+  const trigger = machine.update(drift, 7000);
+  assert.equal(trigger?.kind, "drift");
+  assert.equal(trigger?.duration, 7);
+});
+
+test("a frame gap or change from phone to look-away restarts the timer", () => {
+  const machine = new DistractionMachine(DEFAULT_SETTINGS);
+  const drift = { engaged: true, kind: "drift", confidence: 0.73 };
+  machine.start(0);
+  machine.update({ ...drift, kind: "phone" }, 0);
+  machine.update(drift, 200);
+  assert.equal(machine.update(drift, 9000), null);
+  assert.equal(machine.since, 9000);
+  assert.equal(machine.update({ engaged: false }, 10000), null);
+});

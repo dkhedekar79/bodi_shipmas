@@ -7,7 +7,7 @@ export const OPTIONS = options;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const WEB_ALLOWED = new Set(["session_started", "break_started", "break_ended", "session_completed", "session_stopped"]);
-const TYPES = new Set(["session_started", "browser_distraction", "phone_detected", "user_refocused", "break_started", "break_ended", "session_completed", "session_stopped", "heartbeat", "command_executed"]);
+const TYPES = new Set(["session_started", "browser_distraction", "phone_detected", "attention_drift", "user_refocused", "break_started", "break_ended", "session_completed", "session_stopped", "heartbeat", "command_executed"]);
 
 function validateData(type: string, d: Record<string, unknown>): Record<string, unknown> {
   const int = (v: unknown, lo: number, hi: number, name: string) => {
@@ -26,6 +26,7 @@ function validateData(type: string, d: Record<string, unknown>): Record<string, 
       if (!DOMAIN.test(domain)) throw new HttpError(400, "invalid_data", "domain only (no URL)");
       return { domain };
     }
+    case "attention_drift":
     case "phone_detected":
       return { confidence: Math.round(int(d.confidence, 0, 1, "confidence") * 100) / 100, duration: Math.round(int(d.duration, 0, 3600, "duration")) };
     case "break_started": return { duration: Math.round(int(d.duration ?? 5, 1, 30, "duration")) };
@@ -78,8 +79,11 @@ export const POST = route(async (req) => {
     case "browser_distraction":
       await maybeDistractionReminder(s, "browser_distraction", `Back to your ${s.task.toLowerCase()}?`);
       break;
+    case "attention_drift":
+      await maybeDistractionReminder(s, type, `Ready to get back to ${s.task}?`);
+      break;
     case "phone_detected":
-      await maybeDistractionReminder(s, "phone_detected", "Your camera may have spotted a phone. Still on task?");
+      await maybeDistractionReminder(s, type, `Phone down? Ready to get back to ${s.task}?`);
       break;
     case "break_started": {
       // Transition only if not already on break: guarantees one break reminder per break.

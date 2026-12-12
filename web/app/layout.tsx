@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Set a focus timer, make a plan, and get gentle nudges back to your work. Start a free session without an account.",
   icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
 };
-export const viewport: Viewport = { themeColor: "#101011", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#faf9fc", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

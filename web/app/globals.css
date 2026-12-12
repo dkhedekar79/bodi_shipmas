@@ -20,11 +20,11 @@
 }
 
 :root {
-  --background: #101011;
-  --foreground: #f8f4ef;
-  --surface: #1d1c1d;
-  --line: rgba(255, 241, 225, .12);
-  --line-strong: rgba(255, 241, 225, .22);
+  --background: #faf9fc;
+  --foreground: #201c2c;
+  --surface: #ffffff;
+  --line: #e6e0ee;
+  --line-strong: #cfc6de;
   --motion-ease: cubic-bezier(.22, 1, .36, 1);
 }
 
@@ -32,11 +32,11 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
-  --color-accent: #ffad76;
-  --color-accent-hi: #ffca9f;
-  --color-mint: #a8e1bc;
-  --color-ink2: #d4ccc6;
-  --color-mut: #aaa29d;
+  --color-accent: #4a3cc0;
+  --color-accent-hi: #3a2da8;
+  --color-mint: #23674d;
+  --color-ink2: #50485f;
+  --color-mut: #665f76;
   --font-sans: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -47,32 +47,32 @@
   h1, h2 { font-weight: 600; letter-spacing: -.06em; line-height: 1.06; }
   h3 { font-weight: 600; letter-spacing: -.025em; }
   button:not(:disabled), summary { cursor: pointer; }
-  :focus-visible { outline: 2px solid #ffb787; outline-offset: 4px; }
-  ::selection { background: #ffad76; color: #20130e; }
+  :focus-visible { outline: 2px solid #5146ab; outline-offset: 4px; }
+  ::selection { background: #4a3cc0; color: #ffffff; }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
   }
 }
 
 @utility card { @apply rounded-2xl p-5; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
-@utility well { @apply rounded-xl; background: rgba(0, 0, 0, .23); border: 1px solid var(--line); }
+@utility well { @apply rounded-xl; background: #f6f3fa; border: 1px solid var(--line); }
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; line-height: 1.3; }
-@utility btn-primary { @apply btn bg-accent text-[#231610] hover:bg-accent-hi; }
-@utility btn-ghost { @apply btn text-foreground; border: 1px solid var(--line-strong); &:hover:not(:disabled) { background: rgba(255,255,255,.06); } }
+@utility btn-primary { @apply btn bg-accent text-[#ffffff] hover:bg-accent-hi; }
+@utility btn-ghost { @apply btn text-foreground; border: 1px solid var(--line-strong); &:hover:not(:disabled) { background: #eeebfc; } }
 @utility input {
   @apply h-11 w-full rounded-xl px-3 text-foreground placeholder:text-mut focus:outline-none;
-  background: rgba(0,0,0,.23);
+  background: #f6f3fa;
   border: 1px solid var(--line-strong);
-  &:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px rgba(255, 173, 118, .14); }
+  &:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px #5146ab24; }
 }
 textarea.input { @apply h-auto py-2.5; }
 
 @utility label-live { @apply inline-flex items-center gap-1.5 text-xs font-medium text-mint; &::before { content: ""; @apply h-1.5 w-1.5 shrink-0 rounded-full bg-mint; } }
-@utility label-sim { @apply inline-flex items-center gap-1.5 text-xs font-medium text-amber-300; &::before { content: ""; @apply h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300; } }
+@utility label-sim { @apply inline-flex items-center gap-1.5 text-xs font-medium text-amber-800; &::before { content: ""; @apply h-1.5 w-1.5 shrink-0 rounded-full bg-amber-700; } }
 
-.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .23); border: 1px solid var(--line); }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #f6f3fa; border: 1px solid var(--line); }
 .seg button { flex: 1; min-height: 36px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--color-ink2); transition: background .2s, color .2s; white-space: nowrap; }
-.seg button:hover { color: #fff; }
-.seg button[aria-pressed=true] { background: #453025; color: #ffcca9; }
+.seg button:hover { color: #382dad; }
+.seg button[aria-pressed=true] { background: #ece7fb; color: #392d91; }
 .seg input { flex: 1; min-width: 0; height: 36px; border-radius: 8px; background: transparent; text-align: center; font-size: 13px; color: var(--foreground); }
 .seg input::placeholder { color: var(--color-mut); }

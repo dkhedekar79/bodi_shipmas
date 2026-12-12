@@ -48,6 +48,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
   switch (e.type) {
     case "session_started": return `Focus started: ${d.task} (${d.duration} min)`;
     case "browser_distraction": return `Drifted to ${d.domain}`;
+    case "attention_drift": return "Vision noticed time away from the screen";
     case "phone_detected": return `Possible phone in view (${Math.round((d.confidence ?? 0) * 100)}% confidence, ${d.duration}s)`;
     case "user_refocused": return "Back on task";
     case "break_started": return `Break started (${d.duration} min)`;

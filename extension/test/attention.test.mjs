@@ -25,9 +25,9 @@ test("looking at the screen, including its bottom edge, is focused", () => {
   for (const f of [m(), m({ pitch: 6, gazeV: 0.25 }), m({ yaw: 10, pitch: -3 })]) assert.equal(scoreAttention(f, z).status, "focused");
 });
 
-test("head craned down + eyes down = phone posture, even without seeing a phone", () => {
+test("head and eyes beyond the calibrated edge trigger a drift check-in without a phone", () => {
   const r = scoreAttention(m({ pitch: 30, gazeV: 0.8, faceY: 0.55 }), zone());
-  assert.equal(r.status, "phone");
+  assert.equal(r.kind, "drift");
   assert.ok(r.score >= 0.6);
 });
 
@@ -78,5 +78,18 @@ test("analyzeFrame uses face attention when available", () => {
   const z = zone();
   const r = analyzeFrame({ objects: [], face: m({ pitch: 30, gazeV: 0.8 }), zone: z, t: 0 }, DEFAULT_SETTINGS, new FrameMemory());
   assert.equal(r.engaged, true);
-  assert.equal(r.attention.status, "phone");
+  assert.equal(r.kind, "drift");
+});
+
+
+test("moderate combined look-down exceeds the calibrated boundary", () => {
+  const z = zone();
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 4, gazeV: z.gazeV.max + 0.09 }), z).kind, "drift");
+});
+
+test("a large turn qualifies for drift but no face or a quick glance is inconclusive", () => {
+  const z = zone();
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 21 }), z).kind, "drift");
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 3 }), z).kind, null);
+  assert.equal(scoreAttention(null, z).kind, null);
 });

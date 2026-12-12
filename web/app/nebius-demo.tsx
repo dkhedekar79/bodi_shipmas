@@ -13,7 +13,7 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
   if (!r.simulated && r.telemetry) {
     const t = r.telemetry;
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs" data-planner-engine={r.engine}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--line)] pt-3 text-xs" data-planner-engine={r.engine}>
         <span className="label-live">{plannerNames[r.engine]}</span>
         <span className="text-mut">·</span><span className="text-ink2">{t.model}</span>
         <span className="text-mut">·</span><span className="text-ink2">{t.latencyMs} ms</span>
@@ -28,7 +28,7 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
     ? "this deployment has no AI planner configured"
     : "the AI planner was unavailable";
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/[.08] pt-3 text-xs">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--line)] pt-3 text-xs">
       <span className="label-sim">Rule-based planner</span>
       <span className="text-mut">This plan came from rules because {why}.</span>
       {r.telemetry && <span className="text-mut">The model attempt ({r.telemetry.model}, {r.telemetry.latencyMs} ms{r.telemetry.totalTokens !== null ? `, ${r.telemetry.totalTokens} tokens per API usage` : ""}) was rejected.</span>}
@@ -70,14 +70,14 @@ export default function NebiusDemo() {
           <label className="block text-sm text-ink2" htmlFor="nebius-input">What are you working on?</label>
           <textarea id="nebius-input" className="input min-h-24 resize-none" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((ex) => <button type="button" key={ex} className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${text === ex ? "border-white/30 text-foreground" : "border-white/10 text-mut hover:text-foreground"}`} onClick={() => setText(ex)}>{ex}</button>)}
+            {EXAMPLES.map((ex) => <button type="button" key={ex} className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${text === ex ? "border-[var(--line-strong)] text-foreground" : "border-[var(--line)] text-mut hover:text-foreground"}`} onClick={() => setText(ex)}>{ex}</button>)}
           </div>
           <button className="btn-primary w-full" disabled={busy || !text.trim()}>{busy ? "Planning…" : "Plan it"}</button>
         </form>
         <div className="card space-y-3" aria-live="polite">
           <h4 className="text-sm font-medium text-ink2">Your plan</h4>
           {!res && !err && <p className="text-sm text-mut">Press “Plan it” to see the plan, which model made it and how long it took.</p>}
-          {err && <p className="text-sm text-rose-300">{err}</p>}
+          {err && <p className="text-sm text-rose-700">{err}</p>}
           {res && <><PlanView r={res} /><PlannerBadge r={res} /></>}
         </div>
       </div>

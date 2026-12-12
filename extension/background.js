@@ -394,9 +394,11 @@ async function visionTrigger(msg) {
   const settings = msg.settings || {};
   const confidence = Math.min(1, Math.max(0, Number(msg.confidence) || 0));
   const duration = Math.min(3600, Math.max(0, Math.round(Number(msg.duration) || 0)));
-  if (settings.notify !== false) notify("bodi-vision", "Quick check-in from Bodi", "Your camera may have spotted a phone. Still on task?");
+  const type = msg.kind === "drift" ? "attention_drift" : "phone_detected";
+  if (settings.notify !== false) notify("bodi-vision", "Quick check-in from Bodi",
+    type === "attention_drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?");
   let sent = { ok: false, reason: "events_off" };
-  if (settings.sendEvents !== false) sent = await postEvent("phone_detected", { confidence, duration });
+  if (settings.sendEvents !== false) sent = await postEvent(type, { confidence, duration });
   const log = (await get("visionLog")) || [];
   log.unshift({ at: new Date().toISOString(), confidence, duration, sent: sent.ok, reason: sent.reason || null });
   await set({ visionLog: log.slice(0, 30) });

@@ -68,18 +68,18 @@
     const root = host$.attachShadow({ mode: "closed" });
     const off = d.show === "nudge";
     root.innerHTML = `<style>
-      .b{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#F4F1EA;background:#171C27;border-radius:16px;padding:16px 18px;width:340px;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 24px 50px -12px rgba(0,0,0,.6)}
-      .t{font-weight:600;margin-bottom:4px} .w{color:#C9CDD6;font-size:12.5px;margin:6px 0 12px} .w li{margin-left:16px}
+      .b{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#201c2c;background:#fff;border-radius:16px;padding:16px 18px;width:340px;box-shadow:0 0 0 1px #e3dcec,0 18px 42px -12px #3d2a7a44}
+      .t{font-weight:600;margin-bottom:4px} .w{color:#50485f;font-size:12.5px;margin:6px 0 12px} .w li{margin-left:16px}
       .r{display:flex;gap:8px;flex-wrap:wrap} button{font:600 13px system-ui;border:0;border-radius:10px;height:34px;padding:0 12px;cursor:pointer}
-      .p{background:#8BE3F0;color:#0E2430} .s{background:rgba(255,255,255,.08);color:#F4F1EA} .x{position:absolute;top:8px;right:10px;background:none;color:#9BA2B1;height:auto;padding:4px}
-      .e{font:500 10.5px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8BE3F0}
+      .p{background:#4a3cc0;color:#fff} .s{background:#f0ecfa;color:#201c2c} .x{position:absolute;top:8px;right:10px;background:none;color:#665f76;height:auto;padding:4px}
+      .e{font:500 10.5px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#4a3cc0}
     </style>
     <div class="b" role="dialog" aria-label="Bodi">
       <button class="x" data-a="close" aria-label="Dismiss">✕</button>
       <div class="e">Bodi · ${off ? "looks off task" : "quick check"}</div>
       <div class="t"></div>
       <ul class="w"></ul>
-      <div class="r"><button class="p" data-a="back">Back to my task</button><button class="s" data-a="allow">It's for my task</button></div>
+      <div class="r"><button class="p" data-a="back">Back to work</button><button class="s" data-a="allow">It's for my task</button></div>
     </div>`;
     root.querySelector(".t").textContent = off ? `This doesn't look like “${d.task}”.` : `Is this for “${d.task}”?`;
     const ul = root.querySelector(".w");

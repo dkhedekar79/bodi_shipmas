@@ -100,7 +100,7 @@ export default function LiveApp({ status, intro }: { status: Status | null; intr
       {(live || local) && (
         <section id="dashboard" className="site-width studio-dashboard scroll-mt-24" aria-label="Focus dashboard">
           {degraded && (
-            <div className="mb-4 rounded-lg border border-amber-300/25 bg-amber-400/10 p-3 text-sm text-amber-200">
+            <div className="mb-4 rounded-lg border border-amber-300/25 bg-amber-400/10 p-3 text-sm text-amber-900">
               Degraded mode: the server can&apos;t be reached right now. {local ? "Your timer runs locally in this tab; pairing and texts are unavailable." : "Showing the last known state and retrying."}
             </div>
           )}
@@ -138,7 +138,7 @@ function StartForm({ onStart, error, disabled, hasSession, onReset }: { onStart:
           <input type="number" min={1} max={90} placeholder="Custom" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Custom minutes (1-90)" />
         </div>
       </div>
-      {error && <p className="text-sm text-rose-300">{error}</p>}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
       <button type="submit" className="btn-primary h-12 w-full text-base" disabled={!valid || busy || disabled}>{busy ? "Starting…" : "Start focusing"}</button>
       <p className="text-center text-xs text-mut">No account or extension required.</p>
     </form>
@@ -148,7 +148,7 @@ function StartForm({ onStart, error, disabled, hasSession, onReset }: { onStart:
 function Chip({ label, on, detail }: { label: string; on: boolean; detail: string }) {
   return (
     <span className="inline-flex items-center gap-2 text-sm text-ink2">
-      <span className={`h-2 w-2 rounded-full ${on ? "bg-mint" : "bg-white/25"}`} /><span className="text-foreground">{label}</span> <span className="text-mut">{detail}</span>
+      <span className={`h-2 w-2 rounded-full ${on ? "bg-mint" : "bg-violet-200"}`} /><span className="text-foreground">{label}</span> <span className="text-mut">{detail}</span>
     </span>
   );
 }
@@ -158,21 +158,21 @@ function Dashboard({ live, local, now, onStop }: { live: Live | null; local: Loc
     : { ...local! };
   const remaining = s.endsAt - now;
   const events = live?.events ?? [];
-  const drift = events.filter((e) => e.type === "browser_distraction" || e.type === "phone_detected").length;
+  const drift = events.filter((e) => e.type === "browser_distraction" || e.type === "phone_detected" || e.type === "attention_drift").length;
   const focusMs = s.status === "active" ? Math.min(now, s.endsAt) - s.startedAt : Math.min(s.duration * 60_000, Math.max(0, (s.status === "stopped" ? s.endsAt : s.startedAt + s.duration * 60_000) - s.startedAt));
   const c = live?.conns;
   const statusLabel = { active: "Focusing", break: "On a break", completed: "Complete", stopped: "Stopped" }[s.status];
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="card lg:col-span-2">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-white/[.08] pb-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--line)] pb-4">
           <Chip label="Browser" on={!!c?.extensionConnected} detail={c?.extensionConnected ? "connected" : c?.extensionPaired ? "paired, not responding" : "not connected"} />
           <Chip label="Vision" on={!!c?.visionEnabled} detail={c?.visionEnabled ? "camera on (local)" : "off"} />
           <Chip label="Phone" on={!!c?.phoneVerified} detail={c?.phoneVerified ? c.phoneChannel === "whatsapp" ? "WhatsApp" : "Messages" : "not connected"} />
         </div>
-        <div className={`mt-6 text-sm font-medium ${s.status === "active" ? "text-mint" : s.status === "break" ? "text-sky-300" : "text-mut"}`}>{statusLabel}</div>
+        <div className={`mt-6 text-sm font-medium ${s.status === "active" ? "text-mint" : s.status === "break" ? "text-indigo-700" : "text-mut"}`}>{statusLabel}</div>
         <div className="mt-1 text-xl font-semibold">{s.task}</div>
-        <div className={`my-4 text-7xl font-semibold tracking-tight tabular-nums sm:text-8xl ${s.status === "break" ? "text-sky-300" : "text-foreground"}`}>
+        <div className={`my-4 text-7xl font-semibold tracking-tight tabular-nums sm:text-8xl ${s.status === "break" ? "text-indigo-700" : "text-foreground"}`}>
           {s.status === "active" || s.status === "break" ? fmt(remaining) : "00:00"}
         </div>
         <dl className="flex flex-wrap gap-10 text-sm text-mut">
@@ -181,7 +181,7 @@ function Dashboard({ live, local, now, onStop }: { live: Live | null; local: Loc
           <div><dd className="text-2xl font-semibold text-foreground">{s.duration} min</dd><dt>block length</dt></div>
         </dl>
         {(s.status === "active" || s.status === "break") && <button className="btn-ghost mt-6" onClick={onStop}>Stop session</button>}
-        {s.status === "break" && <p className="mt-3 text-sky-200">Focus block complete. Take five minutes for water, a stretch or a walk.</p>}
+        {s.status === "break" && <p className="mt-3 text-indigo-800">Focus block complete. Take five minutes for water, a stretch or a walk.</p>}
       </div>
       <div className="card">
         <h3 className="mb-3 flex items-center justify-between">Activity <span className="label-live">Live</span></h3>
@@ -409,7 +409,7 @@ function PhoneCard({ live, status, onChange }: { live: Live; status: Status | nu
         </form>
       )}
       {manual && qrAvailable && !verified && <button className="text-xs text-ink2 underline" onClick={() => setManual(false)}>Use QR code</button>}
-      {note && <p role="status" className="text-sm text-rose-300">{note}</p>}
+      {note && <p role="status" className="text-sm text-rose-700">{note}</p>}
     </div>
   );
 }

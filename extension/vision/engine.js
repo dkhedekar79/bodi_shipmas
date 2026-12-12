@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   useFace: true, // head angle + eye gaze vs your calibrated focus zone (main signal)
   usePose: true,
   useHands: true,
-  showLandmarks: true,
+  showLandmarks: false,
   notify: true, // desktop notification on nudge
   sendEvents: true, // POST phone_detected to the Bodi backend when paired
 });
@@ -192,7 +192,7 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
       head: head ? { pitch: head.pitch, yaw: head.yaw, baseline: mem.baseline } : null,
       motion: mem.motion,
       face, attention: att,
-      engaged: att.score >= 0.6, reason: att.label.toLowerCase(),
+      engaged: !!att.kind, kind: att.kind, reason: att.label.toLowerCase(),
     };
   }
 
@@ -215,7 +215,7 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
     held, stationary, headDown,
     head: head ? { pitch: head.pitch, yaw: head.yaw, baseline: mem.baseline } : null,
     motion: mem.motion,
-    engaged, reason,
+    engaged, kind: engaged ? "phone" : null, reason,
   };
 }
 
@@ -241,7 +241,7 @@ export class DistractionMachine {
     this.state = state;
     if (prev !== state) this._emit({ type: "state", state, prev, ...extra });
   }
-  _resetTimer() { this.since = 0; this.lastSeen = 0; this.confSum = 0; this.confN = 0; this.detectedAt = 0; }
+  _resetTimer() { this.since = 0; this.lastSeen = 0; this.confSum = 0; this.confN = 0; this.kind = null; this.detectedAt = 0; }
 
   setSettings(s) { this.settings = sanitizeSettings({ ...this.settings, ...s }); }
 
@@ -266,19 +266,25 @@ export class DistractionMachine {
     switch (this.state) {
       case STATES.MONITORING:
         if (signal.engaged) {
-          this.since = now; this.lastSeen = now; this.confSum = signal.confidence; this.confN = 1;
+          this.since = now; this.lastSeen = now; this.confSum = signal.confidence; this.confN = 1; this.kind = signal.kind || "phone";
           this._set(STATES.POSSIBLE, { reason: signal.reason });
         }
         return null;
       case STATES.POSSIBLE: {
+        if (signal.engaged && ((signal.kind || "phone") !== this.kind || now - this.lastSeen > Math.max(s.dropoutMs, 1500))) {
+          this._resetTimer();
+          this._set(STATES.MONITORING);
+          return this.update(signal, now);
+        }
         if (signal.engaged) { this.lastSeen = now; this.confSum += signal.confidence; this.confN++; }
         else if (now - this.lastSeen > s.dropoutMs) {
           this._resetTimer();
           this._set(STATES.MONITORING, { reason: "signal cleared before threshold" });
           return null;
         }
-        if (now - this.since >= s.sustainSeconds * 1000) {
+        if (signal.engaged && now - this.since >= Math.max(s.sustainSeconds, this.kind === "drift" ? 7 : 0) * 1000) {
           const payload = {
+            kind: this.kind,
             confidence: Math.round((this.confSum / Math.max(1, this.confN)) * 100) / 100,
             duration: Math.round((now - this.since) / 1000),
             reason: signal.reason,

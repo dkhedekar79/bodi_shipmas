@@ -10,15 +10,15 @@ const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 const pct = (x) => `${Math.round(x * 100)}%`;
 
 const STATE_LABEL = {
-  inactive: "Inactive", monitoring: "Monitoring", possible_distraction: "Possible phone use",
-  distraction_detected: "Check-in sent", cooldown: "Cooldown", paused: "Paused", error: "Error", loading: "Starting",
+  inactive: "Inactive", monitoring: "Monitoring", possible_distraction: "Checking",
+  distraction_detected: "Check-in sent", cooldown: "Monitoring", paused: "Paused", error: "Error", loading: "Starting",
 };
 const DETECT_EVERY_MS = 350; // phone detector cadence (heavier model)
 
 // ---------- settings + calibration ----------
 const stored = await chrome.storage.local.get(["visionSettings", "visionCalibration"]);
 let settings = sanitizeSettings(stored.visionSettings);
-let zone = stored.visionCalibration?.version === 2 ? stored.visionCalibration : null;
+let zone = [2, 3].includes(stored.visionCalibration?.version) ? stored.visionCalibration : null;
 const machine = new DistractionMachine(settings);
 const memory = new FrameMemory();
 let provisionalSamples = [];
@@ -136,7 +136,7 @@ function releaseCamera() {
 }
 
 // ---------- loop ----------
-let ticker = null, busy = false, lastTs = 0, frames = 0, fpsAt = performance.now(), lastSignal = null, lastObjects = [], lastDetectAt = 0, lastFace = null;
+let ticker = null, busy = false, lastTs = 0, lastSignal = null, lastObjects = [], lastDetectAt = 0, lastFace = null;
 let calib = null; // active calibration session
 const running = () => machine.running;
 
@@ -190,16 +190,14 @@ async function step() {
     const signal = analyzeFrame({ objects, pose, hands, face, zone: calib ? null : z, t: Date.now() }, settings, memory);
     if (!calib) machine.update(signal, Date.now());
     lastSignal = signal;
-    frames++;
-    if (!document.hidden) { draw(objects, pose, hands, faceLms, signal); renderSignals(signal, objects, z); }
+    if (!document.hidden) { draw(objects, pose, hands, faceLms, signal); renderSignals(signal); }
   } catch (e) {
     console.error("inference failed", e);
   } finally {
     if (frame && frame !== video) frame.close();
     busy = false;
   }
-  const now = performance.now();
-  if (now - fpsAt >= 1000) { $("fps").textContent = `${(frames * 1000 / (now - fpsAt)).toFixed(1)} fps · ${delegate}`; frames = 0; fpsAt = now; }
+
 }
 
 // ---------- drawing (mirrored to match the preview) ----------
@@ -213,7 +211,7 @@ function draw(objects, pose, hands, faceLms, signal) {
   if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr)) { canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr); }
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-  if (!settings.showLandmarks) return;
+  if (!settings.showLandmarks || !$("settingsCard").open) return;
   const X = (x) => (1 - x) * W, Y = (y) => y * H;
   ctx.lineWidth = 2 * dpr; ctx.font = `${12 * dpr}px "Mona Sans", system-ui`;
   const color = STATUS_COLOR[signal.attention?.status] || "#8BE3F0";
@@ -259,64 +257,29 @@ function draw(objects, pose, hands, faceLms, signal) {
 }
 
 // ---------- UI ----------
-let downSince = 0;
-function renderSignals(s, objects, z) {
-  const att = s.attention;
-  const f = s.face;
-  // Live status
-  let status = att?.status || (s.phone ? "down" : "focused"), label = att?.label || (s.phone ? "Phone in view" : "Watching"), sub = "";
-  if (att && (status === "down" || status === "phone")) {
-    downSince ||= Date.now();
-    const secs = ((Date.now() - downSince) / 1000).toFixed(0);
-    label = `${att.label} · ${secs}s`;
-    sub = status === "phone"
-      ? (machine.state === STATES.POSSIBLE ? `Nudge in ${Math.max(0, settings.sustainSeconds - (Date.now() - machine.since) / 1000).toFixed(0)}s if it continues.` : machine.state === STATES.COOLDOWN ? "Check-in already sent; Bodi is staying quiet for a bit." : "")
-      : "Looking down on its own is fine (notes, keyboard). Bodi waits for head and eyes down together, or a phone.";
-  } else {
-    downSince = 0;
-    sub = status === "focused" ? (zone ? "Head and eyes are inside your focus zone." : "Using a rough guess of your posture. Calibrate for better accuracy.")
-      : status === "away" ? "Your face isn't pointed at the screen." : status === "calibrating" ? "Sit normally for a few seconds…" : "";
+function renderSignals(signal) {
+  let status = "focused";
+  let label = "Monitoring";
+  let sub = "Work in any tab. Keep this camera tab open.";
+  if (calib || (!zone && settings.useFace)) {
+    status = "calibrating";
+    label = calib ? "Calibrating" : "Calibrate your screen";
+    sub = calib ? "Follow the dot with your eyes." : "Follow a dot for about 15 seconds to enable look-away check-ins.";
+  } else if (machine.state === STATES.DETECTED || machine.state === STATES.COOLDOWN) {
+    label = "Check-in sent";
+    sub = "Return to your task when you’re ready.";
+  } else if (machine.state === STATES.POSSIBLE) {
+    status = "down";
+    label = "Checking in a moment";
+    sub = "Bodi waits to see whether the distraction continues.";
+  } else if (!signal.face && settings.useFace) {
+    status = "away";
+    label = "Move into frame";
+    sub = "Vision works best when your face is in view.";
   }
-  if (calib) { status = "calibrating"; label = "Calibrating…"; sub = "Follow the dot."; }
   $("statusCard").dataset.status = status;
-  $("statusLabel").textContent = label;
-  $("statusSub").textContent = sub;
-  const attention = att ? att.attention : 1;
-  $("attnBar").style.width = pct(attention); $("attnNum").textContent = pct(attention);
-  $("phoneBar").style.width = pct(s.confidence || 0); $("phoneNum").textContent = pct(s.confidence || 0);
-
-  // Numbers
-  $("sigCal").textContent = zone ? `Done · ${new Date(zone.at).toLocaleDateString()}` : z ? "Rough guess (calibrate!)" : "Waiting for your face";
-  $("sigPitch").textContent = f ? `${f.pitch.toFixed(0)}°${z ? ` (focus ≤ ${z.pitch.max.toFixed(0)}°)` : ""}` : "No face";
-  $("sigYaw").textContent = f ? `${f.yaw.toFixed(0)}°` : "–";
-  $("sigGaze").textContent = f ? `${f.gazeV.toFixed(2)}${z ? ` (focus ≤ ${z.gazeV.max.toFixed(2)})` : ""}` : "–";
-  $("sigNeck").textContent = att?.parts ? (att.parts.neck > 0.05 ? "Dropping" : "Normal") : s.headDown ? "Dropping" : "–";
-  $("sigPhone").textContent = s.phone ? pct(s.phone.score) : "Not seen";
-  $("sigHeld").textContent = s.phone ? (s.held ? "Yes" : "No") : "–";
-  $("sigReason").textContent = att ? `Score: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence)} (nudge at 60% held ${settings.sustainSeconds}s).` : s.reason;
-
-  const list = objects.filter((o) => o.score >= 0.35).slice(0, 6);
-  $("objects").innerHTML = "";
-  if (!list.length) $("objects").innerHTML = '<li class="muted">Nothing above 35%.</li>';
-  for (const o of list) {
-    const li = document.createElement("li");
-    li.className = isPhone(o) ? "phone" : "";
-    li.append(Object.assign(document.createElement("span"), { textContent: o.label }), Object.assign(document.createElement("span"), { className: "num", textContent: pct(o.score) }));
-    $("objects").append(li);
-  }
-  renderTimer();
-}
-function renderTimer() {
-  let p = 0, text = `A nudge needs ${settings.sustainSeconds}s of likely phone use.`;
-  if (machine.state === STATES.POSSIBLE) {
-    const el = (Date.now() - machine.since) / 1000;
-    p = Math.min(1, el / settings.sustainSeconds);
-    text = `Likely phone use for ${el.toFixed(1)}s of ${settings.sustainSeconds}s.`;
-  } else if (machine.state === STATES.COOLDOWN || machine.state === STATES.DETECTED) {
-    p = 1; text = `Cooldown: no more nudges for ${machine.cooldownRemaining()}s.`;
-  }
-  $("persist").style.width = pct(p);
-  $("persistText").textContent = text;
+  if ($("statusLabel").textContent !== label) $("statusLabel").textContent = label;
+  if ($("statusSub").textContent !== sub) $("statusSub").textContent = sub;
 }
 
 function renderState(state = machine.state, line) {
@@ -329,11 +292,11 @@ function renderState(state = machine.state, line) {
   $("calibrateBtn").textContent = zone ? "Recalibrate" : "Calibrate";
   $("resumeBtn").hidden = state !== STATES.PAUSED;
   $("stopBtn").hidden = !(live || state === STATES.PAUSED);
-  $("startBtn").textContent = state === STATES.ERROR ? "Try again" : "Start monitoring";
+  $("startBtn").textContent = state === STATES.ERROR ? "Try again" : "Turn on camera";
   const lines = {
     inactive: "Bodi Vision is off. The camera is off.",
-    monitoring: zone ? "Watching. Keep this tab open; you can switch tabs." : "Watching with a rough guess. Press Calibrate (about 15 seconds) so Bodi learns your focus zone.",
-    possible_distraction: "Likely phone use. Waiting to see if it continues…",
+    monitoring: zone ? "Watching. Keep this tab open; you can switch tabs." : "Next: Calibrate your screen.",
+    possible_distraction: "Checking for sustained distraction…",
     distraction_detected: "Gentle check-in sent.",
     cooldown: "Check-in sent. Bodi will stay quiet for a bit.",
     paused: "Paused. The camera is off until you resume.",
@@ -344,7 +307,7 @@ function renderState(state = machine.state, line) {
   if (!live) {
     $("statusCard").dataset.status = "off";
     $("statusLabel").textContent = state === "loading" ? "Starting…" : "Camera off";
-    $("statusSub").textContent = state === "loading" ? "Loading the on-device models." : "Start monitoring, then calibrate so Bodi learns how you look when you're focused.";
+    $("statusSub").textContent = state === "loading" ? "Loading the on-device models." : "Turn on the camera and follow the calibration prompt.";
   }
   if (state !== STATES.ERROR && state !== "loading") $("errorCard").hidden = true;
   send({ type: "vision:status", active: live, state });
@@ -356,26 +319,13 @@ machine.on((ev) => {
 });
 
 async function onTrigger(ev) {
+  $("nudgeText").textContent = ev.kind === "drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?";
   $("nudge").hidden = false;
-  const r = await send({ type: "vision:trigger", confidence: ev.confidence, duration: ev.duration, settings: { notify: settings.notify, sendEvents: settings.sendEvents } });
-  renderLog();
+  const r = await send({ type: "vision:trigger", confidence: ev.confidence, duration: ev.duration, kind: ev.kind, settings: { notify: settings.notify, sendEvents: settings.sendEvents } });
   return r;
 }
 $("nudgeOk").addEventListener("click", () => { $("nudge").hidden = true; });
 $("nudgeWork").addEventListener("click", () => { $("nudge").hidden = true; });
-
-async function renderLog() {
-  const log = (await chrome.storage.local.get("visionLog")).visionLog || [];
-  const ul = $("log"); ul.innerHTML = "";
-  if (!log.length) { ul.innerHTML = '<li class="muted">None yet.</li>'; return; }
-  for (const e of log.slice(0, 6)) {
-    const li = document.createElement("li");
-    const when = new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    li.append(Object.assign(document.createElement("span"), { textContent: `${when} · ${pct(e.confidence)} · ${e.duration}s` }),
-      Object.assign(document.createElement("span"), { className: "muted", textContent: e.sent ? "sent to Bodi" : e.reason === "queued" ? "queued" : "local only" }));
-    ul.append(li);
-  }
-}
 
 async function renderPairing() {
   const r = await send({ type: "state" });
@@ -389,6 +339,7 @@ async function renderPairing() {
 }
 
 function fail(title, body) {
+  calib?.cancel();
   stopCalibration();
   releaseCamera(); stopTicker();
   machine.fail(body || title);
@@ -410,6 +361,7 @@ const CALIB_STEPS = [
 ];
 async function startCalibration() {
   if (!machine.running || calib) return;
+  machine.start(Date.now());
   const rec = new CalibrationRecorder();
   let step = 0, stepAt = Date.now(), noFace = 0, cancelled = false;
   calib = {
@@ -444,7 +396,7 @@ async function startCalibration() {
   zone = z;
   await chrome.storage.local.set({ visionCalibration: z });
   memory.reset();
-  renderState(machine.state, `Calibrated. Focus zone: head down to ${z.pitch.max.toFixed(0)}°, eyes down to ${z.gazeV.max.toFixed(2)}. Try looking down at your phone to see it react.`);
+  renderState(machine.state, "Calibrated. Keep this tab open and get back to work.");
 }
 function stopCalibration() {
   if (!calib) return;
@@ -472,6 +424,7 @@ async function start() {
 }
 async function pause() {
   if (!machine.running) return;
+  calib?.cancel();
   stopCalibration(); stopTicker(); releaseCamera();
   machine.pause();
 }
@@ -484,6 +437,7 @@ async function resume() {
   startTicker();
 }
 function stop() {
+  calib?.cancel();
   stopCalibration(); stopTicker(); releaseCamera();
   machine.stop();
   $("nudge").hidden = true;
@@ -515,7 +469,6 @@ setInterval(() => {
   if (machine.state === STATES.DETECTED || machine.state === STATES.COOLDOWN || (machine.state === STATES.POSSIBLE && stale)) {
     machine.update({ engaged: false, confidence: 0, reason: "no recent frames" }, Date.now());
   }
-  if (!document.hidden) renderTimer();
 }, 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearOverlay(); });
 
@@ -523,6 +476,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 window.__bodiVision = { get state() { return machine.state; }, get signal() { return lastSignal; }, get objects() { return lastObjects; }, get face() { return lastFace; }, get zone() { return zone; }, get delegate() { return delegate; }, machine, settings: () => settings, startCalibration };
 
 renderState(STATES.INACTIVE);
-renderLog();
 renderPairing();
 if (new URLSearchParams(location.search).has("autostart")) start();

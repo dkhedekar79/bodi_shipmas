@@ -6,6 +6,7 @@ import { POST as createInvite } from "@/app/api/phone/invite/route";
 import { POST as agentStep } from "@/app/api/agent/route";
 import { POST as agentReply } from "@/app/api/agent/reply/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
+import { POST as postEvent } from "@/app/api/events/route";
 import { sha256 } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -64,6 +65,10 @@ async function pairFixture(linked = true) {
   };
   return Object.assign(poll, {
     sessionId: s.id,
+    visionEvent: (type: string) => postEvent(new Request("https://bodi-shipmas.vercel.app/api/events", {
+      method: "POST", headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ eventId: randomUUID(), type, occurredAt: new Date().toISOString(), data: { confidence: 0.75, duration: 8 } }),
+    })),
     askAgent: (goal: string) => agentStep(new Request("https://bodi-shipmas.vercel.app/api/agent", {
       method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ goal, steps: [] }),
     })),
@@ -126,6 +131,20 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Linq to Nebius to Chrome", () => {
+  it.each([
+    ["attention_drift", "Ready to get back to Current task?"],
+    ["phone_detected", "Phone down? Ready to get back to Current task?"],
+  ])("sends a verified phone a check-in for %s and rate-limits repeat nudges", async (type, text) => {
+    vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    const code = await session.invite(true);
+    expect((await receive(inbound(`CONNECT ${code}`))).status).toBe(200);
+    transcript.length = 0;
+    expect((await session.visionEvent(type)).status).toBe(200);
+    expect((await session.visionEvent(type)).status).toBe(200);
+    expect(transcript.map(message => message.text)).toEqual([text]);
+  });
+
   it("texts a revision draft, updates it and queues a single command only after READY", async () => {
     const commands = await pairFixture();
     expect((await receive(inbound("Help me revise cell biology"))).status).toBe(200);
