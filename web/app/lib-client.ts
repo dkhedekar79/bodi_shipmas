@@ -65,5 +65,5 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
 export interface Telemetry { provider: string; model: string; latencyMs: number; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; tokensPerSec: number | null; }
 export interface PlanResponse {
   ok: boolean; command?: { type: string; payload: Record<string, any> }; clarification?: string;
-  engine: "nebius" | "rules"; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string;
+  engine: "nebius" | "rules"; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string; fallbackDetail?: string;
 }

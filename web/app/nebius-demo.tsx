@@ -26,7 +26,7 @@ export function PlannerBadge({ r }: { r: PlanResponse }) {
   }
   const why = r.fallbackReason === "not_configured"
     ? "Nebius isn't configured on this server"
-    : `the Nebius call failed (${r.fallbackReason})`;
+    : `the Nebius call failed (${r.fallbackDetail || r.fallbackReason})`;
   return (
     <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
       <span className="label-sim">Simulated · rule-based planner</span>
