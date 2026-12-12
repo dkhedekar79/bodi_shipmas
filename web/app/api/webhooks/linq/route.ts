@@ -2,7 +2,6 @@ import { db } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, parseInbound, toE164, send, liveMessaging } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
-import { plan } from "@/lib/ai";
 
 
 export const POST = route(async (req) => {
@@ -29,15 +28,15 @@ export const POST = route(async (req) => {
     await send(from!, "You're opted out of Bodi texts. No more messages will be sent.");
     return json({ ok: true });
   }
-  const p = await plan(text, session.task);
-  if (!p.ok) { await send(from!, p.clarification); return json({ ok: true }); }
+  if (!text) { await send(from!, "Text me what to set up on your laptop, like: open a new doc and block youtube for 45 minutes."); return json({ ok: true }); }
   if (!activeExtension(await db().listConnections(session.id))) {
     await send(from!, "Your laptop isn't paired yet. Open Bodi on your laptop and connect the browser extension first.");
     return json({ ok: true });
   }
-  const c = await db().insertCommand({ session_id: session.id, type: p.command.type, payload: p.command.payload, source: "sms",
+  // Any request goes to the Bodi agent: the paired extension runs the tool loop and texts back a summary.
+  const c = await db().insertCommand({ session_id: session.id, type: "agent_task", payload: { text: text.slice(0, 1000) }, source: "sms",
     expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: inbound.messageId });
-  await feed(session.id, "command_queued", { id: c.id, type: c.type, source: "sms", engine: p.engine });
-  await send(from!, p.command.type === "setup_workspace" ? "I've queued your workspace. Confirm on your laptop." : "Queued. Your laptop will apply it shortly.");
+  await feed(session.id, "command_queued", { id: c.id, type: c.type, source: "sms", engine: "agent" });
+  await send(from!, "On it. I'll text you when your laptop's done.");
   return json({ ok: true });
 });
