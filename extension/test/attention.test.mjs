@@ -32,21 +32,21 @@ test("head and eyes beyond the calibrated edge trigger a drift check-in without 
 });
 
 test("only eyes down (reading notes) is 'down', not a phone", () => {
-  const r = scoreAttention(m({ pitch: 8, gazeV: 0.7 }), zone());
+  const r = scoreAttention(m({ pitch: 8, gazeV: 0.7 }), zone(), null, false, 1);
   assert.equal(r.status, "down");
   assert.ok(r.score < 0.6);
 });
 
 test("only head down is 'down', not a phone", () => {
-  const r = scoreAttention(m({ pitch: 26, gazeV: 0.1 }), zone());
+  const r = scoreAttention(m({ pitch: 26, gazeV: 0.1 }), zone(), null, false, 1);
   assert.equal(r.status, "down");
   assert.ok(r.score < 0.6);
 });
 
 test("a detected phone boosts a mild look-down over the line", () => {
   const z = zone();
-  assert.ok(scoreAttention(m({ pitch: 18, gazeV: 0.3 }), z).score < 0.6);
-  assert.ok(scoreAttention(m({ pitch: 21, gazeV: 0.3 }), z, { score: 0.6, held: false }).score >= 0.6);
+  assert.ok(scoreAttention(m({ pitch: 18, gazeV: 0.3 }), z, null, false, 1).score < 0.6);
+  assert.ok(scoreAttention(m({ pitch: 21, gazeV: 0.3 }), z, { score: 0.6, held: false }, false, 1).score >= 0.6);
 });
 
 test("face lost while the neck drops (pose) with a phone = phone", () => {
@@ -89,9 +89,9 @@ test("moderate combined look-down exceeds the calibrated boundary", () => {
 
 test("a large turn qualifies for drift but no face or a quick glance is inconclusive", () => {
   const z = zone();
-  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 21 }), z).kind, "drift");
-  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 3 }), z).kind, null);
-  assert.equal(scoreAttention(null, z).kind, null);
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 21 }), z, null, false, 1).kind, "drift");
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 3 }), z, null, false, 1).kind, null);
+  assert.equal(scoreAttention(null, z, null, false, 1).kind, null);
 });
 
 test("before calibration a deep look down still counts; a small one doesn't", () => {
@@ -101,6 +101,16 @@ test("before calibration a deep look down still counts; a small one doesn't", ()
 });
 
 test("face lost with the neck bent counts as looking down", () => {
-  assert.equal(scoreAttention(null, null, null, true).kind, "drift");
-  assert.equal(scoreAttention(null, null, null, false).kind, null);
+  assert.equal(scoreAttention(null, null, null, true, 1).kind, "drift");
+  assert.equal(scoreAttention(null, null, null, false, 1).kind, null);
+});
+
+test("strict (default): any single clear signal counts", () => {
+  const z = zone();
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 3 }), z).kind, "drift");
+  assert.equal(scoreAttention(m({ gazeV: z.gazeV.max + 0.08 }), z).kind, "drift");
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 8 }), z).kind, "drift");
+  assert.equal(scoreAttention(null, z).kind, "drift");
+  assert.equal(scoreAttention(m(), z, { score: 0.5, held: false }).kind, "phone");
+  assert.equal(scoreAttention(m(), z).kind, null);
 });

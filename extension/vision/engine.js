@@ -18,9 +18,10 @@ export const STATES = Object.freeze({
 
 export const DEFAULT_SETTINGS = Object.freeze({
   confidence: 0.5, // object score needed to count a phone (the detector is only a boost now)
-  sustainSeconds: 5, // engagement must persist this long before a nudge
+  sustainSeconds: 2, // engagement must persist this long before a nudge
+  sensitivity: 3, // 3 strict (any single clear signal), 2 balanced, 1 relaxed (cues must agree)
   fps: 8, // face/pose inference rate; the phone detector runs at most ~3 times a second
-  cooldownSeconds: 120, // no repeat nudges/events inside this window
+  cooldownSeconds: 45, // no repeat nudges/events inside this window
   dropoutMs: 800, // short detector misses inside the persistence window are tolerated
   useFace: true, // head angle + eye gaze vs your calibrated focus zone (main signal)
   usePose: true,
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 export const LIMITS = Object.freeze({
   confidence: [0.2, 0.95],
   sustainSeconds: [1, 60],
+  sensitivity: [1, 3],
   fps: [1, 15],
   cooldownSeconds: [10, 1800],
   dropoutMs: [0, 3000],
@@ -183,7 +185,7 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
   // Face-based attention (calibrated head angle + gaze) is the main signal when available.
   if (settings.useFace && (face || zone)) {
     const phoneInfo = phone && !(stationary && !held) ? { score: phone.score, held } : null;
-    const att = scoreAttention(face, zone, phoneInfo, headDown);
+    const att = scoreAttention(face, zone, phoneInfo, headDown, Math.round(settings.sensitivity ?? 3));
     return {
       t,
       phone: phone ? { score: phone.score, box: phone.box } : null,
@@ -286,7 +288,7 @@ export class DistractionMachine {
           this._set(STATES.MONITORING, { reason: "signal cleared before threshold" });
           return null;
         }
-        if (signal.engaged && now - this.since >= Math.max(s.sustainSeconds, this.kind === "drift" ? 7 : 0) * 1000) {
+        if (signal.engaged && now - this.since >= Math.max(s.sustainSeconds, this.kind === "drift" && s.sensitivity <= 1 ? 7 : 0) * 1000) {
           const payload = {
             kind: this.kind,
             confidence: Math.round((this.confSum / Math.max(1, this.confN)) * 100) / 100,
