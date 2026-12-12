@@ -32,6 +32,7 @@ export default function Privacy() {
       <S title="Stored on our server">
         <p>Guest sessions have no account. We store your task name, timer, the events above and any queued workspace commands. Access tokens are stored only as hashes. Sessions expire after 24 hours and are then deleted.</p>
         <p>If you choose to connect a phone for reminder texts, we store the number with your explicit consent and only for that session. Text STOP or press Disconnect to remove it immediately.</p>
+        <p>When you text Bodi, we send the Merry Shipmas hackathon a one-way keyed hash of your number so it can count real users. Your number itself is never shared.</p>
       </S>
       <S title="AI planning">
         <p>When you ask Bodi to plan a session, only the text you typed and your current task name are sent to an open model on Nebius Token Factory. Camera data and browsing history are never sent. The response is checked against a fixed list of allowed actions and websites.</p>
