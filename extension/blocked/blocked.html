@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Locked in · Bodi</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(900px 500px at 50% -10%,rgba(139,227,240,.1),transparent 60%),var(--bg)}
+    main{max-width:520px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+    h1{font-size:34px}
+    p{color:var(--ink2)}
+    .task{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--cyan)}
+    .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  </style>
+</head>
+<body>
+  <main>
+    <img src="../art/mood-watch-256.webp" alt="" width="150" height="150">
+    <span class="task" id="task">Focus session</span>
+    <h1>Not now. You're locked in.</h1>
+    <p><b id="domain">This site</b> is on your distraction list. <span id="left"></span></p>
+    <div class="row">
+      <button class="btn pri lg" id="back">Back to work</button>
+      <button class="btn ghost" id="allow">I need it for 5 minutes</button>
+    </div>
+    <p class="hint">Change the list or switch to gentle nudges in <a href="../options/options.html">Bodi settings</a>.</p>
+  </main>
+  <script type="module" src="blocked.js"></script>
+</body>
+</html>
