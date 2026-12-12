@@ -383,11 +383,19 @@ chrome.notifications.onClicked.addListener((id) => {
 });
 
 // ---------- Bodi Vision bridge ----------
-async function openVision() {
+// Vision always gets its own tab, opened next to the tab you were on, so it never
+// replaces Focus Studio or your work. An existing Vision tab is reused, not duplicated.
+async function openVision(opener) {
   const url = chrome.runtime.getURL(VISION_PAGE);
-  const [existing] = await chrome.tabs.query({ url });
-  if (existing) { await chrome.tabs.update(existing.id, { active: true }); await chrome.windows.update(existing.windowId, { focused: true }); return existing; }
-  return chrome.tabs.create({ url });
+  const [existing] = await chrome.tabs.query({ url: `${url}*` });
+  if (existing) {
+    await chrome.tabs.update(existing.id, { active: true });
+    await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+    return existing;
+  }
+  const [from] = opener ? [opener] : await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const where = from && from.windowId !== undefined ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
+  return chrome.tabs.create({ url, active: true, ...where }).catch(() => chrome.tabs.create({ url, active: true }));
 }
 
 async function visionTrigger(msg) {
@@ -413,7 +421,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "unpair": () => unpair(),
     "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
-    "open-vision": () => openVision().then(() => true),
+    "open-vision": () => openVision(sender.tab).then(() => true),
     "vision:status": async () => {
       const was = !!(await get("visionActive"));
       await set({ visionActive: !!msg.active, visionState: msg.state || (msg.active ? "monitoring" : "inactive") });
