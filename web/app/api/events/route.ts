@@ -1,0 +1,99 @@
+import { db, Status } from "@/lib/db";
+import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
+import { authenticate, activeExtension, maybeDistractionReminder, notify, BREAK_TEXT, HEARTBEAT_TIMEOUT_MS } from "@/lib/core";
+
+export const OPTIONS = options;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const WEB_ALLOWED = new Set(["session_started", "break_started", "break_ended", "session_completed", "session_stopped"]);
+const TYPES = new Set(["session_started", "browser_distraction", "phone_detected", "user_refocused", "break_started", "break_ended", "session_completed", "session_stopped", "heartbeat", "command_executed"]);
+
+function validateData(type: string, d: Record<string, unknown>): Record<string, unknown> {
+  const int = (v: unknown, lo: number, hi: number, name: string) => {
+    const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) throw new HttpError(400, "invalid_data", `${name} out of range`); return n;
+  };
+  switch (type) {
+    case "session_started": {
+      const task = typeof d.task === "string" ? d.task.replace(/\s+/g, " ").trim() : "";
+      if (!task || task.length > 200) throw new HttpError(400, "invalid_data", "task");
+      const duration = int(d.duration, 1, 90, "duration"); if (!Number.isInteger(duration)) throw new HttpError(400, "invalid_data", "duration");
+      return { task, duration };
+    }
+    case "browser_distraction": {
+      let domain = typeof d.domain === "string" ? d.domain.toLowerCase().trim() : "";
+      domain = domain.replace(/^www\./, "");
+      if (!DOMAIN.test(domain)) throw new HttpError(400, "invalid_data", "domain only (no URL)");
+      return { domain };
+    }
+    case "phone_detected":
+      return { confidence: Math.round(int(d.confidence, 0, 1, "confidence") * 100) / 100, duration: Math.round(int(d.duration, 0, 3600, "duration")) };
+    case "break_started": return { duration: Math.round(int(d.duration ?? 5, 1, 30, "duration")) };
+    case "heartbeat": return { visionEnabled: d.visionEnabled === true };
+    case "command_executed": {
+      if (typeof d.id !== "string" || d.id.length > 64) throw new HttpError(400, "invalid_data", "id"); return { id: d.id };
+    }
+    default: return {};
+  }
+}
+
+export const POST = route(async (req) => {
+  rateLimit(req, "events", 240, 60_000);
+  const a = await authenticate(req);
+  const body = await readJson(req, 4096);
+  const { eventId, type, occurredAt } = body as Record<string, string>;
+  if (typeof eventId !== "string" || !UUID.test(eventId)) throw new HttpError(400, "invalid_event_id");
+  if (typeof type !== "string" || !TYPES.has(type)) throw new HttpError(400, "invalid_type");
+  const occ = Date.parse(String(occurredAt));
+  const nowMs = Date.now();
+  if (!Number.isFinite(occ) || occ > nowMs + 5 * 60_000 || occ < nowMs - 24 * 3600_000) throw new HttpError(400, "invalid_occurred_at");
+  const rawData = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? (body.data as Record<string, unknown>) : {};
+  const data = validateData(type, rawData);
+  const now = new Date(nowMs).toISOString();
+  const s = a.session;
+
+  if (a.role === "web") {
+    if (!WEB_ALLOWED.has(type)) throw new HttpError(403, "event_not_allowed_for_web");
+    const ext = activeExtension(await db().listConnections(s.id));
+    const alive = ext?.last_seen_at && nowMs - Date.parse(ext.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
+    if (alive) throw new HttpError(409, "extension_paired_use_commands", "A paired extension owns timer transitions; send a command instead.");
+  }
+
+  if (type === "heartbeat") {
+    await db().updateConnection(a.connection!.id, { last_seen_at: now, vision_enabled: data.visionEnabled as boolean });
+    return json({ ok: true, eventId });
+  }
+  if (a.connection) await db().updateConnection(a.connection.id, { last_seen_at: now });
+
+  const inserted = await db().insertEvent({ session_id: s.id, event_id: eventId, type, data: { ...data, source: a.role }, occurred_at: new Date(occ).toISOString() });
+  if (!inserted) return json({ ok: true, eventId, duplicate: true });
+
+  const set = (patch: Record<string, unknown>, notStatus?: Status) => db().updateSession(s.id, patch, notStatus);
+  switch (type) {
+    case "session_started": {
+      const d = data as { task: string; duration: number };
+      await set({ task: d.task, duration: d.duration, status: "active", started_at: now, ends_at: new Date(nowMs + d.duration * 60_000).toISOString(), last_reminder_at: null, reminder_count: 0 });
+      break;
+    }
+    case "browser_distraction":
+      await maybeDistractionReminder(s, "browser_distraction", `Back to your ${s.task.toLowerCase()}?`);
+      break;
+    case "phone_detected":
+      await maybeDistractionReminder(s, "phone_detected", "Your camera may have spotted a phone. Still on task?");
+      break;
+    case "break_started": {
+      // Transition only if not already on break: guarantees one break reminder per break.
+      const updated = await set({ status: "break", ends_at: new Date(nowMs + (data.duration as number) * 60_000).toISOString() }, "break");
+      if (updated) await notify(s.id, "break", BREAK_TEXT);
+      break;
+    }
+    case "break_ended":
+    case "session_completed":
+      await set({ status: "completed", ends_at: s.status === "active" ? now : s.ends_at });
+      break;
+    case "session_stopped":
+      await set({ status: "stopped", ends_at: now });
+      break;
+  }
+  return json({ ok: true, eventId });
+});
