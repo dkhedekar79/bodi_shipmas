@@ -146,7 +146,8 @@ function releaseCamera() {
 }
 
 // ---------- loop ----------
-let ticker = null, busy = false, lastTs = 0, lastSignal = null, lastObjects = [], lastDetectAt = 0, lastFace = null;
+let ticker = null, busy = false, lastTs = 0, lastSignal = null, lastObjects = [], lastDetectAt = 0, lastFace = null, lastHandsAt = 0;
+const HANDS_IDLE_MS = 600; // while you look focused, check for a pen grip a couple of times a second
 let calib = null; // active calibration session
 const running = () => machine.running;
 
@@ -187,7 +188,13 @@ async function step() {
       if (!poseLm) await loadModels();
       pose = poseLm.detectForVideo(frame, ts).landmarks?.[0] || null;
     }
-    if (settings.useHands && phoneSeen) hands = (await ensureHands()).detectForVideo(frame, ts).landmarks || [];
+    // Hands: always when a phone is seen, or when your head drops / you're writing (to tell
+    // note-taking from distraction); otherwise a light check now and then.
+    const lookingDown = !face || (lastSignal?.attention && lastSignal.attention.status !== "focused") || lastSignal?.headDown || lastSignal?.writing;
+    if (settings.useHands && (phoneSeen || lookingDown || ts - lastHandsAt >= HANDS_IDLE_MS)) {
+      lastHandsAt = ts;
+      hands = (await ensureHands()).detectForVideo(frame, ts).landmarks || [];
+    }
 
     if (calib) calib.onFace(face);
 
@@ -215,7 +222,7 @@ async function step() {
 const canvas = $("overlay"), ctx = canvas.getContext("2d");
 const POSE_EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [15, 17], [15, 19], [15, 21], [16, 18], [16, 20], [16, 22], [11, 23], [12, 24]];
 const FACE_OUTLINE = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109, 10];
-const STATUS_COLOR = { focused: "#8FE0B9", down: "#F4D58D", away: "#A99BE6", phone: "#F0A59A", calibrating: "#8BE3F0" };
+const STATUS_COLOR = { writing: "#8FE0B9", focused: "#8FE0B9", down: "#F4D58D", away: "#A99BE6", phone: "#F0A59A", calibrating: "#8BE3F0" };
 function clearOverlay() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
 function draw(objects, pose, hands, faceLms, signal) {
   const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -284,8 +291,10 @@ function renderDetail(s, objects, z) {
   $("sigNeck").textContent = att?.parts ? (att.parts.neck > 0.05 ? "Dropping" : "Normal") : s.headDown ? "Dropping" : "–";
   $("sigPhone").textContent = s.phone ? pct(s.phone.score) : "Not seen";
   $("sigHeld").textContent = s.phone ? (s.held ? "Yes" : "No") : "–";
+  $("sigWriting").textContent = s.writing ? "Yes (not counted)" : "No";
   $("sigReason").textContent = att?.parts
-    ? `${s.kind === "phone" ? "Phone use" : s.kind === "drift" ? "Head down" : att.label}: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence || 0)}`
+    ? s.writing && !s.kind ? "Writing notes: pen in hand on the desk, so looking down doesn't count."
+    : `${s.kind === "phone" ? "Phone use" : s.kind === "drift" ? "Head down" : att.label}: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence || 0)}`
     : s.reason || "";
   const list = objects.filter((o) => o.score >= 0.3).slice(0, 6);
   $("objects").replaceChildren(...(list.length ? list.map((o) => {
@@ -326,6 +335,9 @@ function renderSignals(signal) {
   } else if (machine.state === STATES.DETECTED || machine.state === STATES.COOLDOWN) {
     if (signal.engaged) { status = "phone"; label = "Still distracted"; sub = `Check-in sent. Next one in ${machine.cooldownRemaining()}s if it continues.`; }
     else { label = "Check-in sent"; sub = "Return to your task when you’re ready."; }
+  } else if (signal.writing) {
+    label = "Writing notes";
+    sub = "Pen and page in view. Looking down to write doesn't count as distracted.";
   } else if (!signal.face && settings.useFace) {
     status = "away";
     label = "Move into frame";

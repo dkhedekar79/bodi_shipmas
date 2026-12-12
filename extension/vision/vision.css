@@ -76,3 +76,6 @@ body{min-height:100vh;background:var(--bg)}
 .status[data-status=calibrating]{border:1px solid #d7c9ff}
 .sendline{font-size:13px;margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--panel,#f3f3f6);color:var(--ink2)}
 .sendline[data-tone=ok]{color:#1f6b45}.sendline[data-tone=warn]{color:#8a5a00}.sendline[data-tone=bad]{color:#a33a2c}
+.tip{margin:0;padding:10px 12px;border-radius:12px;background:#f3f0fb;color:var(--ink2);font-size:13px;line-height:1.45}
+.tip b{color:var(--ink)}
+.status[data-status=off] .tip{display:none}

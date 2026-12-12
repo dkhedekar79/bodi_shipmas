@@ -34,6 +34,7 @@
         <div class="meter" title="How likely this looks like phone use or your head and neck craned down"><span>Distraction</span><div class="bar warn"><i id="phoneBar"></i></div><b class="num" id="phoneNum">–</b></div>
         <div class="meter" title="Progress toward a check-in"><span>Check-in</span><div class="bar"><i id="persist"></i></div><b class="num" id="persistNum">–</b></div>
         <p class="hint" id="persistText"></p>
+        <p class="tip" id="writeTip"><b>Writing notes?</b> If you write in a notebook or on an iPad at your desk, tilt your laptop lid down a little so the camera can see your hand and the page. Bodi then knows you're writing and won't count looking down as distracted.</p>
 
       </div>
 
@@ -77,6 +78,7 @@
           <dt>Neck / face drop</dt><dd id="sigNeck">–</dd>
           <dt>Phone seen</dt><dd id="sigPhone">–</dd>
           <dt>In hand</dt><dd id="sigHeld">–</dd>
+          <dt>Writing notes</dt><dd id="sigWriting">–</dd>
         </dl>
         <p class="reason hint" id="sigReason">Waiting for frames.</p>
         <span class="label">Detected objects</span>
@@ -88,6 +90,7 @@
         <ol>
           <li><b>Turn on your camera.</b> Sit where you normally work.</li>
           <li><b>Calibrate.</b> Follow the dot so Bodi learns where your screen is.</li>
+          <li><b>Taking notes by hand?</b> Tilt your laptop lid down a bit so the camera sees your desk, your pen and the page or iPad. Writing won't count as distracted.</li>
           <li><b>Keep this tab open.</b> Work in any tab. A linked phone can receive check-in texts during a focus block.</li>
         </ol>
       </div>
@@ -107,7 +110,7 @@
             <input type="range" name="cooldownSeconds" min="10" max="600" step="10"></label>
           <label class="toggle"><span><b>Head and eye tracking</b><small>Main signal: head angle and where your eyes point, compared with your calibration. No face recognition.</small></span><input type="checkbox" name="useFace"></label>
           <label class="toggle"><span><b>Pose tracking</b><small>Head, shoulders and wrists, to tell a held phone from one on the desk.</small></span><input type="checkbox" name="usePose"></label>
-          <label class="toggle"><span><b>Hand tracking</b><small>Runs only while a phone is visible.</small></span><input type="checkbox" name="useHands"></label>
+          <label class="toggle"><span><b>Hand tracking</b><small>Tells a held phone from one on the desk, and spots a pen in your hand so writing notes isn't counted as distracted.</small></span><input type="checkbox" name="useHands"></label>
           <label class="toggle"><span><b>Draw landmarks</b><small>Boxes and points on the preview.</small></span><input type="checkbox" name="showLandmarks"></label>
           <label class="toggle"><span><b>Desktop check-ins</b><small>A gentle nudge when the signal persists.</small></span><input type="checkbox" name="notify"></label>
           <label class="toggle"><span><b>Allow phone check-ins</b><small>Allows a linked session to send check-in texts.</small></span><input type="checkbox" name="sendEvents"></label>
