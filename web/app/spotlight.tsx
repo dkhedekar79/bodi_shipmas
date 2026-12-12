@@ -72,12 +72,18 @@ function useScrollFilm() {
       return clamp(-bounds.top / distance) * end;
     }
 
-    function update() {
+    // Glide toward the scroll position at the same speed on any refresh rate (60, 120 Hz...).
+    let last = 0;
+    function update(now: number) {
       frame = 0;
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
       const target = getTarget();
-      position = Math.abs(target - position) < .001 ? target : position + (target - position) * .24;
+      const follow = 1 - Math.exp(-dt / 90);
+      position = Math.abs(target - position) < .0005 ? target : position + (target - position) * follow;
       render(position);
       if (position !== target) frame = requestAnimationFrame(update);
+      else last = 0;
     }
 
     function schedule() {
@@ -140,9 +146,7 @@ export default function Spotlight() {
         </div>
 
         <article className="reel-shot reel-intro" data-visible>
-          <div className="intro-orbit reel-art" aria-hidden="true"><i /><i /><i /></div>
           <div className="reel-art intro-character" aria-hidden="true">
-            <div className="character-shadow" />
             <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" preload unoptimized />
           </div>
           <div className="reel-copy intro-copy">
@@ -212,7 +216,7 @@ export default function Spotlight() {
           </div>
           <div className="reel-copy">
             <p className="reel-overline">03 · MOTION TRACKING</p>
-            <h2><TypeCue>It sees</TypeCue><TypeCue><em>when you drift.</em></TypeCue></h2>
+            <h2><TypeCue>It sees when</TypeCue><TypeCue><em>you pick up</em></TypeCue><TypeCue><em>your phone.</em></TypeCue></h2>
             <p>After a 15-second calibration, Bodi Vision tracks your head angle, your gaze and a phone in your hand. It all runs on your laptop, and video never leaves it.</p>
           </div>
         </article>
@@ -247,12 +251,12 @@ export default function Spotlight() {
         </article>
 
         <article className="reel-shot reel-end">
-          <div className="reel-art end-orbit" aria-hidden="true"><i /><i /></div>
           <div className="reel-copy">
             <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
             <ol className="v2-steps">
               <li><b>1</b>Add to Chrome</li><li><b>2</b>Calibrate Vision</li><li><b>3</b>Connect your phone</li><li><b>4</b>Lock in</li>
             </ol>
+            <p className="store-note"><span>Coming soon</span>Bodi will be on the Chrome Web Store shortly, for a one‑click install.</p>
             <div className="reel-end-links">
               <Link className="reel-primary" href="/setup">Start setup <Arrow /></Link>
               <OpenStudio>Open Focus Studio <Arrow /></OpenStudio>

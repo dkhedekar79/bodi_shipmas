@@ -7,7 +7,7 @@
   position: sticky;
   z-index: 10;
   top: 0;
-  background: rgb(250 249 252 / 94%);
+  background: rgb(247 249 249 / 94%);
   backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--line);
 }
@@ -48,14 +48,19 @@
   border: 1px solid transparent;
   border-radius: 10px;
   background: var(--color-accent);
-  color: #fff;
+  color: #ffffff;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
-  transition: background .25s, border-color .25s, color .25s, transform .25s var(--motion-ease);
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .16s var(--motion-ease);
 }
 
-.site-button:hover { background: var(--color-accent-hi); transform: translateY(-2px); }
+.site-button:active { transform: scale(.97); }
+
+@media (hover: hover) and (pointer: fine) {
+  .site-button:hover { background: var(--color-accent-hi); }
+  .site-button.button-quiet:hover, .header-action:hover { border-color: var(--color-accent); background: var(--surface); color: var(--color-accent); }
+}
 .arrow-icon { position: relative; display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; }
 .arrow-icon::before, .arrow-icon::after { position: absolute; content: ""; }
 .arrow-icon::before { top: 6px; left: 1px; width: 11px; border-top: 1.5px solid; }
@@ -64,7 +69,6 @@
 .arrow-down { transform: rotate(45deg); }
 .arrow-left { transform: rotate(180deg); }
 .header-action { justify-self: end; min-height: 39px; padding: 0 13px; border-color: var(--line-strong); background: transparent; color: var(--foreground); }
-.header-action:hover { border-color: var(--color-accent); background: transparent; color: var(--color-accent); }
 
 .section-label { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--color-accent); }
 .studio-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); gap: clamp(28px, 7vw, 110px); align-items: center; }
@@ -74,7 +78,7 @@
 
 .studio { padding: clamp(55px, 7.5vw, 105px) 0; background: var(--background); }
 .studio-intro > p:not(.section-label), .editorial-heading > p { max-width: 410px; margin-top: 16px; color: var(--color-ink2); }
-.studio-form { padding: clamp(20px, 3vw, 31px); background: #fff; box-shadow: 0 15px 65px #4e3a8914; }
+.studio-form { padding: clamp(20px, 3vw, 31px); background: #ffffff; box-shadow: 0 1px 2px #1724260f; }
 .studio-form h2 { letter-spacing: -.028em; }
 .studio-dashboard { margin-top: 33px; overflow-wrap: anywhere; }
 .availability { margin-top: 29px; padding: 13px 0; border-top: 1px solid var(--line); color: var(--color-mut); font-size: 13px; }
@@ -82,16 +86,16 @@
 .availability dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
 .availability dt { font-weight: 600; color: var(--foreground); }
 
-.playground { padding: clamp(50px, 7vw, 96px) 0; border-block: 1px solid var(--line); background: #f5f2fa; }
+.playground { padding: clamp(50px, 7vw, 96px) 0; border-block: 1px solid var(--line); background: #f1f4f4; }
 .editorial-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 30px; margin-bottom: 32px; }
 .editorial-heading > p { margin-top: 0; }
-.playground-panel { border: 1px solid var(--line); border-radius: 18px; background: #fff; }
+.playground-panel { border: 1px solid var(--line); border-radius: 18px; background: #ffffff; }
 .playground-panel + .playground-panel { margin-top: 16px; }
 .panel-heading { padding: 18px clamp(16px, 3vw, 25px); border-bottom: 1px solid var(--line); }
 .panel-heading h3 { font-size: 21px; }
 .panel-heading p { margin-top: 2px; color: var(--color-mut); font-size: 14px; }
 .panel-grid { padding: clamp(12px, 2vw, 20px); overflow-wrap: anywhere; }
-.panel-grid > .card { background: #fbf9fd; }
+.panel-grid > .card { background: #f9fafa; }
 
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 13px 23px; padding-block: 24px; color: var(--color-mut); font-size: 13px; }
@@ -122,7 +126,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-button:hover { transform: none; }
+  .site-button:active { transform: none; }
 }
 
 @supports (animation-timeline: view()) {
