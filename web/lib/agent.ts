@@ -35,7 +35,7 @@ export function buildMessages(goal: string, steps: AgentStep[], ctx: AgentContex
   ];
   for (const s of steps) {
     msgs.push({ role: "assistant", content: null, tool_calls: [{ id: s.id, type: "function", function: { name: s.name, arguments: JSON.stringify(s.args) } }] });
-    msgs.push({ role: "tool", tool_call_id: s.id, content: resultText(s.result) });
+    msgs.push({ role: "tool", tool_call_id: s.id, content: resultText(s.result, 6000) });
   }
   return msgs;
 }

@@ -11,7 +11,7 @@ export const maxDuration = 30;
 export const POST = route(async (req) => {
   rateLimit(req, "agent", 60, 60_000);
   const a = await authenticate(req, "extension");
-  const body = await readJson(req, 64_000);
+  const body = await readJson(req, 128_000);
   const goal = typeof body.goal === "string" ? body.goal.replace(/\s+/g, " ").trim().slice(0, 1000) : "";
   if (!goal) throw new HttpError(400, "goal_required");
   const steps = parseSteps(body.steps);
