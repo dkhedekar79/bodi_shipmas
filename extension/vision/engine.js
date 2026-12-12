@@ -100,10 +100,58 @@ export class FrameMemory {
     this.phoneTrack = []; // [{t, cx, cy}]
     this.lastShoulder = null;
     this.motion = 0; // EMA of shoulder-midpoint movement (normalised units per frame)
+    this.gripSeen = []; // timestamps of frames with a pen grip on the desk
+    this.writingUntil = 0; // writing stays "on" briefly so a hidden hand or a blink doesn't flip it
   }
 }
 
 const CALIBRATION_FRAMES = 10;
+const GRIP_WINDOW_MS = 1500; // a pen grip must show up in a couple of frames inside this window
+const GRIP_MIN_FRAMES = 2;
+const WRITING_HOLD_MS = 4000; // stay in "writing" this long after the grip was last seen
+const TABLET_AREA = 0.07; // a "phone" box bigger than this fraction of the frame is a tablet or page
+const SURFACE_LABELS = /^(book|laptop|tv|keyboard)$/i; // things you write on or beside
+const PEN_LIKE = /^(pen|toothbrush|knife|scissors|fork|spoon)$/i; // "pen" comes from pen.js; COCO itself has no pen, these are its usual mislabels
+
+/**
+ * Pen grip from 21 hand landmarks: thumb and index tips pinched together with the middle
+ * finger tucked beside them (tripod), ring and pinky curled. Holding a phone spreads the
+ * thumb across the screen, so it doesn't pass.
+ * Returns { tip, size } (tip = where the pen meets the page) or null.
+ */
+export function penGrip(hand, loose = false) {
+  if (!hand || hand.length < 21) return null;
+  const w = hand[0], thumb = hand[4], index = hand[8], middle = hand[12], ring = hand[16], pinky = hand[20];
+  const size = dist(w, hand[9]);
+  if (size < 0.025) return null;
+  const pinch = dist(thumb, index) / size;
+  const tripod = dist(middle, index) / size;
+  const ringCurl = dist(ring, w) / size, pinkyCurl = dist(pinky, w) / size;
+  // loose: just a rough pinch, used to look for a pen (and accepted when one is found).
+  if (loose ? pinch > 0.85 || tripod > 1.1 : pinch > 0.5 || tripod > 0.75 || ringCurl > 1.5 || pinkyCurl > 1.4) return null;
+  return { tip: mid(thumb, index), size, hand };
+}
+
+/**
+ * Is the user writing on paper or a tablet? Needs a pen grip low in the frame (the desk, which
+ * the camera sees when the laptop lid is tilted down a bit) on a couple of recent frames.
+ * A page, notebook or tablet under the hand, or a pen-like object in it, confirms it faster.
+ */
+export function detectWriting(hands, objects, t, mem) {
+  const low = (g) => g && g.tip.y >= 0.4;
+  const pens = objects.filter((o) => o.label === "pen");
+  const strict = (hands || []).map((h) => penGrip(h)).filter(low);
+  // A seen pen also accepts a rougher grip (people hold pens all sorts of ways).
+  const loose = (hands || []).filter((h) => !strict.some((g) => g.hand === h)).map((h) => penGrip(h, true))
+    .filter((g) => low(g) && pens.some((p) => nearBox([g.tip], p.box, 0.5)));
+  const grips = [...strict, ...loose];
+  const surface = objects.find((o) => (SURFACE_LABELS.test(o.label) || (isPhone(o) && o.box.w * o.box.h >= TABLET_AREA)) && o.score >= 0.3 && grips.some((g) => nearBox([g.tip], o.box, 0.25)));
+  const pen = objects.find((o) => PEN_LIKE.test(o.label) && o.score >= 0.3 && grips.some((g) => nearBox([g.tip], o.box, 0.5)));
+  if (grips.length) mem.gripSeen.push(t);
+  mem.gripSeen = mem.gripSeen.filter((x) => t - x <= GRIP_WINDOW_MS);
+  if (grips.length && (surface || pen || mem.gripSeen.length >= GRIP_MIN_FRAMES)) mem.writingUntil = t + WRITING_HOLD_MS;
+  return { active: t < mem.writingUntil, grips, surface: surface?.label || null, pen: !!pen };
+}
 const STATIONARY_MS = 3000;
 const STATIONARY_EPS = 0.02;
 
@@ -140,7 +188,7 @@ export function headMetrics(lm) {
  */
 export function analyzeFrame({ objects = [], pose = null, hands = [], face = null, zone = null, t = 0 }, settings, mem) {
   const phones = objects.filter((o) => isPhone(o) && o.score >= settings.confidence).sort((a, b) => b.score - a.score);
-  const phone = phones[0] || null;
+  let phone = phones[0] || null;
 
   // Head and posture
   const head = settings.usePose ? headMetrics(pose) : null;
@@ -167,6 +215,16 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
   if (settings.useHands) for (const h of hands || []) handPts.push(...h);
   if (settings.usePose && pose) for (const i of HAND_POSE_POINTS) if (visible(pose[i])) handPts.push(pose[i]);
 
+  // Writing notes on paper or an iPad looks like "head down" to the face model. A pen grip on
+  // the desk overrides that. A tablet under the pen hand is a writing surface, not a phone.
+  const writing = settings.useHands ? detectWriting(hands, objects, t, mem) : { active: false, grips: [] };
+  const gripHands = new Set(writing.grips.map((g) => g.hand));
+  if (phone && writing.active) {
+    const otherHandPts = (hands || []).filter((h) => !gripHands.has(h)).flat();
+    const tablet = phone.box.w * phone.box.h >= TABLET_AREA;
+    if (tablet || !(otherHandPts.length && nearBox(otherHandPts, phone.box))) phone = null;
+  }
+
   let held = false, stationary = false;
   if (phone) {
     held = handPts.length > 0 && nearBox(handPts, phone.box);
@@ -185,7 +243,10 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
   // Face-based attention (calibrated head angle + gaze) is the main signal when available.
   if (settings.useFace && (face || zone)) {
     const phoneInfo = phone && !(stationary && !held) ? { score: phone.score, held } : null;
-    const att = scoreAttention(face, zone, phoneInfo, headDown, Math.round(settings.sensitivity ?? 3));
+    let att = scoreAttention(face, zone, phoneInfo, headDown, Math.round(settings.sensitivity ?? 3));
+    if (writing.active && att.kind !== "phone") {
+      att = { ...att, kind: null, status: "writing", label: "Writing notes (fine)", score: 0, attention: 1, inZone: true };
+    }
     return {
       t,
       phone: phone ? { score: phone.score, box: phone.box } : null,
@@ -193,7 +254,7 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
       held, stationary, headDown,
       head: head ? { pitch: head.pitch, yaw: head.yaw, baseline: mem.baseline } : null,
       motion: mem.motion,
-      face, attention: att,
+      face, attention: att, writing: writing.active,
       engaged: !!att.kind, kind: att.kind, reason: att.label.toLowerCase(),
     };
   }
@@ -206,6 +267,8 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
     else if (headDown && !stationary) { engaged = true; reason = "head down toward a phone"; }
     else if (!havePoseOrHands && !stationary) { engaged = true; reason = "phone visible and moving (no body tracking)"; }
     else reason = stationary ? "phone resting, not held" : "phone visible, not held";
+  } else if (writing.active) {
+    reason = "writing notes (not a distraction)";
   } else if (headDown) {
     reason = "looking down, no phone (not a distraction)";
   }
@@ -216,7 +279,7 @@ export function analyzeFrame({ objects = [], pose = null, hands = [], face = nul
     confidence: phone ? phone.score : 0,
     held, stationary, headDown,
     head: head ? { pitch: head.pitch, yaw: head.yaw, baseline: mem.baseline } : null,
-    motion: mem.motion,
+    motion: mem.motion, writing: writing.active,
     engaged, kind: engaged ? "phone" : null, reason,
   };
 }
