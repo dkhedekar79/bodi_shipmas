@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, Conns, describe, event, fmt, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
+import { api, ApiError, Conns, describe, event, fmt, PlanResponse, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
+import { PlannerBadge } from "./nebius-demo";
 
 type Live = { stored: Stored; session: PubSession; events: PubEvent[]; conns: Conns | null };
 type Local = { task: string; duration: number; startedAt: number; endsAt: number; status: PubSession["status"] };
@@ -253,14 +254,16 @@ function PairCard({ live, onChange }: { live: Live; onChange: () => void }) {
 function WebControl({ live, onChange, status }: { live: Live; onChange: () => void; status: Status | null }) {
   const [text, setText] = useState("");
   const [proposal, setProposal] = useState<{ type: string; payload: any } | null>(null);
+  const [meta, setMeta] = useState<PlanResponse | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const paired = !!live.conns?.extensionPaired;
   const planIt = async () => {
     setBusy(true); setNote(null); setProposal(null);
     try {
-      const r = await api<{ ok: boolean; command?: any; clarification?: string; engine: string }>("/api/plan", { method: "POST", token: live.stored.token, body: { text } });
-      if (r.ok) setProposal(r.command); else setNote(r.clarification!);
+      const r = await api<PlanResponse>("/api/plan", { method: "POST", token: live.stored.token, body: { text } });
+      setMeta(r);
+      if (r.ok) setProposal(r.command!); else setNote(r.clarification!);
     } catch (e) { setNote((e as Error).message); }
     setBusy(false);
   };
@@ -274,7 +277,7 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
   return (
     <div className="card space-y-3">
       <h3 className="font-semibold">Web control <span className="label-live ml-1">Live</span></h3>
-      <p className="text-xs text-white/60">Type a request and Bodi plans a workspace ({status?.aiPlanner === "model" ? "AI planner" : "rule-based planner, no AI key set"}). It is queued for your paired extension. This is web control, not SMS.</p>
+      <p className="text-xs text-white/60">Type a request and Bodi plans a workspace ({status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based planner, Nebius not configured"}). It is queued for your paired extension. This is web control, not SMS.</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
         <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Start my history essay for 25 minutes" />
         <button className="btn-ghost" disabled={busy || !text.trim()}>Plan</button>
@@ -289,6 +292,7 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
         </div>
       )}
       {note && <p className="text-sm text-white/80">{note}</p>}
+      {meta && <PlannerBadge r={meta} />}
     </div>
   );
 }
