@@ -10,7 +10,7 @@
 .wiz-steps { display: grid; gap: 10px; padding: 0 !important; list-style: none !important; }
 .wiz-step { margin: 0 !important; border: 1px solid var(--line); border-radius: 16px; background: #ffffff; transition: opacity .25s, box-shadow .25s; }
 .wiz-step[data-state="locked"] { opacity: .5; background: transparent; }
-.wiz-step[data-state="current"] { border-color: #79d7e1; box-shadow: 0 18px 50px #19484d14; }
+.wiz-step[data-state="current"] { border-color: #79d7e1; box-shadow: 0 1px 2px #1724260f; }
 .wiz-step > header { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: clamp(16px, 2.6vw, 22px); }
 .wiz-step h2 { font-size: clamp(19px, 2.4vw, 24px); letter-spacing: -.035em; line-height: 1.15; }
 .wiz-step header p { margin-top: 4px; color: var(--color-mut); font-size: 14px; line-height: 1.45; }
@@ -42,13 +42,13 @@
 
 .wiz-wait { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #f2f6f6; color: #2b4c50; font-size: 13px; font-weight: 600; }
 .wiz-wait i { position: relative; flex: 0 0 9px; height: 9px; border-radius: 50%; background: var(--wiz-accent); }
-.wiz-wait i::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--wiz-accent); opacity: 0; animation: wiz-ping 1.6s ease-out infinite; }
-@keyframes wiz-ping { 0% { transform: scale(.4); opacity: .8; } 100% { transform: scale(1.5); opacity: 0; } }
+.wiz-wait i { animation: wiz-breathe 1.6s ease-in-out infinite; }
+@keyframes wiz-breathe { 50% { opacity: .35; } }
 
 .wiz-vision { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-.wiz-vision-frame { position: relative; width: 210px; aspect-ratio: 1.5; border: 1px solid #d2dddf; border-radius: 12px; background: linear-gradient(160deg, #f4f8f8, #e3eced); overflow: hidden; }
+.wiz-vision-frame { position: relative; width: 210px; aspect-ratio: 1.5; border: 1px solid #d2dddf; border-radius: 12px; background: #f3f6f6; overflow: hidden; }
 .wiz-vision-frame span { position: absolute; bottom: 8px; left: 10px; color: #396065; font: 600 10px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
-.wiz-dot { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--wiz-accent); box-shadow: 0 0 0 7px #0b6b7524; animation: wiz-dot 6s ease-in-out infinite; }
+.wiz-dot { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--wiz-accent); animation: wiz-dot 6s ease-in-out infinite; }
 @keyframes wiz-dot { 0%, 100% { left: 12%; top: 18%; } 25% { left: 88%; top: 18%; } 50% { left: 88%; top: 70%; } 75% { left: 12%; top: 70%; } }
 .setup-guide .wiz-vision ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
 .setup-guide .wiz-vision li { margin: 0; padding: 4px 10px; border-radius: 999px; background: #edf1f1; color: #325154; font-size: 12px; font-weight: 600; }
@@ -68,7 +68,7 @@
 .wiz-first .site-button:disabled { opacity: .55; transform: none; }
 
 .wiz-error { padding: 10px 12px; border-radius: 10px; background: #fdeeee; color: #8b2b2b; font-size: 13px; }
-.wiz-finish { display: grid; gap: 10px; padding: clamp(20px, 4vw, 32px); border-radius: 18px; background: radial-gradient(ellipse at 80% 0%, #dce7e9, #f5f8f9 70%); }
+.wiz-finish { display: grid; gap: 10px; padding: clamp(20px, 4vw, 32px); border-radius: 18px; border: 1px solid var(--line); background: #f3f6f6; }
 .wiz-finish h2 { font-size: clamp(30px, 5vw, 48px); letter-spacing: -.06em; }
 .wiz-finish p { max-width: 560px; color: #38484a; }
 .wiz-actions { margin-top: 6px; }
@@ -85,6 +85,6 @@
   .wiz-step > header { grid-template-columns: auto 1fr; }
   .wiz-badge { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .wiz-dot, .wiz-wait i::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wiz-dot, .wiz-wait i { animation: none; } }
 .wiz-store-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #cfe5e6; border-radius: 12px; background: #eef7f7; color: #354548; font-size: 14px; line-height: 1.45; }
 .wiz-store-note span { padding: 2px 8px; border-radius: 999px; background: #d6ecec; color: var(--wiz-accent); font: 600 11px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }

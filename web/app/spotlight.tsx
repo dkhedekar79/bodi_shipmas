@@ -147,7 +147,6 @@ export default function Spotlight() {
 
         <article className="reel-shot reel-intro" data-visible>
           <div className="reel-art intro-character" aria-hidden="true">
-            <div className="character-shadow" />
             <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" preload unoptimized />
           </div>
           <div className="reel-copy intro-copy">
@@ -252,7 +251,6 @@ export default function Spotlight() {
         </article>
 
         <article className="reel-shot reel-end">
-          <div className="reel-art end-orbit" aria-hidden="true"><i /><i /></div>
           <div className="reel-copy">
             <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
             <ol className="v2-steps">

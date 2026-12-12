@@ -78,7 +78,7 @@
 
 .studio { padding: clamp(55px, 7.5vw, 105px) 0; background: var(--background); }
 .studio-intro > p:not(.section-label), .editorial-heading > p { max-width: 410px; margin-top: 16px; color: var(--color-ink2); }
-.studio-form { padding: clamp(20px, 3vw, 31px); background: #ffffff; box-shadow: 0 15px 65px #254e5314; }
+.studio-form { padding: clamp(20px, 3vw, 31px); background: #ffffff; box-shadow: 0 1px 2px #1724260f; }
 .studio-form h2 { letter-spacing: -.028em; }
 .studio-dashboard { margin-top: 33px; overflow-wrap: anywhere; }
 .availability { margin-top: 29px; padding: 13px 0; border-top: 1px solid var(--line); color: var(--color-mut); font-size: 13px; }
