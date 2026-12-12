@@ -7,6 +7,11 @@ import { POST as queueCommand } from "@/app/api/commands/route";
 import { db } from "@/lib/db";
 
 const signedUrl = "wss://api.elevenlabs.io/v1/convai/conversation?token=test-token";
+const groqUrl = "https://api.groq.com/openai/v1/chat/completions";
+
+function groqResponse(output: unknown) {
+  return Response.json({ model: "openai/gpt-oss-20b", choices: [{ message: { content: JSON.stringify(output) } }] });
+}
 
 function mockConversation(...replies: unknown[]) {
   const inputs: unknown[] = [];
@@ -60,6 +65,7 @@ describe("ElevenLabs provider", () => {
     vi.stubEnv("ELEVENLABS_API_KEY", "test-elevenlabs");
     vi.stubEnv("ELEVENLABS_AGENT_ID", "agent_test_assistant");
     vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("BODI_AI_PROVIDER", "");
     vi.stubEnv("NEBIUS_API_KEY", "");
     vi.stubEnv("SUPABASE_URL", "");
   });
@@ -105,6 +111,7 @@ describe("ElevenLabs provider", () => {
   });
 
   it("keeps the SMS route on its existing planner even when the client claims a popup source", async () => {
+    vi.stubEnv("GROQ_API_KEY", "test-groq");
     const { sessionId, token } = await pairedSession();
     const goal = "Open a Google Doc";
     const command = await db().insertCommand({ session_id: sessionId, type: "agent_task", payload: { text: goal }, source: "sms", expires_at: new Date(Date.now() + 60_000).toISOString(), provider_message_id: "test-linq-message" });
@@ -118,10 +125,61 @@ describe("ElevenLabs provider", () => {
     vi.stubEnv("GROQ_API_KEY", "test-groq");
     const fetcher = vi.fn(async (url: URL | string) => String(url).includes("elevenlabs.io")
       ? new Response(null, { status: 403 })
-      : Response.json({ choices: [{ message: { content: '{"type":"stop_focus","payload":{}}' } }] }));
+      : groqResponse({ type: "stop_focus", payload: {} }));
     vi.stubGlobal("fetch", fetcher);
     const response = await plan(post("demo/plan", { text: "Stop my focus session" }));
     expect(await response.json()).toMatchObject({ engine: "groq", simulated: false, command: { type: "stop_focus" } });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the main Chrome agent with only a Groq key", async () => {
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    vi.stubEnv("GROQ_API_KEY", "test-groq");
+    const { token } = await pairedSession();
+    const fetcher = vi.fn(async () => groqResponse({ actions: [{ name: "new_document", args: { kind: "doc" } }] }));
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await agent(post("agent", { goal: "Open a Google Doc", source: "popup" }, token));
+    expect(await response.json()).toMatchObject({ engine: "groq", simulated: false, actions: [{ name: "new_document" }] });
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(groqUrl, expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer test-groq" }) }));
+  });
+
+  it("honors a Groq preference and switches to ElevenLabs on a rate limit", async () => {
+    vi.stubEnv("BODI_AI_PROVIDER", "groq");
+    vi.stubEnv("GROQ_API_KEY", "test-groq");
+    const { token } = await pairedSession();
+    const mock = mockConversation({ actions: [{ name: "new_document", args: { kind: "doc" } }] });
+    const fetcher = vi.fn(async (url: URL | string, options?: RequestInit) => String(url) === groqUrl
+      ? new Response(null, { status: 429 })
+      : mock.fetcher(url as URL, options));
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await agent(post("agent", { goal: "Open a Google Doc", source: "popup" }, token));
+    expect(await response.json()).toMatchObject({ engine: "elevenlabs", actions: [{ name: "new_document" }] });
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([groqUrl, expect.stringContaining("elevenlabs.io")]);
+  });
+
+  it("continues on Groq after an ElevenLabs failure without repeating an attempted action", async () => {
+    vi.stubEnv("GROQ_API_KEY", "test-groq");
+    const { token } = await pairedSession();
+    const fetcher = vi.fn(async (url: URL | string, _options?: RequestInit) => String(url) === groqUrl
+      ? groqResponse({ actions: [
+        { name: "new_document", args: {} },
+        { name: "start_focus", args: { task: "History essay", duration: 25 } },
+      ] })
+      : new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetcher);
+    const attempted = { id: "doc_call", name: "new_document", args: { kind: "doc" }, result: { ok: true, summary: "Opened a Google Doc." } };
+    const request = { goal: "Open a Google Doc and start a focus timer", source: "popup", steps: [attempted], previousEngine: "elevenlabs" };
+    const response = await agent(post("agent", request, token));
+    const result = await response.json();
+    expect(result).toMatchObject({ engine: "groq", actions: [{ name: "start_focus" }] });
+    expect(result.actions).toHaveLength(1);
+    const groqPayload = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(JSON.parse(groqPayload.messages[1].content).previousActions).toMatchObject([{ name: "new_document", result: expect.stringContaining("Opened a Google Doc.") }]);
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([expect.stringContaining("elevenlabs.io"), groqUrl]);
+
+    await agent(post("agent", { ...request, previousEngine: "groq" }, token));
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([expect.stringContaining("elevenlabs.io"), groqUrl, groqUrl]);
   });
 });

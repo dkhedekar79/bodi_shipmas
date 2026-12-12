@@ -5,7 +5,7 @@ import { aiConfigured } from "@/lib/ai";
 import { getNebiusConfig } from "@/lib/nebius";
 import { liveMessaging, webhookConfigured } from "@/lib/messaging";
 import { configuredWebPlanner } from "@/lib/web-planner";
-import { getElevenLabsConfig } from "@/lib/elevenlabs";
+import { interactiveProviders } from "@/lib/interactive-providers";
 
 export const OPTIONS = options;
 
@@ -17,5 +17,5 @@ export const GET = route(async () => { await connection(); return json({
   liveMessaging: liveMessaging(),
   inboundSms: liveMessaging() && webhookConfigured(),
   extensionZip: "/downloads/bodi-extension.zip",
-  chromeAgent: getElevenLabsConfig() ? "elevenlabs" : aiConfigured() ? "nebius" : "rules",
+  chromeAgent: interactiveProviders()[0]?.name ?? (aiConfigured() ? "nebius" : "rules"),
 }); });

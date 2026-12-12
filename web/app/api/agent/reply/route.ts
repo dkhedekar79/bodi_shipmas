@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate, feed, notify } from "@/lib/core";
+import { isInteractiveEngine } from "@/lib/interactive-providers";
 
 export const OPTIONS = options;
 
@@ -14,7 +15,7 @@ export const POST = route(async (req) => {
   if (!reply) throw new HttpError(400, "reply_required");
   const goal = typeof body.goal === "string" ? body.goal.slice(0, 300) : undefined;
   const steps = Number.isInteger(body.steps) ? Math.min(Number(body.steps), 50) : undefined;
-  const engine = body.engine === "nebius" || body.engine === "elevenlabs" ? body.engine : "rules";
+  const engine = body.engine === "nebius" || isInteractiveEngine(body.engine) ? body.engine : "rules";
   let source = typeof body.source === "string" && /^(popup|web|sms)$/.test(body.source) ? body.source : "popup";
   const commandId = typeof body.commandId === "string" && body.commandId.length <= 64 ? body.commandId : null;
   if (commandId) {

@@ -60,7 +60,11 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "phone_verified": return "Phone verified for reminders";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
-    case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "elevenlabs" ? " [ElevenLabs]" : d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
+    case "agent_reply": {
+      const engine: unknown = d.engine;
+      const label = engine === "elevenlabs" || engine === "groq" ? ` [${plannerNames[engine]}]` : engine === "rules" ? " [simulated, rule-based]" : "";
+      return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${label}`;
+    }
     default: return e.type;
   }
 }
