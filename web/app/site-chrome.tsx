@@ -21,7 +21,7 @@ export function SiteHeader() {
       <div className="site-width header-inner">
         <Wordmark />
         <nav className="site-nav" aria-label="Main navigation">
-          <Link href="/">Watch the film</Link>
+          <Link href="/#how">How it works</Link>
           <Link href="/setup">Setup</Link>
           <Link href="/privacy">Privacy</Link>
         </nav>

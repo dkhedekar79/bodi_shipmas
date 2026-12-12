@@ -1,8 +1,8 @@
 import type { Viewport } from "next";
-import Spotlight from "./spotlight";
+import Home from "./home";
 
-export const viewport: Viewport = { themeColor: "#f4f7f7" };
+export const viewport: Viewport = { themeColor: "#f7f9f9" };
 
-export default function Home() {
-  return <Spotlight />;
+export default function Page() {
+  return <Home />;
 }
