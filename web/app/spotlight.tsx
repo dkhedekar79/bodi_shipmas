@@ -2,23 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Arrow } from "./site-chrome";
+import OpenStudio from "./open-studio";
 import "./reel.css";
 
 const chapters = [
   "Meet Bodi",
-  "Text Bodi a task",
-  "Vision check-ins",
-  "Nudge or block",
-  "1 · Install Bodi",
-  "2 · Connect your phone",
-  "3 · Send your first task",
-  "4 · Optional Vision",
-  "Get started",
+  "01 · Text it",
+  "02 · The agent",
+  "03 · Motion tracking",
+  "04 · Smart blocking",
+  "05 · It texts you back",
+  "Set up in five minutes",
 ];
 
-const SETUP_CHAPTER = 4;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 function ease(start: number, end: number, value: number) {
@@ -117,7 +115,6 @@ function TypeCue({ children }: { children: React.ReactNode }) {
 
 export default function Spotlight() {
   const film = useScrollFilm();
-  const [copyStatus, setCopyStatus] = useState("");
   function goToChapter(index: number) {
     const reel = film.current;
     const stage = reel?.querySelector<HTMLElement>(".reel-stage");
@@ -125,24 +122,10 @@ export default function Spotlight() {
     const start = reel.getBoundingClientRect().top + window.scrollY;
     window.scrollTo({ top: start + (reel.offsetHeight - stage.offsetHeight) * index / (chapters.length - 1), behavior: "smooth" });
   }
-
-  function goToSetup(event: MouseEvent<HTMLAnchorElement>) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    event.preventDefault();
-    goToChapter(SETUP_CHAPTER);
-  }
-
-  async function copyChromeAddress() {
-    try {
-      await navigator.clipboard.writeText("chrome://extensions");
-      setCopyStatus("Copied");
-    } catch {
-      setCopyStatus("Select the address to copy it.");
-    }
-  }
+  const mark = <Image src="/bodi/brand/brand-mark-small-256.webp" width={42} height={42} alt="" />;
 
   return (
-    <main className="reel" ref={film} id="top" aria-label="Bodi product film">
+    <main className="reel reel-v2" ref={film} id="top" aria-label="Bodi product film">
       <div className="reel-stage" data-chapter="0">
         <div className="reel-backgrounds" aria-hidden="true">
           {chapters.map((chapter, index) => <div className={`reel-background bg-${index}`} key={chapter} />)}
@@ -151,8 +134,8 @@ export default function Spotlight() {
         <div className="reel-hud">
           <a href="#top" className="reel-wordmark" aria-label="Bodi, beginning of the film">bodi<span>.</span></a>
           <div>
-            <a className="reel-setup-link" href="#start-here" onClick={goToSetup}>Skip to setup</a>
-            <Link className="reel-open" href="/focus#start">Open Bodi <Arrow /></Link>
+            <Link className="reel-setup-link" href="/setup">Skip to setup</Link>
+            <OpenStudio className="reel-open">Focus Studio <Arrow /></OpenStudio>
           </div>
         </div>
 
@@ -164,144 +147,115 @@ export default function Spotlight() {
           </div>
           <div className="reel-copy intro-copy">
             <h1><TypeCue>Make room</TypeCue><TypeCue><em>for focus.</em></TypeCue></h1>
-            <p>Text what you need to do. Bodi sets up your work and helps you get back to it when you drift.</p>
+            <p><strong>Bodi is a focus buddy you text.</strong> It sets up your laptop for the task, notices when you drift, and texts you back to work.</p>
+            <ul className="v2-tags">
+              <li>Text to set up</li><li>Agent in Chrome</li><li>On-device motion tracking</li><li>Smart blocking</li>
+            </ul>
           </div>
         </article>
 
-        <article className="reel-shot reel-phone">
+        <article className="reel-shot reel-phone v2-left-art">
           <div className="reel-art phone-art" aria-hidden="true">
             <div className="phone-device">
               <div className="phone-camera" />
-              <div className="phone-contact"><Image src="/bodi/brand/brand-mark-small-256.webp" width={42} height={42} alt="" /> Bodi</div>
-              <div className="phone-message sent">Help me plan 25 minutes for my essay.</div>
-              <div className="phone-message received">I’ve drafted a workspace. Reply READY to open it in Chrome.</div>
-              <div className="phone-message sent">READY</div>
+              <div className="phone-contact">{mark} Bodi</div>
+              <div className="phone-message sent v2-r1">set up my laptop for bio revision, 45 min</div>
+              <div className="v2-typing v2-r2"><i /><i /><i /></div>
+              <div className="phone-message received v2-r3">On it. Opening your notes and Quizlet, starting a 45 min timer and blocking YouTube till 4:15.</div>
             </div>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">TEXT TO SET UP</p>
-            <h2><TypeCue>Text it.</TypeCue><TypeCue><em>Open it.</em></TypeCue></h2>
-            <p>Send one message. Bodi turns it into a timer, useful tabs, and an outline. Reply <strong>READY</strong> to open your workspace in paired Chrome.</p>
+            <p className="reel-overline">01 · TEXT IT</p>
+            <h2><TypeCue>Text Bodi,</TypeCue><TypeCue><em>like a friend.</em></TypeCue></h2>
+            <p>No app to open. Text Bodi what you need to get done, from anywhere, in your own words.</p>
           </div>
         </article>
 
-        <article className="reel-shot reel-vision reel-vision-feature">
-          <div className="reel-art track-art" aria-hidden="true">
-            <div className="track-preview">
-              <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" />
-              <div className="track-corners"><i /><i /><i /><i /></div>
-              <div className="track-point" />
+        <article className="reel-shot reel-agent">
+          <div className="reel-art agent-art" aria-hidden="true">
+            <div className="agent-window">
+              <div className="agent-tabs">
+                <span className="v2-r1">Bio notes</span><span className="v2-r2">Quizlet · Cell respiration</span><span className="v2-r3">Bodi 45:00</span>
+              </div>
+              <div className="agent-page">
+                <div className="agent-outline v2-r2"><b>Plan</b><i /><i /><i /></div>
+                <div className="agent-timer v2-r3">45:00</div>
+              </div>
             </div>
-            <div className="track-caption"><i /> Bodi · Ready to get back to work?</div>
+            <ul className="agent-log">
+              <li className="v2-r1"><b>✓</b> Opened “Bio notes” doc</li>
+              <li className="v2-r2"><b>✓</b> Opened Quizlet: cell respiration</li>
+              <li className="v2-r3"><b>✓</b> Started a 45 min focus timer</li>
+              <li className="v2-r4"><b>✓</b> Blocked youtube.com, tiktok.com</li>
+            </ul>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">VISION CHECK-INS</p>
-            <h2><TypeCue>Drift a little?</TypeCue><TypeCue><em>Bodi checks in.</em></TypeCue></h2>
-            <p>Calibrated Vision notices sustained look-away or likely phone use. It can send a gentle text to your linked phone. Your camera video stays on your computer.</p>
+            <p className="reel-overline">02 · THE AGENT</p>
+            <h2><TypeCue>It sets up</TypeCue><TypeCue><em>your laptop.</em></TypeCue></h2>
+            <p>Bodi’s agent works inside Chrome. From one text it opens the right tabs, writes a plan, starts the timer and blocks what would distract you, before you even sit down.</p>
           </div>
         </article>
 
-        <article className="reel-shot reel-drift">
-          <div className="reel-art drift-art" aria-hidden="true">
-            <div className="drift-tab drift-tab-one"><span>Distracting tab</span><i /><i /><i /></div>
-            <aside className="drift-notice">
-              <Image src="/bodi/brand/brand-mark-small-256.webp" width={50} height={50} alt="" />
-              <div><small>Bodi · check-in</small><strong>Ready to get back to work?</strong></div>
-            </aside>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">DISTRACTION CONTROL</p>
-            <h2><TypeCue>Find your</TypeCue><TypeCue><em>way back.</em></TypeCue></h2>
-            <p>Choose a gentle nudge or block off-task sites. Back to work closes the distracting tab and switches you back to your working tab.</p>
-            <a className="reel-step-action" href="#start-here" onClick={goToSetup}>Set up Bodi <Arrow /></a>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-chrome reel-setup-shot" id="start-here">
-          <div className="reel-art chrome-art" aria-hidden="true">
-            <div className="chrome-sheet">
-              <div className="chrome-address"><i /><i /><i /><span>chrome://extensions</span></div>
-              <div className="chrome-switch"><span>Developer mode</span><i /></div>
-              <div className="chrome-load">Load unpacked <Arrow /></div>
-              <div className="chrome-identity"><Image src="/bodi/brand/brand-mark-small-256.webp" width={55} height={55} alt="" /><span>Bodi</span></div>
+        <article className="reel-shot reel-motion v2-left-art">
+          <div className="reel-art motion-art" aria-hidden="true">
+            <div className="motion-cam">
+              <span className="motion-live">● On-device</span>
+              <div className="motion-head"><i className="eye" /><i className="eye" /><span className="motion-axis" /></div>
+              <div className="motion-gaze" />
+              <div className="motion-phone v2-r3"><span>Phone · 92%</span></div>
             </div>
+            <ul className="motion-chips">
+              <li className="ok">Head · on screen</li>
+              <li className="ok">Eyes · on task</li>
+              <li className="warn v2-r3">Phone · in hand</li>
+            </ul>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">01 / INSTALL</p>
-            <h2><TypeCue>Add Bodi</TypeCue><TypeCue><em>to Chrome.</em></TypeCue></h2>
-            <ol className="reel-step-list">
-              <li><a className="reel-step-action" href="/downloads/bodi-extension.zip" download>Download Bodi <Arrow direction="down" /></a><span>Unzip the downloaded folder.</span></li>
-              <li><strong>Turn on Developer mode.</strong><span className="reel-chrome-address">Open <code>chrome://extensions</code> <button type="button" className="reel-copy-address" onClick={copyChromeAddress} aria-label="Copy Chrome extensions address">{copyStatus === "Copied" ? "Copied" : "Copy"}</button></span><span className="sr-only" role="status">{copyStatus}</span></li>
-              <li><strong>Choose Load unpacked.</strong><span>Select the unzipped Bodi folder.</span></li>
-            </ol>
+            <p className="reel-overline">03 · MOTION TRACKING</p>
+            <h2><TypeCue>It sees</TypeCue><TypeCue><em>when you drift.</em></TypeCue></h2>
+            <p>After a 15-second calibration, Bodi Vision tracks your head angle, your gaze and a phone in your hand. It all runs on your laptop, and video never leaves it.</p>
           </div>
         </article>
 
-        <article className="reel-shot reel-connect reel-setup-shot">
-          <div className="reel-art link-art" aria-hidden="true">
-            <div className="link-frame">
-              <Image src="/bodi/brand/brand-mark-small-256.webp" width={60} height={60} alt="" />
-              <strong>Connect phone</strong>
-              <span>Scan from your phone</span>
-              <div className="link-symbol"><i /><i /><i /></div>
-            </div>
+        <article className="reel-shot reel-block">
+          <div className="reel-art block-art" aria-hidden="true">
+            <div className="block-card ok"><small>youtube.com</small><strong>The Krebs cycle, explained</strong><span>✓ On task · matches “bio revision”</span></div>
+            <div className="block-card bad v2-r2"><small>youtube.com/shorts</small><strong>you won’t believe this…</strong><span>✕ Blocked · off task</span></div>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">02 / CONNECT</p>
-            <h2><TypeCue>Link your</TypeCue><TypeCue><em>phone.</em></TypeCue></h2>
-            <ol className="reel-step-list">
-              <li><strong>Start a session.</strong><span>Open Bodi in Chrome, enter a task, and click Lock in.</span></li>
-              <li><strong>Scan the QR code.</strong><span>Choose Connect phone in the extension.</span></li>
-              <li><strong>Send CONNECT.</strong><span>Open Messages or WhatsApp on your phone.</span></li>
-            </ol>
+            <p className="reel-overline">04 · SMART BLOCKING</p>
+            <h2><TypeCue>Blocks only</TypeCue><TypeCue><em>what’s off-task.</em></TypeCue></h2>
+            <p>Bodi judges the page, not just the site. A lecture on YouTube stays open; Shorts don’t. Choose a gentle nudge or a hard block.</p>
           </div>
         </article>
 
-        <article className="reel-shot reel-connect reel-setup-shot reel-first-text">
-          <div className="reel-art link-art" aria-hidden="true">
-            <div className="link-frame">
-              <span>Your workspace is ready</span>
-              <strong className="reel-ready-sample">READY</strong>
+        <article className="reel-shot reel-phone reel-reply v2-left-art">
+          <div className="reel-art phone-art" aria-hidden="true">
+            <div className="phone-device">
+              <div className="phone-camera" />
+              <div className="phone-contact">{mark} Bodi</div>
+              <div className="phone-message received v2-r1">Phone down? 18 min left on bio revision.</div>
+              <div className="phone-message sent v2-r2">ok ok</div>
+              <div className="phone-message received v2-r3">Nice. Your notes are back up where you left off.</div>
             </div>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">03 / START WORK</p>
-            <h2><TypeCue>Send your</TypeCue><TypeCue><em>first task.</em></TypeCue></h2>
-            <ol className="reel-step-list">
-              <li><strong>Text what you need to do.</strong><span>“Help me plan 25 minutes for my essay.”</span></li>
-              <li><strong>Reply READY.</strong><span>Bodi opens the workspace in Chrome.</span></li>
-            </ol>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-vision reel-setup-shot">
-          <div className="reel-art track-art" aria-hidden="true">
-            <div className="track-preview">
-              <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" />
-              <div className="track-corners"><i /><i /><i /><i /></div>
-              <div className="track-point" />
-            </div>
-            <div className="track-caption"><i /> Calibrate your screen</div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">04 / OPTIONAL VISION</p>
-            <h2><TypeCue>Follow</TypeCue><TypeCue><em>the dot.</em></TypeCue></h2>
-            <ol className="reel-step-list">
-              <li><strong>Open Bodi Vision.</strong><span>Turn on your camera in the Vision tab.</span></li>
-              <li><strong>Calibrate your screen.</strong><span>Follow the dot for about 15 seconds.</span></li>
-              <li><strong>Keep Vision open.</strong><span>Switch back to your work tab.</span></li>
-            </ol>
+            <p className="reel-overline">05 · IT TEXTS YOU BACK</p>
+            <h2><TypeCue>And texts you</TypeCue><TypeCue><em>when you slip.</em></TypeCue></h2>
+            <p>Drift for too long and Bodi texts you with how much time is left. Reply like you would to a friend, and it fixes your setup.</p>
           </div>
         </article>
 
         <article className="reel-shot reel-end">
           <div className="reel-art end-orbit" aria-hidden="true"><i /><i /></div>
           <div className="reel-copy">
-            <h2><TypeCue>Ready to <em>focus?</em></TypeCue></h2>
+            <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
+            <ol className="v2-steps">
+              <li><b>1</b>Add to Chrome</li><li><b>2</b>Calibrate Vision</li><li><b>3</b>Connect your phone</li><li><b>4</b>Lock in</li>
+            </ol>
             <div className="reel-end-links">
-              <Link className="reel-primary" href="/focus#start">Start a session <Arrow /></Link>
-              <a href="#start-here" onClick={goToSetup}>Review the steps <Arrow /></a>
-              <a href="/downloads/bodi-extension.zip" download>Download extension <Arrow direction="down" /></a>
+              <Link className="reel-primary" href="/setup">Start setup <Arrow /></Link>
+              <OpenStudio>Open Focus Studio <Arrow /></OpenStudio>
             </div>
             <Link className="reel-privacy" href="/privacy">Privacy</Link>
           </div>
@@ -317,7 +271,7 @@ export default function Spotlight() {
           <div className="reel-track" aria-hidden="true"><span /></div>
         </div>
       </div>
-      <noscript><style>{".reel,.reel-stage{height:auto!important;position:static!important;overflow:visible!important}.reel .reel-shot{position:relative!important;visibility:visible!important;--enter:1!important;--exit:0!important;min-height:max(660px,100svh)!important;background:var(--shot-bg)!important}.reel-backgrounds,.reel-controls{display:none!important}"}</style></noscript>
+      <noscript><style>{".reel,.reel-stage{height:auto!important;position:static!important;overflow:visible!important}.reel .reel-shot{position:relative!important;visibility:visible!important;--enter:1!important;--exit:0!important;--phase:1!important;min-height:max(660px,100svh)!important;background:var(--shot-bg)!important}.reel-backgrounds,.reel-controls{display:none!important}"}</style></noscript>
     </main>
   );
 }
