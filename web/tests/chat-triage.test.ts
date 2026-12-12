@@ -50,3 +50,20 @@ describe("texting knows the session", () => {
     }
   });
 });
+
+describe("reading the model's answer", () => {
+  it("accepts JSON, JSON in prose or a fence, and plain text", async () => {
+    const { parseTriage } = await import("@/lib/chat-triage");
+    expect(parseTriage('{"act":false,"reply":"Lima!"}')).toEqual({ reply: "Lima!", act: false, control: undefined });
+    expect(parseTriage('Sure:\n```json\n{"act":true,"reply":"on it","control":null}\n```')).toMatchObject({ reply: "on it", act: true });
+    expect(parseTriage("The capital of Peru is Lima.")).toEqual({ reply: "The capital of Peru is Lima.", act: false });
+    expect(parseTriage("{broken")).toBeNull();
+  });
+  it("never answers a random question with a feature list when the AI is down", () => {
+    for (const t of ["what's the capital of peru?", "why is the sky blue", "i love pizza"]) {
+      expect(ruleTriage(t, "History essay").reply).not.toMatch(/set me up|open a powerpoint|I can/i);
+    }
+    const r = ruleTriage("i love pizza", "History essay");
+    expect(r.reply).not.toMatch(/set me up|open a powerpoint|I can/i);
+  });
+});

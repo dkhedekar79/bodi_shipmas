@@ -4,6 +4,7 @@ import "server-only";
 // become a session control; "set me up for my essay" goes to the agent on the laptop.
 import { interactiveProviders, interactiveReply } from "./interactive-providers";
 import { ruleAgentTurn } from "./agent-tools";
+import { recordAi, errorReason } from "./ai-health";
 
 export type Control =
   | { type: "extend"; minutes: number }
@@ -28,11 +29,12 @@ export interface ChatContext {
   conversation?: { from: "them" | "bodi"; text: string }[];
 }
 
-export const TRIAGE_INSTRUCTIONS = `You are Bodi, texting with a student or builder you help stay focused. You're a chill, warm, slightly playful friend who actually knows how their session is going. Replies are short and natural (1-2 sentences, under 220 characters), no corporate phrases, never "I've sent that to your extension", at most one emoji, and never repeat a line from recentMessages or conversation: vary your wording every time.
+export const TRIAGE_INSTRUCTIONS = `You are Bodi, texting with a student or builder you help stay focused. You're a chill, warm, slightly playful friend who actually knows how their session is going. Replies are natural texts: usually 1-2 sentences, longer (up to about 500 characters) only when they ask a real question that needs it, no corporate phrases, never "I've sent that to your extension", at most one emoji, and never repeat a line from recentMessages or conversation: vary your wording every time.
 Context JSON has their message plus live session facts: task, status (active = focusing, break, or ended), minutesLeft, minutesIn, blockMinutes, distractionsThisBlock, lastDistraction, today (focusedMinutes, blocks, breaks, distractions), laptopPaired, and the recent conversation. Use these real numbers; never invent stats.
 Bodi can act on their laptop's Chrome: open apps and sites, make new Docs/Slides/Sheets, set up a study workspace, block distracting sites, start focus timers and breaks, draft emails and calendar events, tidy tabs.
 Decide what this text needs:
 - Small talk, greetings, thanks, feelings, jokes, questions about Bodi: act=false, just reply like a friend (you may suggest one thing you could set up).
+- ANY other question or random message (facts, homework or study help, explaining a concept, advice, recommendations, opinions, quick maths, a joke, "what's the capital of Peru"): act=false and actually answer it, accurately and specifically, like a smart friend would. Never dodge with a list of what Bodi can do. Only mention your features if they literally ask what you can do.
 - Questions about their session ("how long left", "how did I do today", "how many times did I get distracted", "what should I do next"): act=false, answer directly from the context facts. For "what next", give one concrete small step for their task.
 - Session controls, answered with "control" (and act=true):
   - more time on the current block ("add 10 min", "extend", "5 more minutes"): {"type":"extend","minutes":N}
@@ -152,7 +154,13 @@ export function ruleTriage(text: string, ctxOrTask?: ChatContext | string | null
   }
 
   const plan = ruleAgentTurn(t, [], task ?? undefined);
-  if (plan.done) return { reply: plan.reply, act: false, engine: "rules" };
+  // Nothing to do on the laptop and no AI to answer: be honest rather than listing features.
+  if (plan.done) return reply(/\?\s*$|^(what|why|how|who|when|where|which|can|could|should|is|are|do|does|tell me|explain)\b/i.test(t) ? [
+    "good question, my brain's lagging for a sec 😅 ask me again in a minute?", "ooh I want to answer that properly, give me a minute and send it again",
+    "my AI side is napping rn, try me again in a sec 🙏",
+  ] : [
+    "haha fair", "I hear you", task ? `noted! how's ${task} going?` : "noted! what are we working on?", "got it 👍", "say more?",
+  ]);
   return reply(["on it 👍", "got you, doing that now", "say less, setting it up", "on it, give me a sec", "bet, sorting that now", "doing it 🫡"], { act: true });
 }
 
@@ -169,20 +177,36 @@ function validControl(c: unknown, ctx: ChatContext): Control | undefined {
   }
 }
 
+/** Read the model's answer: JSON (even wrapped in prose or a code fence), or plain text treated as a chat reply. */
+export function parseTriage(content: string): { reply: string; act: boolean; control?: unknown } | null {
+  const raw = content.trim();
+  const clean = (r: unknown) => (typeof r === "string" ? r.replace(/\s+/g, " ").trim().slice(0, 600) : "");
+  const start = raw.indexOf("{"), end = raw.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const out = JSON.parse(raw.slice(start, end + 1));
+      const reply = clean(out?.reply);
+      if (reply) return { reply, act: out.act === true, control: out.control };
+    } catch { /* not JSON: fall through */ }
+  }
+  const reply = clean(raw.replace(/^```\w*|```$/g, ""));
+  return reply && !reply.startsWith("{") ? { reply, act: false } : null;
+}
+
 export async function triageText(text: string, context: ChatContext): Promise<Triage> {
   const rules = ruleTriage(text, context);
   for (const provider of interactiveProviders()) {
     try {
       const { content } = await interactiveReply(provider, TRIAGE_INSTRUCTIONS, { message: text, ...context }, "plan");
-      const out = JSON.parse(content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
-      const reply = typeof out?.reply === "string" ? out.reply.replace(/\s+/g, " ").trim().slice(0, 320) : "";
-      if (!reply || typeof out.act !== "boolean") continue;
-      const control = validControl(out.control, context);
+      const parsed = parseTriage(content);
+      if (!parsed) { await recordAi("triage", provider.name, "unparseable reply"); continue; }
+      const control = validControl(parsed.control, context);
+      await recordAi("triage", provider.name, "ok");
       // The rules catch clear controls ("add 10 min", "I'm back") the model missed, so the timer always moves.
       if (!control && rules.control) return rules;
-      return { reply, act: out.act || !!control, engine: provider.name, ...(control && { control }) };
-    } catch {
-      console.warn("triage_provider_fallback", provider.name);
+      return { reply: parsed.reply, act: parsed.act || !!control, engine: provider.name, ...(control && { control }) };
+    } catch (error) {
+      await recordAi("triage", provider.name, errorReason(error));
     }
   }
   return rules;

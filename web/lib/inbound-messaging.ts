@@ -13,6 +13,14 @@ const optOut = /^(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)$/i;
 const ready = /^ready[.!]?$/i;
 const unpaired = "Pair your Chrome extension on the Bodi website, then text READY when you want to queue the workspace.";
 
+/** Welcome series sent when a phone first connects. */
+export const ONBOARDING = [
+  "You’re connected to Bodi 🎉 I’m your focus buddy: I live on your laptop (the Chrome extension) and in your texts.",
+  "Text me like a friend. Things like:\n• \"set me up for my history essay for 45 min\"\n• \"open a powerpoint\" or \"email my teacher\"\n• \"block youtube\"\n• \"how long left?\" or \"how did I do today?\"\nOr ask me anything, I’ll just answer.",
+  "While you focus, Bodi Vision watches on-device (nothing leaves your laptop). I only text you if you’re on your phone or your head’s down for a while. Looking to the side is fine.",
+  "Need a pause? Text \"give me 5\" and I’ll pause your timer and camera, then bring both back. \"add 10 min\" extends, \"I’m back\" resumes, \"I’m done\" ends the session. Text STOP any time to disconnect this phone.",
+];
+
 function commandReply(command: CommandRow): string {
   if (command.type === "agent_task") return "I’ve sent that to your paired Chrome extension. I’ll text you when it replies.";
   if (command.status !== "draft") return "got it, that's already on its way to your laptop 👍";
@@ -92,10 +100,15 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
       return ignored("invalid_invite");
     }
     if (!(await store.hasEvent(linked.session_id, receivedId))) {
-      await sendReply("You’re connected to Bodi. Tell me what you want to revise or work on. Send STOP any time to disconnect.");
+      await sendReply(ONBOARDING[0]);
       await store.insertEvent({
         session_id: linked.session_id, event_id: receivedId, type: "phone_verified", data: { channel }, occurred_at: now,
       });
+      // The rest of the welcome, one short text each, in order. Each has its own idempotency key; a failure just stops the series.
+      for (const [i, line] of ONBOARDING.slice(1).entries()) {
+        const sent = await replyInChat(channel, inbound.chatId, line, `${inbound.eventId ?? receivedId}-welcome-${i + 1}`).catch(() => ({ ok: false }));
+        if (!sent.ok) break;
+      }
     }
     return json({ ok: true, connected: true });
   }

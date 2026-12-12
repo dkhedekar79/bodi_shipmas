@@ -1,3 +1,4 @@
+import { recordAi, errorReason } from "./ai-health";
 import "server-only";
 import { AGENT_SYSTEM_PROMPT, agentTurn, ruleHint, type AgentContext } from "./agent";
 import { MAX_ACTIONS_PER_TURN, MAX_AGENT_STEPS, resultText, summarise, toAction, TOOLS, type AgentStep, type AgentTurn } from "./agent-tools";
@@ -48,9 +49,11 @@ export async function interactiveAgentTurn(goal: string, steps: AgentStep[], con
   for (const provider of providers) {
     try {
       const { content, telemetry } = await interactiveReply(provider, instructions, input, "agent");
-      return { ...parseTurn(content, room, steps), engine: provider.name, simulated: false, telemetry };
-    } catch {
-      console.warn("interactive_agent_provider_fallback", provider.name);
+      const turn = parseTurn(content, room, steps);
+      await recordAi("agent", provider.name, "ok");
+      return { ...turn, engine: provider.name, simulated: false, telemetry };
+    } catch (error) {
+      await recordAi("agent", provider.name, errorReason(error));
     }
   }
 

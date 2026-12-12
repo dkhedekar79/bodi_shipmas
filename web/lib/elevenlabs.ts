@@ -22,7 +22,10 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
     redirect: "error",
     signal,
   });
-  if (!response.ok) throw new Error(`ElevenLabs HTTP ${response.status}`);
+  if (!response.ok) {
+    // 401/403 usually means the key lacks the Agents (convai) permission; 404 means a wrong agent ID.
+    throw new Error(`signed-url HTTP ${response.status}${response.status === 401 || response.status === 403 ? " (key needs Agents access)" : response.status === 404 ? " (agent not found)" : ""}`);
+  }
 
   const data: { signed_url?: unknown } | null = await response.json();
   const url = typeof data?.signed_url === "string" ? URL.parse(data.signed_url) : null;
@@ -46,7 +49,7 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
     }
 
     function abort() {
-      finish(new Error("ElevenLabs conversation timed out"));
+      finish(new Error(`timed out after ${timeoutMs}ms${sent ? " waiting for the reply" : " connecting"}`));
     }
 
     signal.addEventListener("abort", abort, { once: true });
@@ -57,8 +60,9 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
         dynamic_variables: { bodi_instructions: instructions },
       }));
     });
-    socket.addEventListener("error", () => finish(new Error("ElevenLabs conversation failed")));
-    socket.addEventListener("close", () => finish(new Error("ElevenLabs closed before replying")));
+    // The close event that follows an error carries the code and reason, so let it report the failure.
+    socket.addEventListener("error", () => setTimeout(() => finish(new Error("websocket error")), 1500));
+    socket.addEventListener("close", (e) => finish(new Error(`closed before replying (${e.code}${e.reason ? ` ${e.reason}` : ""})`)));
     socket.addEventListener("message", ({ data }) => {
       if (settled || typeof data !== "string") return;
       try {

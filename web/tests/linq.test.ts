@@ -8,6 +8,7 @@ import { POST as agentReply } from "@/app/api/agent/reply/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
 import { POST as postEvent } from "@/app/api/events/route";
 import { sha256 } from "@/lib/auth";
+import { ONBOARDING } from "@/lib/inbound-messaging";
 import { db } from "@/lib/db";
 
 const signingKey = Buffer.alloc(32, 1);
@@ -263,7 +264,9 @@ describe("Linq to Nebius to Chrome", () => {
     expect((await (await send(`CONNECT ${code}`)).json()).connected).toBe(true);
     expect((await db().activePhoneByAddress("whatsapp", "user_opaque"))?.session_id).toBe(session.sessionId);
     expect((await send("Help me revise cell biology")).status).toBe(200);
-    expect(transcript[1]).toMatchObject({ text: "on it, setting up cell bio for you 🧬", key: expect.stringMatching(/^bodi-/) });
+    // CONNECT gets the welcome series (4 texts), then the request is answered.
+    expect(transcript.slice(0, 4).map(m => m.text)).toEqual(ONBOARDING);
+    expect(transcript[4]).toMatchObject({ text: "on it, setting up cell bio for you 🧬", key: expect.stringMatching(/^bodi-/) });
     expect(await session()).toMatchObject([{ type: "agent_task", source: "sms" }]);
   });
 

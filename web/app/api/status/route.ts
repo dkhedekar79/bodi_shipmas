@@ -24,7 +24,9 @@ export const GET = route(async () => {
     messagingChannels: { messages: !!numbers.messages, whatsapp: !!numbers.whatsapp },
     // null = database schema is out of date: re-run web/supabase/schema.sql.
     schemaUpToDate: hits !== null,
-    lastWebhook: hits ? Object.fromEntries(hits.map(h => [h.channel, { at: h.received_at, result: h.result }])) : null,
+    lastWebhook: hits ? Object.fromEntries(hits.filter(h => !h.channel.startsWith("ai:")).map(h => [h.channel, { at: h.received_at, result: h.result }])) : null,
+    // Last AI call per flow: "elevenlabs:ok", or the provider and why it failed (then the rules answered).
+    lastAi: hits ? Object.fromEntries(hits.filter(h => h.channel.startsWith("ai:")).map(h => [h.channel.slice(3), { at: h.received_at, result: h.result }])) : null,
     // Presence only, never values.
     config: {
       linqApiKey: !!process.env.LINQ_API_KEY,
