@@ -19,3 +19,4 @@ footer{display:flex;justify-content:space-between}
 .paircode summary{cursor:pointer;margin-top:10px}
 .outline{margin:10px 0 0 18px;padding:0;color:var(--ink2);font-size:12.5px}
 footer{gap:6px}
+.why{margin-top:8px;font-size:12px}

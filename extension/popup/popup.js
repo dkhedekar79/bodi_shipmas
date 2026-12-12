@@ -27,6 +27,12 @@ async function render() {
     $("breakBtn").disabled = ses.status !== "active";
     $("stopSession").disabled = !(ses.status === "active" || ses.status === "break");
   }
+  const why = p?.session?.status === "active" ? (await bg({ type: "context:why" }))?.data : null;
+  $("why").hidden = !why;
+  if (why) {
+    const v = { on_task: "On task", off_task: "Off task", unsure: "Not sure" }[why.verdict] || why.verdict;
+    $("why").textContent = `This tab (${why.page?.host || "page"}): ${v}${why.reasons?.length ? ` · ${why.reasons.join(" · ")}` : ""}${why.source === "ai" ? " · judged by AI" : ""}`;
+  }
   const vs = s.visionState || "inactive";
   $("vText").textContent = VLABEL[vs] || vs;
   $("vState").dataset.on = String(!!s.visionActive);
