@@ -35,10 +35,12 @@ Entry points: the extension popup's "Ask Bodi" box, the website's Web control "D
 
 ### Enable ElevenLabs
 
-1. Create a private agent in [ElevenLabs](https://elevenlabs.io/app/agents). Enable **Authentication** and **Text only**, and leave **First message** empty. Keep the `conversation_initiation_metadata` and `agent_response` client events enabled. Select an ElevenLabs-provided language model so a separate model provider key is optional.
-2. Set the agent's system prompt to `{{bodi_instructions}}`. If the dashboard asks for a test value, enter `You are Bodi.` The Bodi server supplies the real instructions per request. Publish the agent. [Dynamic variables](https://elevenlabs.io/docs/eleven-agents/customization/personalization/dynamic-variables)
-3. Set `ELEVENLABS_AGENT_ID` to the published agent ID and add a scoped `ELEVENLABS_API_KEY` as a server-only secret. For local use, put both in `.env.local`. For a hosted demo, add both to the Production environment and redeploy. Consider setting a credit quota on the key and zero-day conversation retention for the demo. [API keys](https://elevenlabs.io/docs/overview/administration/workspaces/api-keys) · [Agent privacy](https://elevenlabs.io/docs/eleven-agents/customization/privacy)
-4. Add `GROQ_API_KEY` to enable automatic failover in both directions. Set `BODI_AI_PROVIDER=groq` if you want Groq to go first. Check `GET /api/status` for the preferred provider in `webPlanner` and `chromeAgent`. Run a plan in the web demo and check the provider badge. Then install the updated extension, pair it, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered.
+1. Save an Agents-enabled `ELEVENLABS_API_KEY` in `web/.env.local`, then run `node --env-file=.env.local scripts/setup-elevenlabs.mjs` from `web/`. The command creates or verifies a private, text-only Bodi agent and prints its `ELEVENLABS_AGENT_ID`. The key stays in the local environment file.
+2. In production, set `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY` as server-side variables and redeploy. Also set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` after applying `supabase/schema.sql`. Pairing and agent requests need shared storage on serverless deployments.
+3. Install the updated extension from [the live Bodi site](https://bodi-shipmas.vercel.app/downloads/bodi-extension.zip), pair it to a fresh session, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered. Run a plan in the web demo to verify the other entry point. `GET /api/status` reports the preferred provider in `webPlanner` and `chromeAgent` and reports `database: "supabase"` when shared storage is configured.
+4. To enable automatic failover, add `GROQ_API_KEY`. Set `BODI_AI_PROVIDER=groq` if you want Groq to go first.
+
+For manual setup, [create an ElevenLabs agent](https://elevenlabs.io/app/agents) with **Authentication** and **Text only** enabled and an empty **First message**. Enable the `agent_response` client event and set the system prompt to `{{bodi_instructions}}` with a test value such as `You are Bodi.` Choose a model supplied by ElevenLabs and publish the agent. [Dynamic variables](https://elevenlabs.io/docs/eleven-agents/customization/personalization/dynamic-variables)
 
 ### Run it
 ```bash

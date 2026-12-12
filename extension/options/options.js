@@ -17,7 +17,7 @@ async function render() {
   for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (siteMode || "block");
   const s = (await chrome.runtime.sendMessage({ type: "state" }).catch(() => null))?.data || {};
   const p = s.pairing;
-  $("site").href = s.siteUrl || "https://usebodi.vercel.app";
+  $("site").href = s.siteUrl || "https://bodi-shipmas.vercel.app";
   $("conn").textContent = p ? "Paired" : "Not paired";
   $("ses").textContent = p?.session ? `${p.session.task} · ${p.session.status}` : "–";
   $("unpair").hidden = !p;

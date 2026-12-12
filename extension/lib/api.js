@@ -1,8 +1,8 @@
-// Thin client for the Bodi API contract v1.0 (https://usebodi.vercel.app/api).
+// Thin client for the Bodi API contract v1.0 (https://bodi-shipmas.vercel.app/api).
 // Extension bearer tokens (be_…) come from POST /api/pair and live only in chrome.storage.local.
 
-export const API_BASE = "https://usebodi.vercel.app/api";
-export const SITE_URL = "https://usebodi.vercel.app";
+export const API_BASE = "https://bodi-shipmas.vercel.app/api";
+export const SITE_URL = "https://bodi-shipmas.vercel.app";
 
 export class ApiError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }

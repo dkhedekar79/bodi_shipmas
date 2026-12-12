@@ -54,7 +54,6 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
       if (settled) return;
       socket.send(JSON.stringify({
         type: "conversation_initiation_client_data",
-        conversation_config_override: { conversation: { text_only: true } },
         dynamic_variables: { bodi_instructions: instructions },
       }));
     });

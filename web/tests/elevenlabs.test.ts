@@ -81,7 +81,7 @@ describe("ElevenLabs provider", () => {
     const [url, init] = mock.fetcher.mock.calls[0];
     expect(url.href).toBe("https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=agent_test_assistant");
     expect(init?.headers).toEqual({ "xi-api-key": "test-elevenlabs" });
-    expect(mock.inputs[0]).toMatchObject({ type: "conversation_initiation_client_data", conversation_config_override: { conversation: { text_only: true } } });
+    expect(mock.inputs[0]).toEqual({ type: "conversation_initiation_client_data", dynamic_variables: { bodi_instructions: expect.any(String) } });
     expect(JSON.stringify(mock.inputs)).not.toContain("test-elevenlabs");
     expect(mock.closed).toHaveBeenCalledOnce();
   });

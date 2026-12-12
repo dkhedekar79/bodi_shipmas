@@ -14,8 +14,8 @@ const src = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ext = mkdtempSync(join(tmpdir(), "bodi-ext-"));
 cpSync(src, ext, { recursive: true, filter: (p) => !p.includes("node_modules") });
 const sub = (f, a, b) => writeFileSync(join(ext, f), readFileSync(join(ext, f), "utf8").replaceAll(a, b));
-sub("lib/api.js", "https://usebodi.vercel.app/api", API);
-sub("manifest.json", "https://usebodi.vercel.app", new URL(API).origin);
+sub("lib/api.js", "https://bodi-shipmas.vercel.app/api", API);
+sub("manifest.json", "https://bodi-shipmas.vercel.app", new URL(API).origin);
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "bodi-ctx-")), {
   headless: true, channel: "chromium", ignoreHTTPSErrors: true,

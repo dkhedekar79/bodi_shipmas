@@ -1,7 +1,7 @@
 // The extension's single AI entry point.
 //
 // No AI key ever ships in the extension. All model calls go through the Bodi backend
-// (https://usebodi.vercel.app/api), which holds the key as a server env var
+// (https://bodi-shipmas.vercel.app/api), which holds the key as a server env var
 // (see web/README.md: Nebius Token Factory / AI_API_KEY). When the key is missing, the
 // backend answers with its labelled rule-based planner, so this file works either way.
 //
