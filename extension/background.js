@@ -2,7 +2,8 @@
 // and the bridge that turns Bodi Vision triggers into nudges and backend events.
 // The service worker never touches the camera; Bodi Vision runs in its own extension page.
 import { api, ApiError, SITE_URL } from "./lib/api.js";
-import { planFocus } from "./lib/ai.js";
+import { planFocus, judgePageAI } from "./lib/ai.js";
+import { judgePage, matches as matchList, domainOf } from "./lib/context.js";
 
 const TICK = "bodi-tick";
 const TIMER = "bodi-timer";
@@ -10,7 +11,7 @@ const BLOCKED_PAGE = "blocked/blocked.html";
 const BREAK_MINUTES = 5;
 const VISION_PAGE = "vision/vision.html";
 const DISTRACTION_COOLDOWN_MS = 120_000;
-export const DEFAULT_BLOCKLIST = ["youtube.com", "tiktok.com", "instagram.com", "x.com", "twitter.com", "reddit.com", "facebook.com", "netflix.com", "twitch.tv"];
+
 
 const local = chrome.storage.local;
 const get = async (k) => (await local.get(k))[k];
@@ -18,8 +19,10 @@ const set = (o) => local.set(o);
 
 // ---------- lifecycle ----------
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (!(await get("blocklist"))) await set({ blocklist: DEFAULT_BLOCKLIST });
+  if (!(await get("alwaysBlock"))) await set({ alwaysBlock: [], alwaysAllow: [] });
   if (!(await get("siteMode"))) await set({ siteMode: "block" });
+  if ((await get("smartAI")) === undefined) await set({ smartAI: true });
+  await local.remove("blocklist"); // replaced by context-aware judging + user lists
   await set({ visionActive: false });
   ensureAlarm();
   if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("popup/popup.html?welcome=1") });
@@ -42,7 +45,7 @@ async function pair(code, extra = {}) {
 async function unpair({ remote = true } = {}) {
   const p = await pairing();
   if (p && remote) { try { await api.disconnect(p.token); } catch { /* already revoked or offline */ } }
-  await local.remove(["pairing", "eventQueue", "lastTransition", "allowUntil"]);
+  await local.remove(["pairing", "eventQueue", "lastTransition", "sessionAllow"]);
   chrome.alarms.clear(TIMER);
 }
 
@@ -204,32 +207,92 @@ async function tick() {
   } finally { ticking = false; }
 }
 
-// ---------- browser distraction ----------
-function hostOf(url) { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/^www\./, "") : null; } catch { return null; } }
-function matchDomain(host, list) { return list.find((d) => host === d || host.endsWith("." + d)) || null; }
+// ---------- context-aware sites ----------
+// Pages report what they're about and how they're used (content/context.js); lib/context.js
+// judges them against the task; unclear ones can go to the backend AI (lib/ai.js).
+function hostOf(url) { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? domainOf(u.hostname) : null; } catch { return null; } }
+const tabPages = new Map(); // tabId → [{ key, at }]
+const lastJudgement = new Map(); // tabId → judgement shown in the popup
 
+async function sessionAllow(sessionId) {
+  const a = (await get("sessionAllow")) || {};
+  return a.sessionId === sessionId ? a : { sessionId, pages: [], domains: [] };
+}
+
+// Instant block for the user's always-block list (before the page even loads).
 async function checkTab(tab) {
-  if (!tab?.active || !tab.url) return;
+  if (!tab?.url) return;
   const host = hostOf(tab.url);
   if (!host) return;
   const p = await pairing();
   if (!p || p.session?.status !== "active") return;
-  const domain = matchDomain(host, (await get("blocklist")) || DEFAULT_BLOCKLIST);
-  if (!domain) return;
-  const allow = (await get("allowUntil")) || {};
-  const allowed = (allow[domain] || 0) > Date.now();
-  if (!allowed && ((await get("siteMode")) || "block") === "block") {
-    // Only the domain goes in the URL; the blocked page never sends anything anywhere.
-    chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`${BLOCKED_PAGE}?d=${encodeURIComponent(domain)}`) });
+  const listed = matchList(host, (await get("alwaysBlock")) || []);
+  if (listed && ((await get("siteMode")) || "block") === "block") {
+    await offTask(tab, { host, path: "", url: tab.url }, { verdict: "off_task", reasons: [`${listed} is on your always-block list`], source: "you" }, p);
   }
-  const last = (await get("lastDistraction")) || {};
-  if (Date.now() - (last[domain] || 0) < DISTRACTION_COOLDOWN_MS) return;
-  last[domain] = Date.now(); await set({ lastDistraction: last });
-  await postEvent("browser_distraction", { domain });
-  if (allowed || ((await get("siteMode")) || "block") === "nudge") notify("bodi-drift", "Bodi noticed a detour", `${domain} during “${p.session.task}”. Back to it?`);
 }
-chrome.tabs.onActivated.addListener(async ({ tabId }) => { try { checkTab(await chrome.tabs.get(tabId)); } catch { /* tab gone */ } });
-chrome.tabs.onUpdated.addListener((_id, info, tab) => { if (info.url || info.status === "complete") checkTab(tab); });
+chrome.tabs.onUpdated.addListener((_id, info, tab) => { if (info.url) checkTab(tab); });
+chrome.tabs.onRemoved.addListener((id) => { tabPages.delete(id); lastJudgement.delete(id); });
+
+function behaviourHistory(tabId, key) {
+  const now = Date.now();
+  const list = (tabPages.get(tabId) || []).filter((x) => now - x.at < 3 * 60_000);
+  if (!list.length || list[list.length - 1].key !== key) list.push({ key, at: now });
+  tabPages.set(tabId, list);
+  let short = 0;
+  for (let i = 0; i + 1 < list.length; i++) if (list[i + 1].at - list[i].at < 45_000) short++;
+  return { pagesLast3Min: list.length, shortDwellsLast3Min: short };
+}
+
+async function offTask(tab, page, j, p) {
+  const domain = page.host;
+  const last = (await get("lastDistraction")) || {};
+  if (Date.now() - (last[domain] || 0) >= DISTRACTION_COOLDOWN_MS) {
+    last[domain] = Date.now(); await set({ lastDistraction: last });
+    postEvent("browser_distraction", { domain }); // domain only, never the page
+  }
+  if (((await get("siteMode")) || "block") === "block") {
+    // Reasons and the return URL stay inside this browser (extension page query string).
+    const q = new URLSearchParams({ d: domain, r: JSON.stringify(j.reasons || []).slice(0, 600), u: (page.url || "").slice(0, 500), k: page.path || "" });
+    chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`${BLOCKED_PAGE}?${q}`) });
+    return null;
+  }
+  return "nudge";
+}
+
+async function contextPage(msg, sender) {
+  const tab = sender.tab;
+  const p = await pairing();
+  const ses = p?.session;
+  if (!tab || !ses || ses.status !== "active") return { active: false };
+  const page = { ...msg.page, url: tab.url };
+  if (!page.host) return { active: true };
+  const allow = await sessionAllow(ses.id);
+  const pageKey = `${page.host}${page.path || ""}`;
+  if (allow.pages.includes(pageKey) || matchList(page.host, allow.domains)) { lastJudgement.set(tab.id, { verdict: "on_task", reasons: ["You said this is for your task"], page }); return { active: true }; }
+  const hist = behaviourHistory(tab.id, pageKey);
+  const ctx = { task: ses.task, outline: p.plan?.outline || [], alwaysAllow: (await get("alwaysAllow")) || [], alwaysBlock: (await get("alwaysBlock")) || [] };
+  let j = judgePage(page, { ...msg.behaviour, ...hist }, ctx);
+  if (j.verdict === "unsure" && (await get("smartAI")) !== false) {
+    const ai = await judgePageAI(p.webToken || p.token, { task: ses.task, page: { host: page.host, kind: page.kind, title: page.title, query: page.query, channel: page.channel }, behaviour: { dwellSec: msg.behaviour?.dwellSec, scrollScreensPerMin: msg.behaviour?.scrollScreensPerMin }, rules: j });
+    if (ai) j = { ...j, verdict: ai.verdict, reasons: ai.reason ? [ai.reason, ...j.reasons].slice(0, 4) : j.reasons, source: "ai" };
+  }
+  lastJudgement.set(tab.id, { ...j, page: { host: page.host, title: page.title, kind: page.kind } });
+  const base = { active: true, verdict: j.verdict, reasons: j.reasons, task: ses.task };
+  if (j.verdict === "off_task") return { ...base, show: await offTask(tab, page, j, p) };
+  if (j.verdict === "unsure" && (msg.behaviour?.dwellSec || 0) >= 8) return { ...base, show: "ask" };
+  return base;
+}
+
+async function allowContext({ host, path, scope }) {
+  const p = await pairing();
+  if (!p?.session) return false;
+  const a = await sessionAllow(p.session.id);
+  if (scope === "site") a.domains = [...new Set([...a.domains, domainOf(host)])];
+  else a.pages = [...new Set([...a.pages, `${domainOf(host)}${path || ""}`])].slice(-200);
+  await set({ sessionAllow: a });
+  return true;
+}
 
 // ---------- notifications ----------
 function notify(id, title, message) {
@@ -278,11 +341,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     },
     "vision:trigger": () => visionTrigger(msg),
     "start-session": () => startSession(msg),
-    "allow-site": async () => {
-      const allow = (await get("allowUntil")) || {};
-      allow[msg.domain] = Date.now() + 5 * 60_000;
-      await set({ allowUntil: allow });
-      return true;
+    "context:page": () => contextPage(msg, sender),
+    "context:allow": () => allowContext(msg),
+    "context:back": async () => true,
+    "context:why": async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return tab ? lastJudgement.get(tab.id) || null : null;
     },
     "session-event": () => postEvent(msg.eventType, msg.data || {}).then(async (r) => { await refreshSession(); return r; }),
   };
