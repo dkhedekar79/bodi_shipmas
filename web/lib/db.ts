@@ -3,6 +3,10 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 
 export type Status = "active" | "break" | "completed" | "stopped";
+export type MessagingChannel = "messages" | "whatsapp";
+export type MessagingIdentity = {
+  channel: MessagingChannel; address: string; phone: string | null; chatId: string;
+};
 export interface SessionRow {
   id: string; web_token_hash: string; task: string; duration: number; status: Status;
   started_at: string; ends_at: string; expires_at: string;
@@ -14,6 +18,7 @@ export interface ConnectionRow {
   phone_e164: string | null; verified_at: string | null; consent_at: string | null; revoked_at: string | null;
   last_seen_at: string | null; vision_enabled: boolean;
   verify_code_hash: string | null; verify_expires_at: string | null; verify_attempts: number; created_at: string;
+  messaging_channel: MessagingChannel | null; messaging_address: string | null; messaging_chat_id: string | null;
 }
 export interface EventRow {
   id: string; session_id: string; event_id: string; type: string; data: Record<string, unknown>;
@@ -46,6 +51,10 @@ export interface Store {
   revokeExtensions(sessionId: string, nowIso: string): Promise<void>;
   revokePhoneElsewhere(e164: string, keepId: string, nowIso: string): Promise<void>;
   activePhoneByE164(e164: string): Promise<ConnectionRow | null>;
+  activePhoneByAddress(channel: MessagingChannel, address: string): Promise<ConnectionRow | null>;
+  issuePhoneInvite(sessionId: string, hash: string, expiresAt: string): Promise<void>;
+  claimPhoneInvite(hash: string, identity: MessagingIdentity): Promise<ConnectionRow | null>;
+  clearPhoneInvite(sessionId: string): Promise<void>;
   /** Insert event; returns false on duplicate (session_id,event_id). */
   insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
   hasEvent(sessionId: string, eventId: string): Promise<boolean>;
@@ -107,7 +116,28 @@ class SupaStore implements Store {
   }
   async activePhoneByE164(e164: string) {
     return this.one<ConnectionRow>(await this.sb.from("connections").select().eq("phone_e164", e164).eq("device", "phone")
+      .is("messaging_channel", null).is("revoked_at", null).not("verified_at", "is", null).not("consent_at", "is", null).limit(1));
+  }
+  async activePhoneByAddress(channel: MessagingChannel, address: string) {
+    return this.one<ConnectionRow>(await this.sb.from("connections").select().eq("device", "phone")
+      .eq("messaging_channel", channel).eq("messaging_address", address)
       .is("revoked_at", null).not("verified_at", "is", null).not("consent_at", "is", null).limit(1));
+  }
+  async issuePhoneInvite(sid: string, hash: string, expiresAt: string) {
+    const r = await this.sb.from("phone_invites").upsert({
+      session_id: sid, code_hash: hash, expires_at: expiresAt, connection_id: null,
+    }, { onConflict: "session_id" });
+    if (r.error) throw new Error(r.error.message);
+  }
+  async claimPhoneInvite(hash: string, identity: MessagingIdentity) {
+    return this.one<ConnectionRow>(await this.sb.rpc("claim_phone_invite", {
+      p_hash: hash, p_channel: identity.channel, p_address: identity.address,
+      p_phone: identity.phone, p_chat: identity.chatId,
+    }));
+  }
+  async clearPhoneInvite(sid: string) {
+    const r = await this.sb.from("phone_invites").delete().eq("session_id", sid);
+    if (r.error) throw new Error(r.error.message);
   }
   async insertEvent(r: any) {
     const res = await this.sb.from("events").insert(r);
@@ -153,10 +183,15 @@ class SupaStore implements Store {
 }
 
 // ---------------- In-memory fallback (single instance only; degraded) ----------------
-interface Mem { sessions: Map<string, SessionRow>; conns: Map<string, ConnectionRow>; events: EventRow[]; cmds: Map<string, CommandRow>; }
+type PhoneInvite = { hash: string; expiresAt: string; connectionId: string | null };
+interface Mem {
+  sessions: Map<string, SessionRow>; conns: Map<string, ConnectionRow>; events: EventRow[];
+  cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
+}
 class MemStore implements Store {
   kind = "memory" as const;
   m: Mem = ((globalThis as any).__mem ||= { sessions: new Map(), conns: new Map(), events: [], cmds: new Map() });
+  private phoneInvites = (this.m.phoneInvites ??= new Map());
   private now() { return new Date().toISOString(); }
   async createSession(r: any) { const s = { ...r, id: randomUUID(), created_at: this.now(), last_reminder_at: null, reminder_count: 0 }; this.m.sessions.set(s.id, s); return { ...s }; }
   async sessionByWebHash(h: string) { for (const s of this.m.sessions.values()) if (s.web_token_hash === h) return { ...s }; return null; }
@@ -177,15 +212,49 @@ class MemStore implements Store {
     if (s.last_reminder_at && s.last_reminder_at >= before) return false;
     s.last_reminder_at = now; s.reminder_count++; return true;
   }
-  async insertConnection(r: any) {
-    const c: ConnectionRow = { token_hash: null, phone_e164: null, verified_at: null, consent_at: null, revoked_at: null, last_seen_at: null, vision_enabled: false, verify_code_hash: null, verify_expires_at: null, verify_attempts: 0, ...r, id: randomUUID(), created_at: this.now() };
+  private createConnection(r: Partial<ConnectionRow> & { session_id: string; device: ConnectionRow["device"] }) {
+    const c: ConnectionRow = { token_hash: null, phone_e164: null, verified_at: null, consent_at: null, revoked_at: null, last_seen_at: null, vision_enabled: false, verify_code_hash: null, verify_expires_at: null, verify_attempts: 0, messaging_channel: null, messaging_address: null, messaging_chat_id: null, ...r, id: randomUUID(), created_at: this.now() };
     this.m.conns.set(c.id, c); return { ...c };
+  }
+  async insertConnection(r: Partial<ConnectionRow> & { session_id: string; device: ConnectionRow["device"] }) {
+    return this.createConnection(r);
   }
   async updateConnection(id: string, patch: any) { const c = this.m.conns.get(id); if (c) Object.assign(c, patch); }
   async listConnections(sid: string) { return [...this.m.conns.values()].filter((c) => c.session_id === sid).map((c) => ({ ...c })); }
   async revokeExtensions(sid: string, now: string) { for (const c of this.m.conns.values()) if (c.session_id === sid && c.device === "extension" && !c.revoked_at) { c.revoked_at = now; c.token_hash = null; } }
   async revokePhoneElsewhere(e: string, keep: string, now: string) { for (const c of this.m.conns.values()) if (c.phone_e164 === e && c.device === "phone" && !c.revoked_at && c.id !== keep) c.revoked_at = now; }
-  async activePhoneByE164(e: string) { for (const c of this.m.conns.values()) if (c.phone_e164 === e && c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at) return { ...c }; return null; }
+  async activePhoneByE164(e: string) { for (const c of this.m.conns.values()) if (c.phone_e164 === e && c.device === "phone" && !c.messaging_channel && !c.revoked_at && c.verified_at && c.consent_at) return { ...c }; return null; }
+  async activePhoneByAddress(channel: MessagingChannel, address: string) {
+    const c = [...this.m.conns.values()].find(c => c.device === "phone" && c.messaging_channel === channel &&
+      c.messaging_address === address && !c.revoked_at && c.verified_at && c.consent_at);
+    return c ? { ...c } : null;
+  }
+  async issuePhoneInvite(sid: string, hash: string, expiresAt: string) {
+    this.phoneInvites.set(sid, { hash, expiresAt, connectionId: null });
+  }
+  async claimPhoneInvite(hash: string, identity: MessagingIdentity) {
+    const invited = [...this.phoneInvites].find(([, invite]) => invite.hash === hash);
+    if (!invited) return null;
+    const [sessionId, invite] = invited;
+    const now = this.now();
+    if (invite.expiresAt <= now || (this.m.sessions.get(sessionId)?.expires_at ?? "") <= now) return null;
+    if (invite.connectionId) {
+      const c = this.m.conns.get(invite.connectionId);
+      return c && !c.revoked_at && c.messaging_channel === identity.channel && c.messaging_address === identity.address ? { ...c } : null;
+    }
+    const connection = this.createConnection({
+      session_id: sessionId, device: "phone", phone_e164: identity.phone, consent_at: now, verified_at: now,
+      messaging_channel: identity.channel, messaging_address: identity.address, messaging_chat_id: identity.chatId,
+    });
+    for (const c of this.m.conns.values()) {
+      if (c.id === connection.id || c.device !== "phone" || c.revoked_at) continue;
+      if (c.session_id === sessionId || (identity.phone && c.phone_e164 === identity.phone) ||
+          (c.messaging_channel === identity.channel && c.messaging_address === identity.address)) c.revoked_at = now;
+    }
+    invite.connectionId = connection.id;
+    return connection;
+  }
+  async clearPhoneInvite(sid: string) { this.phoneInvites.delete(sid); }
   async insertEvent(r: any) {
     if (this.m.events.some((e) => e.session_id === r.session_id && e.event_id === r.event_id)) return false;
     this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;

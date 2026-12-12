@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QRCodeCanvas } from "qrcode.react";
 import { api, ApiError, Conns, describe, event, fmt, PlanResponse, PubEvent, PubSession, Status, store, Stored } from "./lib-client";
 import { PlannerBadge } from "./nebius-demo";
 
@@ -167,7 +168,7 @@ function Dashboard({ live, local, now, onStop }: { live: Live | null; local: Loc
         <div className="flex flex-wrap items-center gap-2">
           <Chip label="Browser" on={!!c?.extensionConnected} detail={c?.extensionConnected ? "connected" : c?.extensionPaired ? "paired, not responding" : "not connected"} />
           <Chip label="Vision" on={!!c?.visionEnabled} detail={c?.visionEnabled ? "camera on (local)" : "off"} />
-          <Chip label="Phone" on={!!c?.phoneVerified} detail={c?.phoneVerified ? `verified ••${c.phoneLast4}` : "not connected"} />
+          <Chip label="Phone" on={!!c?.phoneVerified} detail={c?.phoneVerified ? c.phoneChannel === "whatsapp" ? "WhatsApp" : "Messages" : "not connected"} />
         </div>
         <div className="mt-6 text-sm uppercase tracking-wider text-white/50">{statusLabel}</div>
         <div className="text-lg font-semibold">{s.task}</div>
@@ -199,7 +200,7 @@ function Connect({ live, status, onChange }: { live: Live; status: Status | null
     <div className="mt-4 grid gap-4 lg:grid-cols-3">
       <PairCard live={live} onChange={onChange} />
       <WebControl live={live} onChange={onChange} status={status} />
-      <PhoneCard live={live} status={status} onChange={onChange} />
+      <PhoneCard key={live.stored.sessionId} live={live} status={status} onChange={onChange} />
     </div>
   );
 }
@@ -303,6 +304,39 @@ function PhoneCard({ live, status, onChange }: { live: Live; status: Status | nu
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
+  const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [loadingInvite, setLoadingInvite] = useState(false);
+  const requested = useRef(false);
+  const token = live.stored.token;
+  const verified = !!live.conns?.phoneVerified;
+  const qrAvailable = !!(status?.messagingChannels?.messages || status?.messagingChannels?.whatsapp);
+  const createInvite = useCallback(async () => {
+    setNote(null);
+    setLoadingInvite(true);
+    try {
+      const { code, expiresAt } = await api<{ code: string; expiresAt: string }>("/api/phone/invite", { method: "POST", token });
+      const url = new URL("/connect", window.location.origin);
+      url.hash = code;
+      setExpired(false);
+      setInvite({ url: url.href, expiresAt });
+    } catch (error) {
+      setNote((error as Error).message);
+    } finally {
+      setLoadingInvite(false);
+    }
+  }, [token]);
+  useEffect(() => {
+    if (!qrAvailable || live.conns === null || verified || requested.current) return;
+    requested.current = true;
+    void createInvite();
+  }, [qrAvailable, live.conns, verified, createInvite]);
+  useEffect(() => {
+    if (!invite) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, Date.parse(invite.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [invite]);
   const call = async (body: Record<string, unknown>) => {
     setNote(null);
     try { await api("/api/phone", { method: "POST", token: live.stored.token, body }); return true; } catch (e) { setNote((e as Error).message); return false; }
@@ -310,16 +344,39 @@ function PhoneCard({ live, status, onChange }: { live: Live; status: Status | nu
   const c = live.conns;
   return (
     <div className="card space-y-3">
-      <h3 className="font-semibold">Connect phone <span className="text-xs font-normal text-white/50">(optional)</span></h3>
-      {!status?.liveMessaging ? (
+      <h3 className="text-lg">Message Bodi</h3>
+      {c?.phoneVerified ? (
+        <>
+          <p className="text-sm text-mint">{c.phoneChannel === "whatsapp" ? "WhatsApp connected." : "Messages connected."} Text Bodi to plan what you want to work on.</p>
+          <button className="btn-ghost w-full" onClick={async () => {
+            if (await call({ action: "disable" })) {
+              setInvite(null);
+              requested.current = false;
+              onChange();
+            }
+          }}>Disconnect phone</button>
+        </>
+      ) : qrAvailable && !manual ? (
+        <>
+          {invite && !expired ? (
+            <>
+              <p className="text-sm text-ink2">Scan with your phone camera and send the connect message to link this session.</p>
+              <a href={invite.url} aria-label="Open the Bodi phone setup on this device" className="mx-auto block w-fit rounded-xl bg-white p-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+                <QRCodeCanvas value={invite.url} size={168} level="M" marginSize={4} title="Connect your phone to Bodi" />
+              </a>
+              <a className="btn-ghost w-full" href={invite.url}>Open on this device</a>
+            </>
+          ) : (
+            <button className="btn-ghost w-full" disabled={loadingInvite || live.conns === null} onClick={() => void createInvite()}>
+              {loadingInvite ? "Getting your QR code…" : expired ? "Refresh QR code" : "Get QR code"}
+            </button>
+          )}
+          {status?.liveMessaging && <button className="text-xs text-ink2 underline" onClick={() => setManual(true)}>Use phone number instead</button>}
+        </>
+      ) : !status?.liveMessaging ? (
         <>
           <p className="text-sm text-white/70">Live texting isn&apos;t switched on for this public site yet, so reminders appear in your activity feed marked <em>simulated</em> instead of being texted.</p>
           <a className="btn-ghost w-full" href="#demo">Try the simulated text chat</a>
-        </>
-      ) : c?.phoneVerified ? (
-        <>
-          <p className="text-sm text-emerald-200">Reminders go to ••{c.phoneLast4}. Text STOP any time to opt out.</p>
-          <button className="btn-ghost w-full" onClick={async () => { await call({ action: "disable" }); onChange(); }}>Disconnect phone</button>
         </>
       ) : !sent ? (
         <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (await call({ action: "start", phone, consent })) setSent(true); }}>
@@ -336,7 +393,8 @@ function PhoneCard({ live, status, onChange }: { live: Live; status: Status | nu
           <button className="btn-primary w-full">Verify</button>
         </form>
       )}
-      {note && <p className="text-sm text-rose-300">{note}</p>}
+      {manual && qrAvailable && !verified && <button className="text-xs text-ink2 underline" onClick={() => setManual(false)}>Use QR code</button>}
+      {note && <p role="status" className="text-sm text-rose-300">{note}</p>}
     </div>
   );
 }

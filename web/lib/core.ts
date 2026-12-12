@@ -3,7 +3,7 @@ import { randomUUID, createHash } from "crypto";
 import { bearer, sha256 } from "./auth";
 import { db, SessionRow, ConnectionRow, EventRow } from "./db";
 import { HttpError } from "./http";
-import { liveMessaging, send } from "./messaging";
+import { liveMessaging, replyInChat, send, whatsappEnabled } from "./messaging";
 
 export type Role = "web" | "extension";
 export interface Auth { role: Role; session: SessionRow; connection?: ConnectionRow; }
@@ -52,6 +52,7 @@ export function connectionState(conns: ConnectionRow[]) {
     phoneVerified: !!(phone?.verified_at && phone?.consent_at),
     phonePending: !!(phone && !phone.verified_at),
     phoneLast4: phone?.verified_at ? phone.phone_e164?.slice(-4) ?? null : null,
+    phoneChannel: phone?.verified_at ? phone.messaging_channel ?? "messages" : null,
   };
 }
 
@@ -74,11 +75,14 @@ export function uuidFrom(s: string): string {
 export async function notify(sessionId: string, kind: string, text: string) {
   const conns = await db().listConnections(sessionId);
   const phone = conns.find((c) => c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at);
-  if (!phone || !liveMessaging()) {
+  const enabled = phone?.messaging_channel === "whatsapp" ? whatsappEnabled() : liveMessaging();
+  if (!phone || !enabled) {
     await feed(sessionId, "reminder", { kind, text, delivery: "simulated", reason: !phone ? "no_verified_phone" : "live_messaging_off" });
     return;
   }
-  const r = await send(phone.phone_e164!, text);
+  const r = phone.messaging_channel && phone.messaging_chat_id
+    ? await replyInChat(phone.messaging_channel, phone.messaging_chat_id, text)
+    : await send(phone.phone_e164!, text);
   await feed(sessionId, "reminder", { kind, text, delivery: r.ok ? "sent" : "failed", error: r.ok ? undefined : r.error });
 }
 

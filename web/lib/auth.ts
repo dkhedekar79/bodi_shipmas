@@ -32,6 +32,10 @@ export function pairingHash(code: string): string {
   return sha256("pair:" + code.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 }
 
+export function phoneInviteHash(code: string): string {
+  return sha256("phone:" + code.toUpperCase().replaceAll("-", ""));
+}
+
 export function bearer(req: Request): string | null {
   const h = req.headers.get("authorization") || "";
   const m = /^Bearer\s+([A-Za-z0-9_\-]{10,200})$/.exec(h.trim());
