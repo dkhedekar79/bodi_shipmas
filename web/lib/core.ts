@@ -92,18 +92,50 @@ export async function notify(sessionId: string, kind: string, text: string, conn
   await feed(sessionId, "reminder", { kind, text, delivery: r.ok ? "sent" : "failed", error: r.ok ? undefined : r.error });
 }
 
-/** Distraction reminder with atomic cooldown + cap (receipt time). */
-export async function maybeDistractionReminder(s: SessionRow, kind: string, text: string) {
-  if (s.status !== "active") return;
+/** Gap before the next nudge grows while the person keeps ignoring them: 45s, then 2 min, then 5 min. */
+export function nudgeGapSeconds(count: number) {
+  return count < 2 ? REMINDER_COOLDOWN_S : count < 4 ? 120 : 300;
+}
+
+// Three lines per level, picked by count % 3 so the same line never repeats back to back.
+const NUDGES: Record<"drift" | "phone" | "tab", string[][]> = {
+  drift: [
+    ["Still with {task}? Your eyes wandered for a bit.", "Quick check-in: {task}, {mins} min in.", "Looks like you drifted. Back to {task}?"],
+    ["You've been away from {task} for a while. Two minutes to get back?", "{task} is still waiting. Want a 1-minute restart?", "Eyes back on {task}, when you're ready."],
+    ["You've drifted for {mins} min. Want me to end this block and give you a break?", "I'm going to keep checking in. Reply BREAK to pause, or get back to {task}.", "{task} needs you. Text BREAK for a 5 min pause."],
+  ],
+  phone: [
+    ["Phone in hand? {task} can wait two minutes.", "Put the phone down for a bit? You're {mins} min into {task}.", "Quick nudge: back to {task}."],
+    ["Your phone's been up for a bit. Lock it and return to {task}?", "Still on the phone. {task} is {mins} min in and going well.", "Phone down, {task} back up. Two minutes is all it takes."],
+    ["You've been on your phone a while. Reply BREAK for a 5 min pause, or put it away and get back to {task}.", "This is the firmer one: {task} needs you back now.", "I'll keep nudging until you're back on {task}. Or text BREAK."],
+  ],
+  tab: [
+    ["That tab isn't {task}. Want to switch back?", "Off-task page open. {task} is {mins} min in.", "Back to your working tab for {task}?"],
+    ["That's a distraction tab. Close it and go back to {task}?", "Still on the off-task page. Two minutes to switch?", "{task} is where you want to be. Switch tabs?"],
+    ["You've been off task for {mins} min. Close that tab and reply when you're back.", "I'm blocking more if this keeps up. Back to {task} now?", "Last nudge for a while: {task} needs you. Reply BREAK to pause."],
+  ],
+};
+
+function nudgeText(s: SessionRow, count: number, kind: string) {
+  const family = kind === "phone_detected" ? "phone" : kind === "browser_distraction" ? "tab" : "drift";
+  const level = count < 2 ? 0 : count < 4 ? 1 : 2;
+  const mins = Math.max(1, Math.round((Date.now() - Date.parse(s.started_at)) / 60_000));
+  const task = s.task.length > 60 ? `${s.task.slice(0, 57)}…` : s.task;
+  return NUDGES[family][level][count % 3].replace("{task}", task).replace("{mins}", String(mins));
+}
+
+/** Distraction nudge: escalating, varied, backed off while ignored, and silent during a break. */
+export async function maybeDistractionReminder(s: SessionRow, kind: string, _unused?: string) {
+  if (s.status !== "active") return; // no nudges during a break or after the session ends
   const now = new Date();
-  const before = new Date(now.getTime() - REMINDER_COOLDOWN_S * 1000).toISOString();
+  const before = new Date(now.getTime() - nudgeGapSeconds(s.reminder_count) * 1000).toISOString();
   if (await db().claimReminder(s.id, now.toISOString(), before, REMINDER_CAP)) {
-    await notify(s.id, kind, text);
+    await notify(s.id, kind, nudgeText(s, s.reminder_count, kind));
     return;
   }
   // Held back: say why, so the Vision screen shows it instead of silence.
   const reason = s.reminder_count >= REMINDER_CAP ? "cap_reached" : "cooldown";
-  await feed(s.id, "reminder", { kind, text, delivery: "held", reason });
+  await feed(s.id, "reminder", { kind, delivery: "held", reason, waitSeconds: nudgeGapSeconds(s.reminder_count) });
 }
 
 export const BREAK_TEXT = "Focus block complete. Take five minutes for water, a stretch or a walk.";

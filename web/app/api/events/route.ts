@@ -82,13 +82,13 @@ export const POST = route(async (req) => {
       break;
     }
     case "browser_distraction":
-      await maybeDistractionReminder(s, "browser_distraction", `Back to your ${s.task.toLowerCase()}?`);
+      await maybeDistractionReminder(s, "browser_distraction");
       break;
     case "attention_drift":
-      await maybeDistractionReminder(s, type, `Ready to get back to ${s.task}?`);
+      await maybeDistractionReminder(s, type);
       break;
     case "phone_detected":
-      await maybeDistractionReminder(s, type, `Phone down? Ready to get back to ${s.task}?`);
+      await maybeDistractionReminder(s, type);
       break;
     case "break_started": {
       // Transition only if not already on break: guarantees one break reminder per break.

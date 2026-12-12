@@ -137,8 +137,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Linq to Nebius to Chrome", () => {
   it.each([
-    ["attention_drift", "Ready to get back to Current task?"],
-    ["phone_detected", "Phone down? Ready to get back to Current task?"],
+    ["attention_drift", "Still with Current task? Your eyes wandered for a bit."],
+    ["phone_detected", "Phone in hand? Current task can wait two minutes."],
   ])("sends a verified phone a check-in for %s and rate-limits repeat nudges", async (type, text) => {
     vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
     const session = await pairFixture(false);
