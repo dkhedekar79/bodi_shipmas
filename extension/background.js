@@ -67,7 +67,7 @@ async function noteBreak(type, p) {
     const visionWasOn = !!(await get("visionActive"));
     await set({ breakResume: { task: ses.task, minutesLeft, visionWasOn } });
     if (visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
-  } else if (type === "session_stopped" || type === "session_started") await local.remove("breakResume");
+  } else if (type === "session_stopped") await local.remove("breakResume");
 }
 
 async function postEvent(type, data = {}) {
@@ -116,10 +116,30 @@ async function refreshSession() {
   if (!p) return null;
   try {
     const r = await api.session(p.token);
+    const was = p.session?.status;
     await set({ pairing: { ...(await pairing()), session: r.session, connections: r.connections } });
     scheduleTimer(r.session);
+    // However the break ended (timer, text, button, command), bring Bodi Vision back if it was on.
+    if (was === "break" && r.session?.status === "active") await restoreVisionAfterBreak();
     return r.session;
   } catch (e) { await authFailed(e); return p.session; }
+}
+
+/** Turn the camera and monitoring back on after a break, if Vision was on before it. */
+async function restoreVisionAfterBreak() {
+  const back = await get("breakResume");
+  await local.remove("breakResume");
+  if (!back?.visionWasOn) return;
+  const base = chrome.runtime.getURL(VISION_PAGE);
+  const tabs = await chrome.tabs.query({ url: `${base}*` }).catch(() => []);
+  if (tabs.length) {
+    const r = await chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => null);
+    if (r?.ok) return;
+    await chrome.tabs.update(tabs[0].id, { url: `${base}?autostart=1` }).catch(() => {});
+    return;
+  }
+  // No Vision tab (closed during the break): open one in the background and let it start the camera.
+  await chrome.tabs.create({ url: `${base}?autostart=1`, active: false }).catch(() => {});
 }
 
 async function pollCommands() {
@@ -185,7 +205,6 @@ async function advanceTimer() {
     const back = await get("breakResume");
     if (back?.task) {
       await postEvent("session_started", { task: back.task, duration: back.minutesLeft });
-      if (back.visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => openVision());
       notify("bodi-timer", "Break's over", `Back to “${back.task}”? ${back.minutesLeft} minutes on the clock${back.visionWasOn ? ", Bodi Vision is back on" : ""}.`);
     } else {
       await postEvent("break_ended", {});

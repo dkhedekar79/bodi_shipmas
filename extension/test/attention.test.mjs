@@ -87,11 +87,13 @@ test("moderate combined look-down exceeds the calibrated boundary", () => {
   assert.equal(scoreAttention(m({ pitch: z.pitch.max + 4, gazeV: z.gazeV.max + 0.09 }), z).kind, "drift");
 });
 
-test("a large turn qualifies for drift but no face or a quick glance is inconclusive", () => {
+test("turning or looking to the side is never a distraction", () => {
   const z = zone();
-  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 21 }), z, null, false, 1).kind, "drift");
-  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 3 }), z, null, false, 1).kind, null);
-  assert.equal(scoreAttention(null, z, null, false, 1).kind, null);
+  for (const sens of [1, 2, 3]) {
+    assert.equal(scoreAttention(m({ yaw: z.yaw.max + 45 }), z, null, false, sens).kind, null);
+    assert.equal(scoreAttention(m({ gazeH: 0.9 }), z, null, false, sens).kind, null);
+  }
+  assert.equal(scoreAttention(null, z).kind, null, "face out of frame is not a trigger");
 });
 
 test("before calibration a deep look down still counts; a small one doesn't", () => {
@@ -105,12 +107,15 @@ test("face lost with the neck bent counts as looking down", () => {
   assert.equal(scoreAttention(null, null, null, false, 1).kind, null);
 });
 
-test("strict (default): any single clear signal counts", () => {
+test("strict (default): phone or head/neck down counts, sideways does not", () => {
   const z = zone();
-  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 3 }), z).kind, "drift");
-  assert.equal(scoreAttention(m({ gazeV: z.gazeV.max + 0.08 }), z).kind, "drift");
-  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 8 }), z).kind, "drift");
-  assert.equal(scoreAttention(null, z).kind, "drift");
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 4 }), z).kind, "drift");
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 2, gazeV: z.gazeV.max + 0.1 }), z).kind, "drift");
+  assert.equal(scoreAttention(m(), z, null, true).kind, "drift");
+  assert.equal(scoreAttention(null, z, null, true).kind, "drift");
+  assert.equal(scoreAttention(m({ gazeV: z.gazeV.max + 0.08 }), z).kind, null, "eyes down alone is just reading");
+  assert.equal(scoreAttention(m({ yaw: z.yaw.max + 20 }), z).kind, null);
   assert.equal(scoreAttention(m(), z, { score: 0.5, held: false }).kind, "phone");
   assert.equal(scoreAttention(m(), z).kind, null);
 });
+

@@ -101,7 +101,7 @@ function renderRows(s) {
   const vs = s.visionState || "inactive", on = !!s.visionActive;
   const label = { inactive: "Off", monitoring: "Watching", possible_distraction: "Distracted", distraction_detected: "Check-in sent", cooldown: "Watching", paused: "Paused", error: "Needs attention", loading: "Starting" }[vs] || vs;
   tone($("visionIcon"), vs === "error" ? "bad" : on && vs !== "paused" ? "good" : vs === "paused" ? "warn" : "muted");
-  $("visionText").textContent = on || vs === "paused" ? `${label}. Your camera stays on this computer.` : "Off. Optional phone and look-away detection.";
+  $("visionText").textContent = on || vs === "paused" ? `${label}. Your camera stays on this computer.` : "Off. Optional phone and head-down detection.";
   $("visionPause").hidden = !on || vs === "paused";
   $("visionBtn").textContent = vs === "paused" ? "Resume" : on ? "Open" : "Turn on";
   $("visionBtn").className = on || vs === "paused" ? "btn sm" : "btn sm pri";
@@ -159,7 +159,6 @@ $("primary").addEventListener("click", async () => {
     const back = (await chrome.storage.local.get("breakResume")).breakResume;
     if (back?.task) {
       await bg({ type: "session-event", eventType: "session_started", data: { task: back.task, duration: back.minutesLeft } });
-      if ((await chrome.storage.local.get("visionActive")).visionActive === false || back.visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => {});
     } else await bg({ type: "session-event", eventType: "break_ended", data: {} });
   }
   render();

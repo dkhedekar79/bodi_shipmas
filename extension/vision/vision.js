@@ -285,7 +285,7 @@ function renderDetail(s, objects, z) {
   $("sigPhone").textContent = s.phone ? pct(s.phone.score) : "Not seen";
   $("sigHeld").textContent = s.phone ? (s.held ? "Yes" : "No") : "–";
   $("sigReason").textContent = att?.parts
-    ? `${s.kind === "phone" ? "Phone use" : s.kind === "drift" ? "Looking away" : att.label}: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence || 0)}`
+    ? `${s.kind === "phone" ? "Phone use" : s.kind === "drift" ? "Head down" : att.label}: head ${pct(att.parts.head)} + eyes ${pct(att.parts.eyes)} + neck ${pct(att.parts.neck)} + phone ${pct(att.parts.phone)} = ${pct(s.confidence || 0)}`
     : s.reason || "";
   const list = objects.filter((o) => o.score >= 0.3).slice(0, 6);
   $("objects").replaceChildren(...(list.length ? list.map((o) => {
@@ -298,11 +298,11 @@ function renderDetail(s, objects, z) {
 function renderTimer() {
   const slow = settings.sensitivity <= 1;
   const need = Math.max(settings.sustainSeconds, machine.kind === "drift" && slow ? 7 : 0);
-  let p = 0, text = `A check-in fires after ${settings.sustainSeconds}s of phone use or ${slow ? Math.max(settings.sustainSeconds, 7) : settings.sustainSeconds}s of looking away.`;
+  let p = 0, text = `A check-in fires after ${settings.sustainSeconds}s of phone use or ${slow ? Math.max(settings.sustainSeconds, 7) : settings.sustainSeconds}s of head-down.`;
   if (machine.state === STATES.POSSIBLE) {
     const el = (Date.now() - machine.since) / 1000;
     p = Math.min(1, el / need);
-    text = `${machine.kind === "drift" ? "Looking away" : "Phone use"} for ${el.toFixed(1)}s of ${need}s.`;
+    text = `${machine.kind === "drift" ? "Head down" : "Phone use"} for ${el.toFixed(1)}s of ${need}s.`;
   } else if (machine.state === STATES.COOLDOWN || machine.state === STATES.DETECTED) {
     p = 1; text = `Check-in sent. No more for ${machine.cooldownRemaining()}s.`;
   }
@@ -380,7 +380,7 @@ async function onTrigger(ev) {
   $("sendLine").textContent = "Sending check-in to Bodi…";
   const r = await send({ type: "vision:trigger", confidence: ev.confidence, duration: ev.duration, kind: ev.kind, settings: { notify: settings.notify, sendEvents: settings.sendEvents } });
   const d = r?.data || r || {};
-  const what = d.type === "attention_drift" ? "Looking away" : "Phone";
+  const what = d.type === "attention_drift" ? "Head down" : "Phone";
   const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const why = {
     not_paired: "not sent: this extension isn't paired with a Bodi session",
@@ -493,7 +493,7 @@ async function pause() {
   machine.pause();
 }
 async function resume() {
-  if (machine.state !== STATES.PAUSED) return;
+  if (machine.state !== STATES.PAUSED) { if (!machine.running) await start(); return; }
   renderState("loading");
   try { await openCamera(); } catch (e) { const [t, b] = cameraError(e); fail(t, b); return; }
   memory.reset();
