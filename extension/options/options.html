@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bodi settings</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body{max-width:640px;margin:0 auto;padding:32px 24px 64px;display:flex;flex-direction:column;gap:18px}
+    header{display:flex;gap:12px;align-items:center}
+    header h1{font-size:26px;margin-top:4px}
+    .stack{display:flex;flex-direction:column;gap:10px}
+    textarea{min-height:170px}
+    .saved{color:var(--mint);font-size:12.5px}
+    dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13.5px}
+    dt{color:var(--mut)}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="../art/brand-app-icon-256.webp" alt="" width="40" height="40" style="border-radius:10px">
+    <div><span class="eyebrow">Bodi</span><h1>Settings</h1></div>
+  </header>
+
+  <section class="card stack">
+    <span class="label">During a focus block, distracting sites…</span>
+    <label class="choice"><input type="radio" name="mode" value="block"><b>Are blocked</b><span>Bodi shows a “locked in” page. You can still allow a site for 5 minutes.</span></label>
+    <label class="choice"><input type="radio" name="mode" value="nudge"><b>Get a gentle nudge</b><span>The page opens and Bodi sends a reminder.</span></label>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Distraction list</span>
+    <p class="hint">One domain per line. Subdomains count too (youtube.com covers m.youtube.com). Bodi only ever sends the domain, never the page.</p>
+    <textarea class="field mono" id="list" spellcheck="false"></textarea>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn pri sm" id="save">Save list</button>
+      <button class="btn ghost sm" id="reset">Reset to defaults</button>
+      <span class="saved" id="saved" hidden>Saved</span>
+    </div>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Bodi Vision</span>
+    <p class="hint">Optional on-device phone detection with your webcam. Thresholds and tracking options live on the Vision page.</p>
+    <div><button class="btn sm" id="vision">Open Bodi Vision</button></div>
+  </section>
+
+  <section class="card stack">
+    <span class="label">Connection</span>
+    <dl>
+      <dt>Status</dt><dd id="conn">–</dd>
+      <dt>Session</dt><dd id="ses">–</dd>
+      <dt>Backend</dt><dd><a id="site" target="_blank">usebodi.vercel.app</a></dd>
+      <dt>AI</dt><dd>Runs on the Bodi backend. No key is stored in this extension.</dd>
+    </dl>
+    <div><button class="btn danger sm" id="unpair" hidden>Unpair this browser</button></div>
+  </section>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
