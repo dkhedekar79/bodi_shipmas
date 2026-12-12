@@ -5,7 +5,7 @@ import Demo from "./demo";
 import NebiusDemo from "./nebius-demo";
 import { api, Status } from "./lib-client";
 
-const ROT = ["lock in", "start the essay", "put the phone down", "take real breaks", "finish the block"];
+const ROT = ["get work done", "lock in", "put the phone down", "take real breaks", "start the essay"];
 
 function Mood({ m, size, className = "" }: { m: string; size: number; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
@@ -29,7 +29,14 @@ export default function Home() {
   const [status, setStatus] = useState<Status | null>(null);
   const [rot, setRot] = useState(0);
   useEffect(() => { api<Status>("/api/status").then(setStatus).catch(() => setStatus(null)); }, []);
-  useEffect(() => { const t = setInterval(() => setRot((r) => (r + 1) % ROT.length), 2200); return () => clearInterval(t); }, []);
+  const [fading, setFading] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => { setFading(true); setTimeout(() => { setRot((r) => (r + 1) % ROT.length); setFading(false); }, 350); }, 2800);
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    onScroll(); window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { clearInterval(t); window.removeEventListener("scroll", onScroll); };
+  }, []);
 
   const rows: [string, boolean, string][] = [
     ["Guest focus timer, dashboard, activity feed", true, status?.database === "supabase" ? "Live, stored in Supabase" : "Live (temporary in-memory storage)"],
@@ -41,39 +48,42 @@ export default function Home() {
 
   return (
     <main>
-      <header className="fixed inset-x-0 top-0 z-50 bg-[#12161F]/70 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 px-5 py-3.5">
-          <a href="#top" className="inline-flex items-center gap-2 font-serif text-2xl">
+      <header className={`nt-nav${scrolled ? " scrolled" : ""}`}>
+        <div className="nt-nav-in">
+          <a className="nt-logo" href="#top">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/bodi/brand/brand-app-icon-256.webp" width={30} height={30} alt="" className="rounded-lg" />Bodi
+            <img src="/bodi/brand/brand-mark-small-256.webp" width={30} height={30} alt="" />Bodi
           </a>
-          <nav className="hidden gap-6 text-sm text-ink2 sm:flex">
-            <a href="#features" className="hover:text-white">Features</a>
-            <a href="#open-model" className="hover:text-white">Open model</a>
-            <a href="#demo" className="hover:text-white">Demo</a>
-            <a href="#live-vs-sim" className="hover:text-white">What&apos;s live</a>
-            <a href="/privacy" className="hover:text-white">Privacy</a>
+          <nav className="nt-links" aria-label="Sections">
+            <a href="#features">Features</a><a href="#open-model">Open model</a><a href="#demo">Demo</a><a href="/privacy">Privacy</a>
           </nav>
-          <a href="#start" className="btn-primary ml-auto px-4 py-2 text-sm">Start free</a>
+          <div className="nt-nav-r">
+            <a className="nt-btn nt-btn-line nt-btn-sm" href="#start">Try it now</a>
+            <a className="nt-btn nt-btn-sm" href="/downloads/bodi-extension.zip" download>Get the extension</a>
+          </div>
         </div>
       </header>
 
-      <section id="top" className="relative isolate overflow-hidden px-5 pb-16 pt-32 text-center sm:pt-40">
-        <div aria-hidden className="absolute inset-0 -z-10 bg-cover bg-center"
-          style={{ backgroundImage: "linear-gradient(180deg,rgba(18,22,31,.55) 0%,rgba(18,22,31,0) 30%,rgba(18,22,31,.2) 70%,#12161F 100%),url(/hero-night.webp)" }} />
-        <p className="mx-auto mb-6 inline-flex items-center gap-2 rounded-lg bg-[#161B27]/60 px-3 py-1.5 text-sm ring-1 ring-white/15 backdrop-blur">
-          <Mood m="watch" size={18} />Live for Merry Shipmas · no sign-up
-        </p>
-        <h1 className="mx-auto max-w-4xl text-5xl leading-[1.04] sm:text-7xl">
-          <span className="inline-flex items-center gap-3">Bodi <Mood m="focus" size={72} className="inline rounded-2xl bg-white/5 p-1 ring-1 ring-white/10 sm:h-24 sm:w-24" /> helps you</span>
-          <br /><span className="text-accent" aria-live="polite">{ROT[rot]}</span>
-        </h1>
-        <p className="mx-auto mt-6 max-w-xl text-lg text-ink2">Less scrolling. More doing. Bodi is an AI accountability buddy across your browser <em>and</em> your phone: he spots drift, notices when you pick up your phone, calls your breaks, and sets up your work from a text.</p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <a href="#start" className="btn-primary px-6 py-3.5 text-base">Start a focus session</a>
-          <a href="#demo" className="btn-ghost px-6 py-3.5 text-base">Try interactive demo</a>
+      <section className="nt-hero" id="top" aria-labelledby="hero-h">
+        <div className="nt-scene nt-scene-night" aria-hidden="true" />
+        <div className="nt-hero-in">
+          <p className="nt-note">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/bodi/brand/brand-mark-small-256.webp" width={18} height={18} alt="" />Chrome extension, live now
+          </p>
+          <h1 id="hero-h">
+            <span className="nt-h1-row">Bodi <span className="nt-tile" aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/bodi/brand/brand-app-icon-256.webp" width={96} height={96} alt="" />
+            </span> helps you</span>
+            <span className="nt-h1-row nt-rot-row"><span className={`nt-rot${fading ? " out" : ""}`} aria-live="polite">{ROT[rot]}</span></span>
+          </h1>
+          <div className="nt-hero-ctas">
+            <a className="nt-btn nt-btn-lg" href="#start">Start a focus session</a>
+            <a className="nt-btn nt-btn-lg nt-btn-glass" href="/downloads/bodi-extension.zip" download>Download for Chrome</a>
+          </div>
+          <p className="nt-hero-note"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.4l2.6 2.6L12 5.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>Free, no sign-up. The timer works without the extension.</p>
         </div>
-        <p className="mt-4 text-sm text-mut">✓ Free, no account. The timer works on any device; browser monitoring and camera need desktop Chrome.</p>
       </section>
 
       <LiveApp status={status} />
