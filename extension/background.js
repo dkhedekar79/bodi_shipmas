@@ -4,6 +4,8 @@
 import { api, ApiError, SITE_URL } from "./lib/api.js";
 import { planFocus, judgePageAI } from "./lib/ai.js";
 import { judgePage, matches as matchList, domainOf } from "./lib/context.js";
+import { makeTools, fireReminder } from "./lib/tools.js";
+import { runAgent } from "./lib/agent.js";
 
 const TICK = "bodi-tick";
 const TIMER = "bodi-timer";
@@ -29,7 +31,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 chrome.runtime.onStartup.addListener(async () => { await set({ visionActive: false }); ensureAlarm(); });
 function ensureAlarm() { chrome.alarms.create(TICK, { periodInMinutes: 0.5 }); }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === TICK || a.name === TIMER) tick(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === TICK || a.name === TIMER) tick(); else fireReminder(a.name, notify); });
 
 // ---------- pairing ----------
 async function pairing() { return (await get("pairing")) || null; }
@@ -139,6 +141,9 @@ async function runCommand(c) {
     case "stop_focus":
       await postEvent("session_stopped", {});
       break;
+    case "agent_task":
+      await agentTask(String(pl.text || ""), { source: c.source || "web", commandId: c.id });
+      break;
     default:
       throw new Error("unsupported command");
   }
@@ -205,6 +210,57 @@ async function tick() {
     await refreshSession();
     await advanceTimer();
   } finally { ticking = false; }
+}
+
+// ---------- Bodi agent: do what the user asked, with Chrome tools ----------
+// Requests arrive from the popup, the website's control box or a text message (as agent_task commands).
+const pendingConfirms = new Map(); // id → { resolve, windowId }
+async function confirmAction(text, secs = 60) {
+  const id = crypto.randomUUID();
+  const url = chrome.runtime.getURL(`confirm/confirm.html?${new URLSearchParams({ id, text: text.slice(0, 300), secs: String(secs) })}`);
+  return new Promise(async (resolve) => {
+    const done = (ok) => { if (!pendingConfirms.has(id)) return; pendingConfirms.delete(id); clearTimeout(timer); resolve(!!ok); };
+    const timer = setTimeout(() => done(false), (secs + 5) * 1000);
+    pendingConfirms.set(id, { resolve: done, windowId: null });
+    try {
+      const w = await chrome.windows.create({ url, type: "popup", width: 420, height: 240, focused: true });
+      if (pendingConfirms.has(id)) pendingConfirms.get(id).windowId = w.id;
+    } catch { done(false); }
+  });
+}
+chrome.windows.onRemoved.addListener((wid) => { for (const c of pendingConfirms.values()) if (c.windowId === wid) c.resolve(false); });
+
+const agentTools = makeTools({
+  postEvent, notify, refreshSession, pairing, confirm: confirmAction,
+  savePairing: async (patch) => set({ pairing: { ...(await pairing()), ...patch } }),
+});
+
+let agentChain = Promise.resolve();
+/** Run one request through the agent (one at a time) and report the reply. */
+function agentTask(text, { source, commandId = null }) {
+  const run = async () => {
+    const p = await pairing();
+    if (!p) throw new Error("not paired");
+    const goal = text.replace(/\s+/g, " ").trim().slice(0, 1000);
+    if (!goal) throw new Error("empty request");
+    const state = { goal, source, status: "running", steps: [], reply: null, at: new Date().toISOString() };
+    await set({ agentRun: state });
+    let r;
+    try {
+      r = await runAgent(goal, { token: p.token, tools: agentTools, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
+    } catch (e) {
+      await set({ agentRun: { ...state, status: "error", reply: e?.status === 0 ? "Couldn't reach Bodi. Check your connection." : `Something went wrong (${e?.code || e?.message || "error"}).` } });
+      await authFailed(e);
+      throw e;
+    }
+    await set({ agentRun: { ...state, status: "done", steps: r.steps, reply: r.reply, engine: r.engine, simulated: r.simulated } });
+    if (source !== "popup") notify("bodi-agent", "Bodi did it", r.reply.slice(0, 180));
+    try { await api.agentReply(p.token, { reply: r.reply, goal, steps: r.steps.length, engine: r.engine, source, commandId }); } catch { /* feed is best-effort */ }
+    return r;
+  };
+  const next = agentChain.then(run, run);
+  agentChain = next.catch(() => {});
+  return next;
 }
 
 // ---------- context-aware sites ----------
@@ -330,7 +386,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   const handlers = {
     "pair": () => pair(msg.code),
     "unpair": () => unpair(),
-    "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", siteUrl: SITE_URL }),
+    "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
     "open-vision": () => openVision().then(() => true),
     "vision:status": async () => {
@@ -348,6 +404,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return tab ? lastJudgement.get(tab.id) || null : null;
     },
+    "agent:run": () => agentTask(String(msg.text || ""), { source: "popup" }),
+    "agent:confirm": async () => { pendingConfirms.get(msg.id)?.resolve(msg.ok === true); return true; },
     "session-event": () => postEvent(msg.eventType, msg.data || {}).then(async (r) => { await refreshSession(); return r; }),
   };
   const h = handlers[msg?.type];
