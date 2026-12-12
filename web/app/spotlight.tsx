@@ -2,20 +2,23 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { type MouseEvent, useEffect, useRef } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Arrow } from "./site-chrome";
 import "./reel.css";
 
 const chapters = [
   "Meet Bodi",
-  "1 · Install Chrome",
+  "Text Bodi a task",
+  "Vision check-ins",
+  "Nudge or block",
+  "1 · Install Bodi",
   "2 · Connect your phone",
-  "3 · Text a task",
-  "4 · Calibrate Vision",
-  "See a check-in",
+  "3 · Send your first task",
+  "4 · Optional Vision",
   "Get started",
 ];
 
+const SETUP_CHAPTER = 4;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 function ease(start: number, end: number, value: number) {
@@ -44,6 +47,7 @@ function useScrollFilm() {
       if (active !== current) {
         active = current;
         stage.dataset.chapter = String(active);
+        stage.toggleAttribute("data-ended", active === end);
         label.textContent = chapters[active];
       }
       stage.style.setProperty("--progress", String(time / end));
@@ -113,13 +117,28 @@ function TypeCue({ children }: { children: React.ReactNode }) {
 
 export default function Spotlight() {
   const film = useScrollFilm();
-  function goToSetup(event: MouseEvent<HTMLAnchorElement>) {
+  const [copyStatus, setCopyStatus] = useState("");
+  function goToChapter(index: number) {
     const reel = film.current;
     const stage = reel?.querySelector<HTMLElement>(".reel-stage");
-    if (!reel || !stage || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    event.preventDefault();
+    if (!reel || !stage) return;
     const start = reel.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: start + (reel.offsetHeight - stage.offsetHeight) / (chapters.length - 1), behavior: "smooth" });
+    window.scrollTo({ top: start + (reel.offsetHeight - stage.offsetHeight) * index / (chapters.length - 1), behavior: "smooth" });
+  }
+
+  function goToSetup(event: MouseEvent<HTMLAnchorElement>) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    event.preventDefault();
+    goToChapter(SETUP_CHAPTER);
+  }
+
+  async function copyChromeAddress() {
+    try {
+      await navigator.clipboard.writeText("chrome://extensions");
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Select the address to copy it.");
+    }
   }
 
   return (
@@ -132,7 +151,7 @@ export default function Spotlight() {
         <div className="reel-hud">
           <a href="#top" className="reel-wordmark" aria-label="Bodi, beginning of the film">bodi<span>.</span></a>
           <div>
-            <a className="reel-setup-link" href="#start-here" onClick={goToSetup}>Start here</a>
+            <a className="reel-setup-link" href="#start-here" onClick={goToSetup}>Skip to setup</a>
             <Link className="reel-open" href="/focus#start">Open Bodi <Arrow /></Link>
           </div>
         </div>
@@ -149,46 +168,6 @@ export default function Spotlight() {
           </div>
         </article>
 
-        <article className="reel-shot reel-chrome" id="start-here">
-          <div className="reel-art chrome-art" aria-hidden="true">
-            <div className="chrome-sheet">
-              <div className="chrome-address"><i /><i /><i /><span>chrome://extensions</span></div>
-              <div className="chrome-switch"><span>Developer mode</span><i /></div>
-              <div className="chrome-load">Load unpacked <Arrow /></div>
-              <div className="chrome-identity"><Image src="/bodi/brand/brand-mark-small-256.webp" width={55} height={55} alt="" /><span>Bodi</span></div>
-            </div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">01 / INSTALL</p>
-            <h2><TypeCue>Add Bodi</TypeCue><TypeCue><em>to Chrome.</em></TypeCue></h2>
-            <ol>
-              <li><a className="reel-inline" href="/downloads/bodi-extension.zip" download>Download Bodi</a> and unzip the folder.</li>
-              <li>Open <code>chrome://extensions</code> and turn on Developer mode.</li>
-              <li>Choose Load unpacked and select the Bodi folder.</li>
-            </ol>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-connect">
-          <div className="reel-art link-art" aria-hidden="true">
-            <div className="link-frame">
-              <Image src="/bodi/brand/brand-mark-small-256.webp" width={60} height={60} alt="" />
-              <strong>Connect phone</strong>
-              <span>Scan from your phone</span>
-              <div className="link-symbol"><i /><i /><i /></div>
-            </div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">02 / CONNECT</p>
-            <h2><TypeCue>Link your</TypeCue><TypeCue><em>phone.</em></TypeCue></h2>
-            <ol>
-              <li>Open Bodi in Chrome, enter a task, and click Lock in.</li>
-              <li>Choose Connect phone and scan the QR code.</li>
-              <li>Open Messages or WhatsApp and send the connect message.</li>
-            </ol>
-          </div>
-        </article>
-
         <article className="reel-shot reel-phone">
           <div className="reel-art phone-art" aria-hidden="true">
             <div className="phone-device">
@@ -200,29 +179,25 @@ export default function Spotlight() {
             </div>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">03 / START WORK</p>
-            <h2><TypeCue>A text gets</TypeCue><TypeCue><em>you started.</em></TypeCue></h2>
-            <p>Tell Bodi what you’re working on. It drafts a timer, useful tabs, and a short outline. Reply <strong>READY</strong> and Bodi opens the workspace in paired Chrome.</p>
+            <p className="reel-overline">TEXT TO SET UP</p>
+            <h2><TypeCue>Text it.</TypeCue><TypeCue><em>Open it.</em></TypeCue></h2>
+            <p>Send one message. Bodi turns it into a timer, useful tabs, and an outline. Reply <strong>READY</strong> to open your workspace in paired Chrome.</p>
           </div>
         </article>
 
-        <article className="reel-shot reel-vision">
+        <article className="reel-shot reel-vision reel-vision-feature">
           <div className="reel-art track-art" aria-hidden="true">
             <div className="track-preview">
               <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" />
               <div className="track-corners"><i /><i /><i /><i /></div>
               <div className="track-point" />
             </div>
-            <div className="track-caption"><i /> Calibrate your screen</div>
+            <div className="track-caption"><i /> Bodi · Ready to get back to work?</div>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">04 / OPTIONAL VISION</p>
-            <h2><TypeCue>Follow</TypeCue><TypeCue><em>the dot.</em></TypeCue></h2>
-            <ol>
-              <li>Open Bodi Vision in the extension and turn on your camera.</li>
-              <li>Choose Calibrate and follow the dot for about 15 seconds.</li>
-              <li>Keep the Vision tab open as you work. Video stays on this device.</li>
-            </ol>
+            <p className="reel-overline">VISION CHECK-INS</p>
+            <h2><TypeCue>Drift a little?</TypeCue><TypeCue><em>Bodi checks in.</em></TypeCue></h2>
+            <p>Calibrated Vision notices sustained look-away or likely phone use. It can send a gentle text to your linked phone. Your camera video stays on your computer.</p>
           </div>
         </article>
 
@@ -235,9 +210,87 @@ export default function Spotlight() {
             </aside>
           </div>
           <div className="reel-copy">
-            <p className="reel-overline">DURING YOUR FOCUS BLOCK</p>
+            <p className="reel-overline">DISTRACTION CONTROL</p>
             <h2><TypeCue>Find your</TypeCue><TypeCue><em>way back.</em></TypeCue></h2>
-            <p>Vision notices sustained look-away or likely phone use and can text your linked phone. Choose Block it or Just nudge me in Bodi’s Settings. Back to work closes the distracting tab and brings you back to your task.</p>
+            <p>Choose a gentle nudge or block off-task sites. Back to work closes the distracting tab and switches you back to your working tab.</p>
+            <a className="reel-step-action" href="#start-here" onClick={goToSetup}>Set up Bodi <Arrow /></a>
+          </div>
+        </article>
+
+        <article className="reel-shot reel-chrome reel-setup-shot" id="start-here">
+          <div className="reel-art chrome-art" aria-hidden="true">
+            <div className="chrome-sheet">
+              <div className="chrome-address"><i /><i /><i /><span>chrome://extensions</span></div>
+              <div className="chrome-switch"><span>Developer mode</span><i /></div>
+              <div className="chrome-load">Load unpacked <Arrow /></div>
+              <div className="chrome-identity"><Image src="/bodi/brand/brand-mark-small-256.webp" width={55} height={55} alt="" /><span>Bodi</span></div>
+            </div>
+          </div>
+          <div className="reel-copy">
+            <p className="reel-overline">01 / INSTALL</p>
+            <h2><TypeCue>Add Bodi</TypeCue><TypeCue><em>to Chrome.</em></TypeCue></h2>
+            <ol className="reel-step-list">
+              <li><a className="reel-step-action" href="/downloads/bodi-extension.zip" download>Download Bodi <Arrow direction="down" /></a><span>Unzip the downloaded folder.</span></li>
+              <li><strong>Turn on Developer mode.</strong><span className="reel-chrome-address">Open <code>chrome://extensions</code> <button type="button" className="reel-copy-address" onClick={copyChromeAddress} aria-label="Copy Chrome extensions address">{copyStatus === "Copied" ? "Copied" : "Copy"}</button></span><span className="sr-only" role="status">{copyStatus}</span></li>
+              <li><strong>Choose Load unpacked.</strong><span>Select the unzipped Bodi folder.</span></li>
+            </ol>
+          </div>
+        </article>
+
+        <article className="reel-shot reel-connect reel-setup-shot">
+          <div className="reel-art link-art" aria-hidden="true">
+            <div className="link-frame">
+              <Image src="/bodi/brand/brand-mark-small-256.webp" width={60} height={60} alt="" />
+              <strong>Connect phone</strong>
+              <span>Scan from your phone</span>
+              <div className="link-symbol"><i /><i /><i /></div>
+            </div>
+          </div>
+          <div className="reel-copy">
+            <p className="reel-overline">02 / CONNECT</p>
+            <h2><TypeCue>Link your</TypeCue><TypeCue><em>phone.</em></TypeCue></h2>
+            <ol className="reel-step-list">
+              <li><strong>Start a session.</strong><span>Open Bodi in Chrome, enter a task, and click Lock in.</span></li>
+              <li><strong>Scan the QR code.</strong><span>Choose Connect phone in the extension.</span></li>
+              <li><strong>Send CONNECT.</strong><span>Open Messages or WhatsApp on your phone.</span></li>
+            </ol>
+          </div>
+        </article>
+
+        <article className="reel-shot reel-connect reel-setup-shot reel-first-text">
+          <div className="reel-art link-art" aria-hidden="true">
+            <div className="link-frame">
+              <span>Your workspace is ready</span>
+              <strong className="reel-ready-sample">READY</strong>
+            </div>
+          </div>
+          <div className="reel-copy">
+            <p className="reel-overline">03 / START WORK</p>
+            <h2><TypeCue>Send your</TypeCue><TypeCue><em>first task.</em></TypeCue></h2>
+            <ol className="reel-step-list">
+              <li><strong>Text what you need to do.</strong><span>“Help me plan 25 minutes for my essay.”</span></li>
+              <li><strong>Reply READY.</strong><span>Bodi opens the workspace in Chrome.</span></li>
+            </ol>
+          </div>
+        </article>
+
+        <article className="reel-shot reel-vision reel-setup-shot">
+          <div className="reel-art track-art" aria-hidden="true">
+            <div className="track-preview">
+              <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" />
+              <div className="track-corners"><i /><i /><i /><i /></div>
+              <div className="track-point" />
+            </div>
+            <div className="track-caption"><i /> Calibrate your screen</div>
+          </div>
+          <div className="reel-copy">
+            <p className="reel-overline">04 / OPTIONAL VISION</p>
+            <h2><TypeCue>Follow</TypeCue><TypeCue><em>the dot.</em></TypeCue></h2>
+            <ol className="reel-step-list">
+              <li><strong>Open Bodi Vision.</strong><span>Turn on your camera in the Vision tab.</span></li>
+              <li><strong>Calibrate your screen.</strong><span>Follow the dot for about 15 seconds.</span></li>
+              <li><strong>Keep Vision open.</strong><span>Switch back to your work tab.</span></li>
+            </ol>
           </div>
         </article>
 
@@ -255,7 +308,10 @@ export default function Spotlight() {
         </article>
 
         <div className="reel-controls">
-          <span className="reel-scroll">Scroll to play <Arrow direction="down" /></span>
+          <button type="button" className="reel-scroll" onClick={() => {
+            const stage = film.current?.querySelector<HTMLElement>(".reel-stage");
+            goToChapter(Math.min(chapters.length - 1, Number(stage?.dataset.chapter ?? 0) + 1));
+          }}>Next <Arrow direction="down" /></button>
           <a className="reel-replay" href="#top">Replay film <Arrow direction="left" /></a>
           <span className="reel-current">{chapters[0]}</span>
           <div className="reel-track" aria-hidden="true"><span /></div>
