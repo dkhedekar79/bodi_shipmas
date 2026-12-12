@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
-import { verifyWebhook, webhookFailureReason, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
+import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom } from "@/lib/core";
 import { planWeb } from "@/lib/web-planner";
 import { validateCommand } from "@/lib/planner";
@@ -59,11 +59,10 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   };
   const inbound = isMessages ? parseInbound(event) : parseWhatsAppInbound(event);
   if (!inbound) {
-    const envelope = event as { event_type?: string; type?: string } | null;
-    if (envelope?.event_type === "message.received" || envelope?.type === "message.received") {
-      return ignored("unsupported_message");
-    }
-    return json({ ok: true, ignored: true });
+    const type = isMessages ? linqEventType(event) : (event as { type?: string } | null)?.type ?? null;
+    if (type === "message.received") return ignored("unsupported_message");
+    // Name the event type in /api/status (webhook_hits.result) so unexpected deliveries are diagnosable.
+    return ignored(`event:${type ?? "unknown"}`);
   }
   const recipient = messagingNumbers()[channel];
   if (recipient === inbound.address) return ignored("own_line");

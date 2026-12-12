@@ -102,30 +102,52 @@ type WebhookEvent = {
     message?: { id?: string; parts?: LinqTextPart[] };
   };
 };
-const linqId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const whatsappId = /^[a-z\d][a-z\d._:-]{0,179}$/i;
 export type Inbound = MessagingIdentity & { eventId: string; messageId: string; recipient: string | null; text: string };
+/** The event type of a Linq delivery, wherever the envelope keeps it (for logging unrecognised events). */
+export function linqEventType(value: unknown): string | null {
+  const e = unwrapLinq(value);
+  const t = e?.event_type ?? e?.type ?? (typeof e?.event === "string" ? e.event : undefined);
+  return typeof t === "string" ? t.replace(/[^\w.:-]/g, "").slice(0, 60) : null;
+}
+
+type LinqEnvelope = WebhookEvent & { type?: string; event?: unknown; payload?: unknown };
+/** Linq sends the envelope at the top level; tolerate wrappers ({event: …}, {payload: …}, arrays of one). */
+function unwrapLinq(value: unknown): LinqEnvelope | null {
+  let v = Array.isArray(value) && value.length === 1 ? value[0] : value;
+  for (let i = 0; i < 2 && v && typeof v === "object"; i++) {
+    const o = v as LinqEnvelope;
+    if (o.event_type || o.type || o.data) return o;
+    const inner = (o.event && typeof o.event === "object" ? o.event : o.payload) as unknown;
+    if (!inner || typeof inner !== "object") break;
+    v = inner;
+  }
+  return v && typeof v === "object" ? (v as LinqEnvelope) : null;
+}
+
+const linqRef = /^[\w.:-]{1,128}$/;
 export function parseInbound(value: unknown): Inbound | null {
-  const event = value as WebhookEvent | null;
+  const event = unwrapLinq(value);
   const data = event?.data;
-  if (event?.api_version !== "v3" || event.event_type !== "message.received" || !data) return null;
-  const legacy = event.webhook_version === "2025-01-01";
-  if (legacy ? data.is_from_me !== false || data.is_group !== false :
-    event.webhook_version !== "2026-02-03" || data.direction !== "inbound" || data.chat?.is_group !== false) return null;
-  const { event_id } = event;
+  if (!event || !data || linqEventType(event) !== "message.received") return null;
+  // Shape decides the version (2026-02-03: data.parts / data.sender_handle; 2025-01-01: data.message.parts / data.from).
+  const legacy = event.webhook_version === "2025-01-01" || (!Array.isArray(data.parts) && !!data.message);
+  if (legacy ? data.is_from_me === true || data.is_group === true :
+    data.direction === "outbound" || data.chat?.is_group === true || (data.sender_handle as { is_me?: boolean } | undefined)?.is_me === true) return null;
   const chatId = legacy ? data.chat_id : data.chat?.id;
   const id = legacy ? data.message?.id : data.id;
+  const eventId = event.event_id ?? id;
   const from = legacy ? data.from_handle?.handle ?? data.from : data.sender_handle?.handle;
   const parts = legacy ? data.message?.parts : data.parts;
-  if (typeof event_id !== "string" || !linqId.test(event_id) || typeof id !== "string" || !linqId.test(id) ||
-      typeof chatId !== "string" || !linqId.test(chatId) || typeof from !== "string" || !Array.isArray(parts)) return null;
+  if (typeof eventId !== "string" || !linqRef.test(eventId) || typeof id !== "string" || !linqRef.test(id) ||
+      typeof chatId !== "string" || !linqRef.test(chatId) || typeof from !== "string" || !Array.isArray(parts)) return null;
   const phone = toE164(from);
   const address = phone ?? (/^[^\s@]{1,100}@[^\s@]{1,150}$/.test(from) ? from.toLowerCase() : null);
   if (!address) return null;
   const text = parts.map((part) => part?.type === "text" && typeof part.value === "string" ? part.value : "")
     .filter(Boolean).join("\n").trim().slice(0, 1000);
   return text ? {
-    channel: "messages", eventId: event_id, messageId: id, chatId, address, phone, text,
+    channel: "messages", eventId, messageId: id, chatId, address, phone, text,
     recipient: toE164(legacy ? data.recipient_handle?.handle ?? data.recipient_phone : data.chat?.owner_handle?.handle),
   } : null;
 }

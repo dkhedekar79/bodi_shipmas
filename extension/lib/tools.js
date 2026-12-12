@@ -210,7 +210,8 @@ export function makeTools(deps) {
       const r = await deps.postEvent("break_started", { duration: duration ?? 5 });
       if (!r.ok) return { ok: false, error: r.reason || "could not start the break" };
       await deps.refreshSession();
-      return { ok: true, summary: `Started a ${duration ?? 5} minute break.` };
+      const back = (await chrome.storage.local.get("breakResume")).breakResume;
+      return { ok: true, summary: back ? `Started a ${duration ?? 5} minute break. Focus and Bodi Vision are paused and come back on their own after.` : `Started a ${duration ?? 5} minute break.` };
     },
 
     async stop_focus() {

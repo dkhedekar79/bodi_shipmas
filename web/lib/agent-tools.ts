@@ -45,7 +45,7 @@ export const TOOLS: ToolDef[] = [
   { name: "reload_tab", description: "Reload a tab.", parameters: obj({ tabId: S("integer", "Tab id") }, ["tabId"]) },
   { name: "new_window", description: "Open a new browser window with up to 6 URLs, e.g. a clean workspace.", parameters: obj({ urls: S("array", "https:// URLs", { items: { type: "string" }, maxItems: 6 }) }, ["urls"]) },
   { name: "start_focus", description: "Start a Bodi focus timer for a task.", parameters: obj({ task: S("string", "What the user is working on"), duration: S("integer", "Minutes, 1-90") }, ["task", "duration"]) },
-  { name: "start_break", description: "Start a break timer.", parameters: obj({ duration: S("integer", "Minutes, 1-30") }) },
+  { name: "start_break", description: "Give the user a break: pauses their focus block and Bodi Vision (so looking away or at the phone isn't flagged), then restarts focus and Vision automatically when the break ends. Use for 'give me a 5 minute break', 'pause', 'I need a breather'.", parameters: obj({ duration: S("integer", "Minutes, 1-30") }) },
   { name: "stop_focus", description: "Stop the current focus session.", parameters: obj() },
   { name: "set_outline", description: "Show a short checklist / plan of steps in the Bodi popup.", parameters: obj({ items: S("array", "Up to 8 short steps", { items: { type: "string" }, maxItems: 8 }) }, ["items"]) },
   { name: "block_site", description: "Add a site to the user's always-block list so Bodi blocks it during focus.", parameters: obj({ domain: S("string", "e.g. youtube.com") }, ["domain"]) },

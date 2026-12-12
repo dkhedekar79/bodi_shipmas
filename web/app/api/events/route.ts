@@ -78,7 +78,10 @@ export const POST = route(async (req) => {
   switch (type) {
     case "session_started": {
       const d = data as { task: string; duration: number };
+      const backFromBreak = s.status === "break";
       await set({ task: d.task, duration: d.duration, status: "active", started_at: now, ends_at: new Date(nowMs + d.duration * 60_000).toISOString(), last_reminder_at: null, reminder_count: 0 });
+      // A break the user asked for mid-block ends with focus restarting: say so once.
+      if (backFromBreak) await notify(s.id, "break_over", `Break's over. Back to ${d.task}? Your timer is running again (${d.duration} min).`);
       break;
     }
     case "browser_distraction":
@@ -92,8 +95,11 @@ export const POST = route(async (req) => {
       break;
     case "break_started": {
       // Transition only if not already on break: guarantees one break reminder per break.
+      // A break the user asks for mid-block (text, popup, agent) needs no extra text: they asked for it
+      // and the agent already replies. Only a block that ran to its end gets the break reminder.
+      const midBlock = s.status === "active" && Date.parse(s.ends_at) - nowMs > 60_000;
       const updated = await set({ status: "break", ends_at: new Date(nowMs + (data.duration as number) * 60_000).toISOString() }, "break");
-      if (updated) await notify(s.id, "break", BREAK_TEXT);
+      if (updated && !midBlock) await notify(s.id, "break", BREAK_TEXT);
       break;
     }
     case "break_ended":

@@ -58,9 +58,22 @@ async function authFailed(e) {
 }
 
 // ---------- events (with a small retry queue; server dedupes by eventId) ----------
+// A break asked for mid-block (text, popup, agent) pauses Vision and remembers the block, so focus and
+// Vision come back on their own when the break ends. A block that simply ran out ends normally.
+async function noteBreak(type, p) {
+  const ses = p?.session;
+  if (type === "break_started" && ses?.status === "active" && ses.endsAt && Date.parse(ses.endsAt) - Date.now() > 60_000) {
+    const minutesLeft = Math.min(90, Math.max(1, Math.round((Date.parse(ses.endsAt) - Date.now()) / 60_000)));
+    const visionWasOn = !!(await get("visionActive"));
+    await set({ breakResume: { task: ses.task, minutesLeft, visionWasOn } });
+    if (visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
+  } else if (type === "session_stopped" || type === "session_started") await local.remove("breakResume");
+}
+
 async function postEvent(type, data = {}) {
   const p = await pairing();
   if (!p) return { ok: false, reason: "not_paired" };
+  await noteBreak(type, p);
   const ev = { eventId: crypto.randomUUID(), type, data, occurredAt: new Date().toISOString() };
   try {
     await api.event(p.token, ev.type, ev.data, ev.eventId, ev.occurredAt);
@@ -169,8 +182,15 @@ async function advanceTimer() {
     notify("bodi-timer", "Focus block complete", `Nice work on “${ses.task}”. Take ${BREAK_MINUTES} minutes: water, stretch, walk.`);
   } else if (ses.status === "break") {
     await set({ lastTransition: key });
-    await postEvent("break_ended", {});
-    notify("bodi-timer", "Break's over", "Session complete. Start another block from the Bodi popup when you're ready.");
+    const back = await get("breakResume");
+    if (back?.task) {
+      await postEvent("session_started", { task: back.task, duration: back.minutesLeft });
+      if (back.visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => openVision());
+      notify("bodi-timer", "Break's over", `Back to “${back.task}”? ${back.minutesLeft} minutes on the clock${back.visionWasOn ? ", Bodi Vision is back on" : ""}.`);
+    } else {
+      await postEvent("break_ended", {});
+      notify("bodi-timer", "Break's over", "Session complete. Start another block from the Bodi popup when you're ready.");
+    }
   } else return;
   await refreshSession();
 }
@@ -403,6 +423,8 @@ const openVision = (opener) => openOwnTab(VISION_PAGE, opener);
 const openStudio = (opener) => openOwnTab(STUDIO_PAGE, opener);
 
 async function visionTrigger(msg) {
+  const ses = (await pairing())?.session;
+  if (ses && ses.status !== "active") return { ok: false, reason: `session is ${ses.status}`, type: msg.kind === "drift" ? "attention_drift" : "phone_detected" };
   const settings = msg.settings || {};
   const confidence = Math.min(1, Math.max(0, Number(msg.confidence) || 0));
   const duration = Math.min(3600, Math.max(0, Math.round(Number(msg.duration) || 0)));

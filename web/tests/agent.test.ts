@@ -199,3 +199,10 @@ describe("smarter intents (rule agent)", () => {
     expect(JSON.parse(msgs[1].content as string).ruleHint).toEqual([{ tool: "new_document", args: { kind: "slides" } }]);
   });
 });
+
+describe("breaks by text", () => {
+  it.each([["give me a 5 minute break", 5], ["can I take a 10 min break", 10], ["I need a break", 5]])("%s → start_break %i", (goal, duration) => {
+    const t = ruleAgentTurn(goal, []);
+    expect(t.done ? [] : t.actions.map((a) => [a.name, a.args])).toEqual([["start_break", { duration }]]);
+  });
+});
