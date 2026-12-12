@@ -1,5 +1,5 @@
 // Pure, client-safe command schema, validation and rule-based planner.
-export type CommandType = "setup_workspace" | "start_focus" | "start_break" | "stop_focus";
+export type CommandType = "setup_workspace" | "start_focus" | "start_break" | "stop_focus" | "agent_task";
 export interface Command { type: CommandType; payload: Record<string, unknown>; }
 export type PlanResult = { ok: true; command: Command } | { ok: false; clarification: string };
 
@@ -44,6 +44,11 @@ export function validateCommand(type: unknown, payload: unknown): Command {
     }
     case "start_break": return { type, payload: { duration: dur(p.duration ?? 5, 1, 30) } };
     case "stop_focus": return { type, payload: {} };
+    case "agent_task": {
+      // Free-form request for the Bodi agent; the paired extension runs the tool loop (see lib/agent.ts).
+      const text = cleanText(p.text, 1000); if (!text) throw "text required";
+      return { type, payload: { text } };
+    }
     default: throw "unsupported command type";
   }
 }

@@ -50,7 +50,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "session_completed": return "Focus block complete";
     case "session_stopped": return "Session stopped";
     case "command_executed": return "Extension ran a command";
-    case "command_queued": return `Command queued: ${d.type} (via ${d.source === "sms" ? "text" : "web control"})`;
+    case "command_queued": return d.type === "agent_task" ? `Request sent to your laptop (via ${d.source === "sms" ? "text" : "web control"})` : `Command queued: ${d.type} (via ${d.source === "sms" ? "text" : "web control"})`;
     case "command_acked": return `Command ${d.type} ${d.status}${d.error ? `: ${d.error}` : ""}`;
     case "reminder": return `Reminder ${d.delivery === "sent" ? "texted" : d.delivery === "failed" ? "failed to send" : "(simulated, not texted)"}: "${d.text}"`;
     case "extension_paired": return "Browser extension paired";
@@ -58,6 +58,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "phone_verified": return "Phone verified for reminders";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
+    case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
     default: return e.type;
   }
 }

@@ -20,3 +20,11 @@ footer{display:flex;justify-content:space-between}
 .outline{margin:10px 0 0 18px;padding:0;color:var(--ink2);font-size:12.5px}
 footer{gap:6px}
 .why{margin-top:8px;font-size:12px}
+
+.ask{margin-top:12px}
+.askrow{display:flex;gap:8px}
+.askrow .field{flex:1;min-width:0}
+.agent{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.agent p{margin:0;line-height:1.45}
+.steps{margin:0;padding-left:18px;font-size:12.5px;color:#C9CDD6}
+.steps li.bad{color:#F3A5A5}

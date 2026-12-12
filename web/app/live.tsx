@@ -272,6 +272,13 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
     } catch (e) { setNote((e as Error).message); }
     setBusy(false);
   };
+  // Agent mode: send the request as-is; the extension's agent works out the steps and reports back in the feed.
+  const doIt = async () => {
+    setBusy(true); setNote(null); setProposal(null); setMeta(null);
+    try { await api("/api/commands", { method: "POST", token: live.stored.token, body: { type: "agent_task", payload: { text } } }); setNote("Sent to Bodi on your laptop. It picks it up within about 30 seconds and the result appears in your activity feed."); setText(""); onChange(); }
+    catch (e) { setNote((e as Error).message); }
+    setBusy(false);
+  };
   const queue = async () => {
     if (!proposal) return;
     setBusy(true);
@@ -281,12 +288,16 @@ function WebControl({ live, onChange, status }: { live: Live; onChange: () => vo
   };
   return (
     <div className="card space-y-3">
-      <h3 className="flex items-center justify-between">Plan from text <span className="label-live">Live</span></h3>
-      <p className="text-sm text-ink2">Describe the next block. Bodi plans the tabs and timer and sends them to your paired extension.</p>
+      <h3 className="flex items-center justify-between">Control your browser <span className="label-live">Live</span></h3>
+      <p className="text-sm text-ink2">Ask for anything in Chrome: open sites, start a Google Doc, group or close tabs, block sites, set timers. <strong className="font-semibold text-foreground">Do it</strong> runs it on your paired laptop. <strong className="font-semibold text-foreground">Plan</strong> previews a single focus workspace.</p>
       <p className="text-xs text-mut">Planner: {status?.aiPlanner === "nebius" ? "open model on Nebius" : "rule-based (Nebius not configured)"}</p>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
-        <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Start my history essay for 25 minutes" />
-        <button className="btn-ghost" disabled={busy || !text.trim()}>Plan</button>
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) planIt(); }}>
+        <input className="input" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} placeholder="Close YouTube, open a new doc and block reddit for 45 min" />
+        <div className="flex gap-2">
+          <button type="button" className="btn-primary flex-1" disabled={busy || !text.trim() || !paired} onClick={doIt} title={paired ? "" : "Pair the extension first"}>Do it</button>
+          <button className="btn-ghost flex-1" disabled={busy || !text.trim()}>Plan</button>
+        </div>
+        {!paired && <p className="text-xs text-mut">Pair the extension to use Do it.</p>}
       </form>
       {proposal && (
         <div className="rounded-lg border border-accent/30 bg-accent/[.06] p-3 text-sm">
