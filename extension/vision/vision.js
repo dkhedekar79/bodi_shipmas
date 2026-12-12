@@ -1,8 +1,26 @@
 // Bodi Vision page: camera, local MediaPipe inference, calibration, overlay, and UI.
 // Everything runs on-device. Frames are processed in memory and dropped; nothing is stored or uploaded.
 import { FilesetResolver, ObjectDetector, PoseLandmarker, HandLandmarker, FaceLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
-import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, isPhone } from "./engine.js";
+import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, isPhone, penGrip } from "./engine.js";
 import { faceMetrics, CalibrationRecorder, provisionalZone } from "./attention.js";
+import { CROP, cropFor, toGray, findPen, penDetection } from "./pen.js";
+
+// Pen finder: scales a crop around each hand to CROP×CROP and looks for a stick through the pinch.
+const penCanvas = new OffscreenCanvas(CROP, CROP);
+const penCtx = penCanvas.getContext("2d", { willReadFrequently: true });
+function findPens(frame, w, h, hands) {
+  const out = [];
+  for (const hand of hands) {
+    const g = penGrip(hand, true);
+    if (!g || g.tip.y < 0.4) continue;
+    const crop = cropFor(hand, w, h), k = CROP / crop.side;
+    penCtx.drawImage(frame, crop.sx, crop.sy, crop.side, crop.side, 0, 0, CROP, CROP);
+    const gray = toGray(penCtx.getImageData(0, 0, CROP, CROP).data);
+    const pen = findPen(gray, hand.map((p) => ({ x: (p.x * w - crop.sx) * k, y: (p.y * h - crop.sy) * k })));
+    if (pen) out.push(penDetection(pen, crop, w, h));
+  }
+  return out;
+}
 
 const $ = (id) => document.getElementById(id);
 const url = (p) => chrome.runtime.getURL(p);
@@ -181,7 +199,7 @@ async function step() {
       lastDetectAt = ts;
       lastObjects = detector.detectForVideo(frame, ts).detections.map((d) => normaliseDetection(d, w, h)).filter(Boolean);
     }
-    const objects = lastObjects;
+    let objects = lastObjects;
     const phoneSeen = objects.some((o) => isPhone(o) && o.score >= settings.confidence);
     let pose = null, hands = [];
     if (settings.usePose) {
@@ -195,6 +213,7 @@ async function step() {
       lastHandsAt = ts;
       hands = (await ensureHands()).detectForVideo(frame, ts).landmarks || [];
     }
+    if (hands.length) { const pens = findPens(frame, w, h, hands); if (pens.length) objects = [...objects, ...pens]; }
 
     if (calib) calib.onFace(face);
 
@@ -251,10 +270,10 @@ function draw(objects, pose, hands, faceLms, signal) {
     }
   }
   for (const o of objects) {
-    const phone = isPhone(o), strong = phone && o.score >= settings.confidence;
-    if (!phone && o.score < 0.5) continue;
+    const phone = isPhone(o), strong = phone && o.score >= settings.confidence, pen = o.label === "pen";
+    if (!phone && !pen && o.score < 0.5) continue;
     ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = strong ? "#F0A59A" : phone ? "#F4D58D" : "rgba(139,227,240,.45)";
+    ctx.strokeStyle = pen ? "#8FE0B9" : strong ? "#F0A59A" : phone ? "#F4D58D" : "rgba(139,227,240,.45)";
     const x = X(o.box.x + o.box.w), y = Y(o.box.y), w = o.box.w * W, h = o.box.h * H;
     ctx.strokeRect(x, y, w, h);
     const label = `${o.label} ${pct(o.score)}`;

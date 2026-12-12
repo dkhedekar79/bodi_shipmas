@@ -111,7 +111,7 @@ const GRIP_MIN_FRAMES = 2;
 const WRITING_HOLD_MS = 4000; // stay in "writing" this long after the grip was last seen
 const TABLET_AREA = 0.07; // a "phone" box bigger than this fraction of the frame is a tablet or page
 const SURFACE_LABELS = /^(book|laptop|tv|keyboard)$/i; // things you write on or beside
-const PEN_LIKE = /^(toothbrush|knife|scissors|fork|spoon)$/i; // COCO has no pen; these are its usual mislabels
+const PEN_LIKE = /^(pen|toothbrush|knife|scissors|fork|spoon)$/i; // "pen" comes from pen.js; COCO itself has no pen, these are its usual mislabels
 
 /**
  * Pen grip from 21 hand landmarks: thumb and index tips pinched together with the middle
@@ -119,7 +119,7 @@ const PEN_LIKE = /^(toothbrush|knife|scissors|fork|spoon)$/i; // COCO has no pen
  * thumb across the screen, so it doesn't pass.
  * Returns { tip, size } (tip = where the pen meets the page) or null.
  */
-export function penGrip(hand) {
+export function penGrip(hand, loose = false) {
   if (!hand || hand.length < 21) return null;
   const w = hand[0], thumb = hand[4], index = hand[8], middle = hand[12], ring = hand[16], pinky = hand[20];
   const size = dist(w, hand[9]);
@@ -127,7 +127,8 @@ export function penGrip(hand) {
   const pinch = dist(thumb, index) / size;
   const tripod = dist(middle, index) / size;
   const ringCurl = dist(ring, w) / size, pinkyCurl = dist(pinky, w) / size;
-  if (pinch > 0.5 || tripod > 0.75 || ringCurl > 1.5 || pinkyCurl > 1.4) return null;
+  // loose: just a rough pinch, used to look for a pen (and accepted when one is found).
+  if (loose ? pinch > 0.85 || tripod > 1.1 : pinch > 0.5 || tripod > 0.75 || ringCurl > 1.5 || pinkyCurl > 1.4) return null;
   return { tip: mid(thumb, index), size, hand };
 }
 
@@ -137,7 +138,13 @@ export function penGrip(hand) {
  * A page, notebook or tablet under the hand, or a pen-like object in it, confirms it faster.
  */
 export function detectWriting(hands, objects, t, mem) {
-  const grips = (hands || []).map(penGrip).filter((g) => g && g.tip.y >= 0.4);
+  const low = (g) => g && g.tip.y >= 0.4;
+  const pens = objects.filter((o) => o.label === "pen");
+  const strict = (hands || []).map((h) => penGrip(h)).filter(low);
+  // A seen pen also accepts a rougher grip (people hold pens all sorts of ways).
+  const loose = (hands || []).filter((h) => !strict.some((g) => g.hand === h)).map((h) => penGrip(h, true))
+    .filter((g) => low(g) && pens.some((p) => nearBox([g.tip], p.box, 0.5)));
+  const grips = [...strict, ...loose];
   const surface = objects.find((o) => (SURFACE_LABELS.test(o.label) || (isPhone(o) && o.box.w * o.box.h >= TABLET_AREA)) && o.score >= 0.3 && grips.some((g) => nearBox([g.tip], o.box, 0.25)));
   const pen = objects.find((o) => PEN_LIKE.test(o.label) && o.score >= 0.3 && grips.some((g) => nearBox([g.tip], o.box, 0.5)));
   if (grips.length) mem.gripSeen.push(t);
