@@ -1,0 +1,182 @@
+import "server-only";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { randomUUID } from "crypto";
+
+export type Status = "active" | "break" | "completed" | "stopped";
+export interface SessionRow {
+  id: string; web_token_hash: string; task: string; duration: number; status: Status;
+  started_at: string; ends_at: string; expires_at: string;
+  pairing_hash: string | null; pairing_expires_at: string | null; pairing_used_at: string | null;
+  last_reminder_at: string | null; reminder_count: number; created_at: string;
+}
+export interface ConnectionRow {
+  id: string; session_id: string; device: "extension" | "phone"; token_hash: string | null;
+  phone_e164: string | null; verified_at: string | null; consent_at: string | null; revoked_at: string | null;
+  last_seen_at: string | null; vision_enabled: boolean;
+  verify_code_hash: string | null; verify_expires_at: string | null; verify_attempts: number; created_at: string;
+}
+export interface EventRow {
+  id: string; session_id: string; event_id: string; type: string; data: Record<string, unknown>;
+  occurred_at: string; created_at: string;
+}
+export interface CommandRow {
+  id: string; session_id: string; type: string; payload: Record<string, unknown>;
+  status: "pending" | "executed" | "failed"; source: string; created_at: string; expires_at: string;
+  acked_at: string | null; error: string | null; provider_message_id: string | null;
+}
+
+export interface Store {
+  kind: "supabase" | "memory";
+  createSession(r: Omit<SessionRow, "id" | "created_at" | "last_reminder_at" | "reminder_count">): Promise<SessionRow>;
+  sessionByWebHash(h: string): Promise<SessionRow | null>;
+  sessionById(id: string): Promise<SessionRow | null>;
+  connectionByTokenHash(h: string): Promise<ConnectionRow | null>;
+  /** Atomically consume an unused, unexpired pairing code. */
+  consumePairing(h: string, nowIso: string): Promise<SessionRow | null>;
+  rotatePairing(sessionId: string, h: string, expiresIso: string): Promise<void>;
+  /** Update session; when notStatus given, only if current status differs. Returns updated row or null. */
+  updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status): Promise<SessionRow | null>;
+  /** Atomic reminder claim: cooldown + cap. */
+  claimReminder(id: string, nowIso: string, cooldownBeforeIso: string, cap: number): Promise<boolean>;
+  insertConnection(r: Partial<ConnectionRow> & { session_id: string; device: ConnectionRow["device"] }): Promise<ConnectionRow>;
+  updateConnection(id: string, patch: Partial<ConnectionRow>): Promise<void>;
+  listConnections(sessionId: string): Promise<ConnectionRow[]>;
+  revokeExtensions(sessionId: string, nowIso: string): Promise<void>;
+  revokePhoneElsewhere(e164: string, keepId: string, nowIso: string): Promise<void>;
+  activePhoneByE164(e164: string): Promise<ConnectionRow | null>;
+  /** Insert event; returns false on duplicate (session_id,event_id). */
+  insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
+  listEvents(sessionId: string, limit: number): Promise<EventRow[]>;
+  insertCommand(r: Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | "status">): Promise<CommandRow>;
+  pendingCommands(sessionId: string, nowIso: string): Promise<CommandRow[]>;
+  getCommand(sessionId: string, id: string): Promise<CommandRow | null>;
+  /** Pending -> executed/failed once. Returns updated row or null if not pending. */
+  ackCommand(sessionId: string, id: string, status: "executed" | "failed", error: string | null, nowIso: string): Promise<CommandRow | null>;
+}
+
+// ---------------- Supabase ----------------
+class SupaStore implements Store {
+  kind = "supabase" as const;
+  constructor(private sb: SupabaseClient) {}
+  private one<T>(r: { data: unknown; error: { message: string } | null }): T | null {
+    if (r.error) throw new Error("db: " + r.error.message);
+    const d = r.data as T[] | T | null;
+    return Array.isArray(d) ? (d[0] ?? null) : d;
+  }
+  async createSession(r: any) { return this.one<SessionRow>(await this.sb.from("sessions").insert(r).select().single())!; }
+  async sessionByWebHash(h: string) { return this.one<SessionRow>(await this.sb.from("sessions").select().eq("web_token_hash", h).limit(1)); }
+  async sessionById(id: string) { return this.one<SessionRow>(await this.sb.from("sessions").select().eq("id", id).limit(1)); }
+  async connectionByTokenHash(h: string) { return this.one<ConnectionRow>(await this.sb.from("connections").select().eq("token_hash", h).limit(1)); }
+  async consumePairing(h: string, now: string) {
+    return this.one<SessionRow>(await this.sb.from("sessions").update({ pairing_used_at: now })
+      .eq("pairing_hash", h).is("pairing_used_at", null).gt("pairing_expires_at", now).gt("expires_at", now).select());
+  }
+  async rotatePairing(id: string, h: string, exp: string) {
+    const r = await this.sb.from("sessions").update({ pairing_hash: h, pairing_expires_at: exp, pairing_used_at: null }).eq("id", id);
+    if (r.error) throw new Error(r.error.message);
+  }
+  async updateSession(id: string, patch: any, notStatus?: Status) {
+    let q = this.sb.from("sessions").update(patch).eq("id", id);
+    if (notStatus) q = q.neq("status", notStatus);
+    return this.one<SessionRow>(await q.select());
+  }
+  async claimReminder(id: string, now: string, before: string, cap: number) {
+    const cur = await this.sessionById(id);
+    if (!cur || cur.reminder_count >= cap) return false;
+    const r = await this.sb.from("sessions").update({ last_reminder_at: now, reminder_count: cur.reminder_count + 1 })
+      .eq("id", id).eq("reminder_count", cur.reminder_count)
+      .or(`last_reminder_at.is.null,last_reminder_at.lt.${before}`).select();
+    return !!this.one(r);
+  }
+  async insertConnection(r: any) { return this.one<ConnectionRow>(await this.sb.from("connections").insert(r).select().single())!; }
+  async updateConnection(id: string, patch: any) { const r = await this.sb.from("connections").update(patch).eq("id", id); if (r.error) throw new Error(r.error.message); }
+  async listConnections(sid: string) { const r = await this.sb.from("connections").select().eq("session_id", sid); if (r.error) throw new Error(r.error.message); return r.data as ConnectionRow[]; }
+  async revokeExtensions(sid: string, now: string) {
+    const r = await this.sb.from("connections").update({ revoked_at: now, token_hash: null }).eq("session_id", sid).eq("device", "extension").is("revoked_at", null);
+    if (r.error) throw new Error(r.error.message);
+  }
+  async revokePhoneElsewhere(e164: string, keep: string, now: string) {
+    const r = await this.sb.from("connections").update({ revoked_at: now }).eq("phone_e164", e164).eq("device", "phone").is("revoked_at", null).neq("id", keep);
+    if (r.error) throw new Error(r.error.message);
+  }
+  async activePhoneByE164(e164: string) {
+    return this.one<ConnectionRow>(await this.sb.from("connections").select().eq("phone_e164", e164).eq("device", "phone")
+      .is("revoked_at", null).not("verified_at", "is", null).not("consent_at", "is", null).limit(1));
+  }
+  async insertEvent(r: any) {
+    const res = await this.sb.from("events").insert(r);
+    if (res.error) { if (res.error.code === "23505") return false; throw new Error(res.error.message); }
+    return true;
+  }
+  async listEvents(sid: string, limit: number) {
+    const r = await this.sb.from("events").select().eq("session_id", sid).order("created_at", { ascending: false }).limit(limit);
+    if (r.error) throw new Error(r.error.message); return r.data as EventRow[];
+  }
+  async insertCommand(r: any) { return this.one<CommandRow>(await this.sb.from("commands").insert(r).select().single())!; }
+  async pendingCommands(sid: string, now: string) {
+    const r = await this.sb.from("commands").select().eq("session_id", sid).eq("status", "pending").gt("expires_at", now).order("created_at", { ascending: true }).limit(20);
+    if (r.error) throw new Error(r.error.message); return r.data as CommandRow[];
+  }
+  async getCommand(sid: string, id: string) { return this.one<CommandRow>(await this.sb.from("commands").select().eq("session_id", sid).eq("id", id).limit(1)); }
+  async ackCommand(sid: string, id: string, status: string, error: string | null, now: string) {
+    return this.one<CommandRow>(await this.sb.from("commands").update({ status, error, acked_at: now }).eq("session_id", sid).eq("id", id).eq("status", "pending").select());
+  }
+}
+
+// ---------------- In-memory fallback (single instance only; degraded) ----------------
+interface Mem { sessions: Map<string, SessionRow>; conns: Map<string, ConnectionRow>; events: EventRow[]; cmds: Map<string, CommandRow>; }
+class MemStore implements Store {
+  kind = "memory" as const;
+  m: Mem = ((globalThis as any).__mem ||= { sessions: new Map(), conns: new Map(), events: [], cmds: new Map() });
+  private now() { return new Date().toISOString(); }
+  async createSession(r: any) { const s = { ...r, id: randomUUID(), created_at: this.now(), last_reminder_at: null, reminder_count: 0 }; this.m.sessions.set(s.id, s); return { ...s }; }
+  async sessionByWebHash(h: string) { for (const s of this.m.sessions.values()) if (s.web_token_hash === h) return { ...s }; return null; }
+  async sessionById(id: string) { const s = this.m.sessions.get(id); return s ? { ...s } : null; }
+  async connectionByTokenHash(h: string) { for (const c of this.m.conns.values()) if (c.token_hash === h) return { ...c }; return null; }
+  async consumePairing(h: string, now: string) {
+    for (const s of this.m.sessions.values())
+      if (s.pairing_hash === h && !s.pairing_used_at && s.pairing_expires_at! > now && s.expires_at > now) { s.pairing_used_at = now; return { ...s }; }
+    return null;
+  }
+  async rotatePairing(id: string, h: string, exp: string) { const s = this.m.sessions.get(id); if (s) Object.assign(s, { pairing_hash: h, pairing_expires_at: exp, pairing_used_at: null }); }
+  async updateSession(id: string, patch: any, notStatus?: Status) {
+    const s = this.m.sessions.get(id); if (!s || (notStatus && s.status === notStatus)) return null;
+    Object.assign(s, patch); return { ...s };
+  }
+  async claimReminder(id: string, now: string, before: string, cap: number) {
+    const s = this.m.sessions.get(id); if (!s || s.reminder_count >= cap) return false;
+    if (s.last_reminder_at && s.last_reminder_at >= before) return false;
+    s.last_reminder_at = now; s.reminder_count++; return true;
+  }
+  async insertConnection(r: any) {
+    const c: ConnectionRow = { token_hash: null, phone_e164: null, verified_at: null, consent_at: null, revoked_at: null, last_seen_at: null, vision_enabled: false, verify_code_hash: null, verify_expires_at: null, verify_attempts: 0, ...r, id: randomUUID(), created_at: this.now() };
+    this.m.conns.set(c.id, c); return { ...c };
+  }
+  async updateConnection(id: string, patch: any) { const c = this.m.conns.get(id); if (c) Object.assign(c, patch); }
+  async listConnections(sid: string) { return [...this.m.conns.values()].filter((c) => c.session_id === sid).map((c) => ({ ...c })); }
+  async revokeExtensions(sid: string, now: string) { for (const c of this.m.conns.values()) if (c.session_id === sid && c.device === "extension" && !c.revoked_at) { c.revoked_at = now; c.token_hash = null; } }
+  async revokePhoneElsewhere(e: string, keep: string, now: string) { for (const c of this.m.conns.values()) if (c.phone_e164 === e && c.device === "phone" && !c.revoked_at && c.id !== keep) c.revoked_at = now; }
+  async activePhoneByE164(e: string) { for (const c of this.m.conns.values()) if (c.phone_e164 === e && c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at) return { ...c }; return null; }
+  async insertEvent(r: any) {
+    if (this.m.events.some((e) => e.session_id === r.session_id && e.event_id === r.event_id)) return false;
+    this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;
+  }
+  async listEvents(sid: string, limit: number) { return this.m.events.filter((e) => e.session_id === sid).slice(-limit).reverse(); }
+  async insertCommand(r: any) { const c = { ...r, id: randomUUID(), created_at: this.now(), acked_at: null, error: null, status: "pending" }; this.m.cmds.set(c.id, c); return { ...c }; }
+  async pendingCommands(sid: string, now: string) { return [...this.m.cmds.values()].filter((c) => c.session_id === sid && c.status === "pending" && c.expires_at > now); }
+  async getCommand(sid: string, id: string) { const c = this.m.cmds.get(id); return c && c.session_id === sid ? { ...c } : null; }
+  async ackCommand(sid: string, id: string, status: any, error: string | null, now: string) {
+    const c = this.m.cmds.get(id); if (!c || c.session_id !== sid || c.status !== "pending") return null;
+    Object.assign(c, { status, error, acked_at: now }); return { ...c };
+  }
+}
+
+let store: Store | null = null;
+export function db(): Store {
+  if (store) return store;
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  store = url && key
+    ? new SupaStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }))
+    : new MemStore();
+  return store;
+}
