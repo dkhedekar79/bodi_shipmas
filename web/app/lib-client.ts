@@ -65,6 +65,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "vision_calibrated": return "Bodi Vision calibrated";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
+    case "sms_error": return `Couldn’t handle a text: ${d.error}`;
     case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "rules" ? " [simulated, rule-based]" : ""}`;
     default: return e.type;
   }

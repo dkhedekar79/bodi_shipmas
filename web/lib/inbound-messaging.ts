@@ -66,11 +66,17 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
     return json({ ok: true, connected: true });
   }
 
+  let sessionId: string | null = null;
+  try {
   const phone = await store.activePhoneByAddress(channel, inbound.address) ??
     (isMessages && inbound.phone ? await store.activePhoneByE164(inbound.phone) : null);
   if (!phone?.verified_at) return json({ ok: true, ignored: "unverified_sender" });
   const session = await store.sessionById(phone.session_id);
-  if (!session || session.expires_at <= now) return json({ ok: true, ignored: "expired" });
+  if (!session || session.expires_at <= now) {
+    await sendReply("This Bodi session has ended. Open Bodi in Chrome and connect your phone again to keep texting me.");
+    return json({ ok: true, ignored: "expired" });
+  }
+  sessionId = session.id;
   if (await store.hasEvent(session.id, receivedId)) return json({ ok: true, duplicate: true });
   if (optOut.test(text)) {
     await store.updateConnection(phone.id, { revoked_at: now });
@@ -138,4 +144,14 @@ export const channelWebhook = (channel: MessagingChannel) => route(async (req) =
     data: { length: text.length }, occurred_at: now,
   });
   return json({ ok: true });
+  } catch (error) {
+    // Never leave a text on "Delivered": tell the sender, and record why in the session feed.
+    const message = error instanceof Error ? error.message.slice(0, 200) : "unknown";
+    console.error("inbound_message_failed", message);
+    // A failed reply is retried by the provider with the same idempotency key.
+    if (error instanceof HttpError && error.code === "reply_failed") throw error;
+    await replyInChat(channel, inbound.chatId, "Sorry, something went wrong on my side and I couldn’t do that. Try again in a minute.").catch(() => undefined);
+    if (sessionId) await feed(sessionId, "sms_error", { error: message }).catch(() => undefined);
+    return json({ ok: false, error: "inbound_failed" });
+  }
 });
