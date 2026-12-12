@@ -16,6 +16,7 @@ export const POST = route(async (req) => {
   const phone = conns.find((c) => c.device === "phone" && !c.revoked_at);
 
   if (body.action === "disable") {
+    await db().clearPhoneInvite(a.session.id);
     if (phone) await db().updateConnection(phone.id, { revoked_at: now, verify_code_hash: null });
     await feed(a.session.id, "phone_disconnected", {});
     return json({ ok: true, phoneVerified: false });

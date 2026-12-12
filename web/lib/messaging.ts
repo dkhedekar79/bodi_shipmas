@@ -1,23 +1,41 @@
 import "server-only";
 import { createHmac } from "crypto";
 import { safeEqual } from "./auth";
+import type { MessagingChannel, MessagingIdentity } from "./db";
 
 // Replaceable Linq adapter: send(to, text), verifyWebhook(rawBody, headers), parseInbound(event).
 const LINQ_BASE = process.env.LINQ_BASE_URL || "https://api.linqapp.com/api/partner";
+const WHATSAPP_BASE = "https://whatsapp.messages.api.linqapp.com/v1";
 
 export function liveMessaging(): boolean {
   return process.env.LIVE_MESSAGING === "true" && !!process.env.LINQ_API_KEY;
 }
 export function webhookConfigured(): boolean { return !!process.env.LINQ_WEBHOOK_SECRET; }
 
-export async function send(to: string, text: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+export function whatsappEnabled(): boolean {
+  return process.env.LIVE_MESSAGING === "true" &&
+    !!(process.env.LINQ_WHATSAPP_API_KEY && process.env.LINQ_WHATSAPP_WEBHOOK_SECRET && toE164(process.env.LINQ_WHATSAPP_NUMBER));
+}
+
+export function messagingNumbers() {
+  return {
+    messages: liveMessaging() && webhookConfigured() ? toE164(process.env.LINQ_PHONE_NUMBER) : null,
+    whatsapp: whatsappEnabled() ? toE164(process.env.LINQ_WHATSAPP_NUMBER) : null,
+  };
+}
+
+async function sendMessage(path: string, text: string, to?: string, idempotencyKey?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
   if (!liveMessaging()) return { ok: false, error: "live_messaging_disabled" };
   try {
-    const res = await fetch(`${LINQ_BASE}/v3/messages`, {
+    const res = await fetch(`${LINQ_BASE}/v3/${path}`, {
       method: "POST",
       signal: AbortSignal.timeout(8000),
+      redirect: "error",
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.LINQ_API_KEY}` },
-      body: JSON.stringify({ to: [to], message: { parts: [{ type: "text", value: text }] } }),
+      body: JSON.stringify({
+        ...(to && { to: [to] }),
+        message: { parts: [{ type: "text", value: text }], idempotency_key: idempotencyKey },
+      }),
     });
     if (!res.ok) return { ok: false, error: `provider_${res.status}` };
     const j = await res.json().catch(() => ({}));
@@ -25,12 +43,31 @@ export async function send(to: string, text: string): Promise<{ ok: boolean; id?
   } catch (e) { return { ok: false, error: (e as Error).name }; }
 }
 
+export function send(to: string, text: string) { return sendMessage("messages", text, to); }
+
+export async function replyInChat(channel: MessagingChannel, chatId: string, text: string, eventId?: string) {
+  const path = `chats/${encodeURIComponent(chatId)}/messages`;
+  const key = eventId ? `bodi-${eventId}` : undefined;
+  if (channel === "messages") return sendMessage(path, text, undefined, key);
+  if (!whatsappEnabled()) return { ok: false, error: "whatsapp_disabled" };
+  try {
+    const response = await fetch(`${WHATSAPP_BASE}/${path}`, {
+      method: "POST", signal: AbortSignal.timeout(8000), redirect: "error",
+      headers: {
+        "content-type": "application/json", authorization: `Bearer ${process.env.LINQ_WHATSAPP_API_KEY}`,
+        ...(key && { "Idempotency-Key": key }),
+      },
+      body: JSON.stringify({ parts: [{ type: "text", body: text }] }),
+    });
+    return response.ok ? { ok: true } : { ok: false, error: `provider_${response.status}` };
+  } catch (error) { return { ok: false, error: (error as Error).name }; }
+}
+
 /** Standard-webhooks style HMAC-SHA256 verification as documented by Linq. */
-export function verifyWebhook(rawBody: string, headers: Headers): boolean {
-  const secret = process.env.LINQ_WEBHOOK_SECRET;
+export function verifyWebhook(rawBody: string, headers: Headers, secret: string | undefined): boolean {
   if (!secret) return false;
   const id = headers.get("webhook-id"), ts = headers.get("webhook-timestamp"), sig = headers.get("webhook-signature");
-  if (!id || !ts || !sig) return false;
+  if (!id || !ts || !/^\d{1,12}$/.test(ts) || !sig) return false;
   const t = Number(ts);
   if (!Number.isFinite(t) || Math.abs(Date.now() / 1000 - t) > 300) return false;
   const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
@@ -41,16 +78,64 @@ export function verifyWebhook(rawBody: string, headers: Headers): boolean {
   });
 }
 
-export interface Inbound { messageId: string; from: string; text: string; }
-export function parseInbound(evt: any): Inbound | null {
-  if (!evt || evt.event_type !== "message.received") return null;
-  const d = evt.data || {};
-  const id = d.id ?? d.message?.id;
-  const from = d.sender_handle?.handle ?? d.from;
-  const parts = d.parts ?? d.message?.parts ?? [];
-  const text = Array.isArray(parts) ? parts.filter((p: any) => p?.type === "text").map((p: any) => String(p.value ?? "")).join(" ") : "";
-  if (!id || !from) return null;
-  return { messageId: String(id), from: String(from), text: text.slice(0, 1000) };
+type WebhookEvent = {
+  api_version?: string; webhook_version?: string; event_type?: string; event_id?: string;
+  data?: {
+    id?: string; direction?: string;
+    chat?: { id?: string; is_group?: boolean; owner_handle?: { handle?: string } };
+    sender_handle?: { handle?: string };
+    parts?: { type?: string; value?: unknown }[];
+  };
+};
+const linqId = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const whatsappId = /^[a-z\d][a-z\d._:-]{0,179}$/i;
+export type Inbound = MessagingIdentity & { eventId: string; messageId: string; recipient: string | null; text: string };
+export function parseInbound(value: unknown): Inbound | null {
+  const event = value as WebhookEvent | null;
+  const data = event?.data;
+  if (event?.api_version !== "v3" || event.webhook_version !== "2026-02-03" ||
+      event.event_type !== "message.received" || data?.direction !== "inbound" || data.chat?.is_group !== false) return null;
+  const { event_id } = event;
+  const { id, chat, sender_handle, parts } = data;
+  const chatId = chat.id;
+  const from = sender_handle?.handle;
+  if (typeof event_id !== "string" || !linqId.test(event_id) || typeof id !== "string" || !linqId.test(id) ||
+      typeof chatId !== "string" || !linqId.test(chatId) || typeof from !== "string" || !Array.isArray(parts)) return null;
+  const phone = toE164(from);
+  const address = phone ?? (/^[^\s@]{1,100}@[^\s@]{1,150}$/.test(from) ? from.toLowerCase() : null);
+  if (!address) return null;
+  const text = parts.map((part) => part?.type === "text" && typeof part.value === "string" ? part.value : "")
+    .filter(Boolean).join("\n").trim().slice(0, 1000);
+  return text ? {
+    channel: "messages", eventId: event_id, messageId: id, chatId, address, phone, text,
+    recipient: toE164(chat.owner_handle?.handle),
+  } : null;
+}
+
+type WhatsAppEvent = {
+  id?: string; type?: string;
+  data?: {
+    chat_id?: string; customer?: string; customer_kind?: string;
+    message?: { id?: string; chat_id?: string; direction?: string; from?: string; parts?: { type?: string; body?: unknown }[] };
+  };
+};
+
+export function parseWhatsAppInbound(value: unknown): Inbound | null {
+  const event = value as WhatsAppEvent | null;
+  const data = event?.data;
+  const message = data?.message;
+  if (event?.type !== "message.received" || message?.direction !== "inbound" ||
+      typeof event.id !== "string" || !whatsappId.test(event.id) ||
+      typeof message.id !== "string" || !whatsappId.test(message.id) ||
+      typeof data?.chat_id !== "string" || !whatsappId.test(data.chat_id) ||
+      data.chat_id !== message.chat_id || typeof data.customer !== "string" ||
+      !data.customer || data.customer.length > 254 || !Array.isArray(message.parts)) return null;
+  const text = message.parts.map(part => part?.type === "text" && typeof part.body === "string" ? part.body : "")
+    .filter(Boolean).join("\n").trim().slice(0, 1000);
+  return text ? {
+    channel: "whatsapp", eventId: event.id, messageId: message.id, chatId: data.chat_id, address: data.customer,
+    phone: data.customer_kind === "phone_number" ? toE164(data.customer) : null, recipient: toE164(message.from), text,
+  } : null;
 }
 
 export function toE164(s: unknown): string | null {

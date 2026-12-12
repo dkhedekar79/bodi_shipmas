@@ -1,0 +1,141 @@
+import "server-only";
+import { after } from "next/server";
+import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
+import { json, route, HttpError } from "@/lib/http";
+import { verifyWebhook, parseInbound, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers } from "@/lib/messaging";
+import { activeExtension, feed, uuidFrom } from "@/lib/core";
+import { planWeb } from "@/lib/web-planner";
+import { validateCommand } from "@/lib/planner";
+import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
+import { trackShipmasUser } from "@/lib/shipmas";
+
+const optOut = /^(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)$/i;
+const ready = /^ready[.!]?$/i;
+const planningRequest = /\b(?:plan|revise|revision|study|prep|prepare|focus)\b/i;
+const draftEdit = /\b(?:make it|change|instead|extend|shorten|add|remove)\b/i;
+const unpaired = "Pair your Chrome extension on the Bodi website, then text READY when you want to queue the workspace.";
+
+function commandReply(command: CommandRow): string {
+  if (command.type === "agent_task") return "I’ve sent that to your paired Chrome extension. I’ll text you when it replies.";
+  if (command.type !== "setup_workspace" && command.type !== "start_focus") return "I’ve queued that request for Chrome.";
+  const { task, duration, outline } = command.payload;
+  const steps = Array.isArray(outline) ? outline.map((step, index) => `${index + 1}. ${step}`) : [];
+  return [`${task} · ${duration} min`, ...steps, "", "Reply READY to queue this in Chrome, or text what you want to change."].join("\n");
+}
+
+export const channelWebhook = (channel: MessagingChannel) => route(async (req) => {
+  const isMessages = channel === "messages";
+  const secret = isMessages ? process.env.LINQ_WEBHOOK_SECRET : process.env.LINQ_WHATSAPP_WEBHOOK_SECRET;
+  const raw = await req.text();
+  if (Buffer.byteLength(raw) > 64_000) throw new HttpError(413, "payload_too_large");
+  if (!(isMessages ? liveMessaging() : whatsappEnabled()) ||
+      !verifyWebhook(raw, req.headers, secret)) throw new HttpError(401, "invalid_signature");
+  let event: unknown;
+  try { event = JSON.parse(raw); } catch { throw new HttpError(400, "invalid_json"); }
+  const inbound = isMessages ? parseInbound(event) : parseWhatsAppInbound(event);
+  if (!inbound) return json({ ok: true, ignored: true });
+  const recipient = messagingNumbers()[channel];
+  if (recipient && recipient !== inbound.recipient) return json({ ok: true, ignored: "other_line" });
+  if (process.env.MS_INGEST_KEY) after(() => trackShipmasUser(inbound.phone ?? inbound.address));
+
+  const store = db();
+  const text = inbound.text;
+  const providerMessageId = isMessages ? inbound.messageId : `wa:${inbound.messageId}`;
+  const receivedId = uuidFrom("linq:" + providerMessageId);
+  const now = new Date().toISOString();
+  const sendReply = async (response: string) => {
+    const result = await replyInChat(channel, inbound.chatId, response, inbound.eventId);
+    if (!result.ok) throw new HttpError(502, "reply_failed");
+  };
+
+  if (/^connect\b/i.test(text)) {
+    const code = /^connect\s+([a-z0-9-]+)$/i.exec(text)?.[1];
+    const normalized = normalizePairingCode(code);
+    const allowed = (process.env.PREVERIFIED_PHONES || "").split(",").map(s => s.trim()).filter(Boolean);
+    if (!recipient || !normalized || (allowed.length && !allowed.includes(inbound.phone ?? ""))) {
+      return json({ ok: true, ignored: "invalid_invite" });
+    }
+    const linked = await store.claimPhoneInvite(phoneInviteHash(normalized), inbound);
+    if (!linked) return json({ ok: true, ignored: "invalid_invite" });
+    if (!(await store.hasEvent(linked.session_id, receivedId))) {
+      await sendReply("You’re connected to Bodi. Tell me what you want to revise or work on. Send STOP any time to disconnect.");
+      await store.insertEvent({
+        session_id: linked.session_id, event_id: receivedId, type: "phone_verified", data: { channel }, occurred_at: now,
+      });
+    }
+    return json({ ok: true, connected: true });
+  }
+
+  const phone = await store.activePhoneByAddress(channel, inbound.address) ??
+    (isMessages && inbound.phone ? await store.activePhoneByE164(inbound.phone) : null);
+  if (!phone?.verified_at) return json({ ok: true, ignored: "unverified_sender" });
+  const session = await store.sessionById(phone.session_id);
+  if (!session || session.expires_at <= now) return json({ ok: true, ignored: "expired" });
+  if (await store.hasEvent(session.id, receivedId)) return json({ ok: true, duplicate: true });
+  if (optOut.test(text)) {
+    await store.updateConnection(phone.id, { revoked_at: now });
+    await feed(session.id, "phone_disconnected", { reason: "STOP" });
+    return json({ ok: true });
+  }
+
+  const previous = await store.latestSmsPlan(session.id, phone.verified_at);
+  let response: string;
+  if (ready.test(text)) {
+    if (!previous || previous.expires_at <= now) {
+      response = "Text what you want to revise or work on and I’ll draft a focus block.";
+    } else if (previous.status === "executed" || previous.status === "failed") {
+      response = "Text what you want to work on next and I’ll draft a new focus block.";
+    } else if (!activeExtension(await store.listConnections(session.id))) {
+      response = unpaired;
+    } else {
+      const queued = await store.queueSmsDraft(session.id, previous.id, now, session.expires_at);
+      if (queued) await feed(session.id, "command_queued", { id: previous.id, type: previous.type, source: "sms" });
+      response = "Your workspace is queued. Bodi will open it when your paired Chrome extension receives it.";
+    }
+  } else {
+    const existing = await store.smsCommand(session.id, providerMessageId);
+    if (existing) {
+      response = commandReply(existing);
+    } else if (!planningRequest.test(text) && !(previous?.status === "draft" && draftEdit.test(text))) {
+      if (!activeExtension(await store.listConnections(session.id))) {
+        response = "Pair your Chrome extension on Bodi to send it requests. You can text me to plan your revision while you get set up.";
+      } else {
+        const command = await store.insertCommand({
+          session_id: session.id, type: "agent_task", payload: { text, replyConnectionId: phone.id }, source: "sms",
+          expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: providerMessageId,
+        });
+        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: "agent" });
+        response = commandReply(command);
+      }
+    } else {
+      const context = previous && previous.expires_at > now ? validateCommand(previous.type, previous.payload) : undefined;
+      const proposed = await planWeb(text, session.task, context);
+      if (proposed.simulated) {
+        response = "Bodi’s planner is temporarily unavailable. Please try again shortly.";
+      } else if (!proposed.ok) {
+        response = proposed.clarification;
+      } else {
+        const { type, payload } = proposed.command;
+        const draft = type === "setup_workspace" || type === "start_focus";
+        if (draft || activeExtension(await store.listConnections(session.id))) {
+          const command = await store.insertCommand({
+            session_id: session.id, type, payload, source: "sms", status: draft ? "draft" : "pending",
+            expires_at: draft ? session.expires_at : new Date(Date.now() + 5 * 60_000).toISOString(),
+            provider_message_id: providerMessageId,
+          });
+          if (!draft) await feed(session.id, "command_queued", { id: command.id, type, source: "sms", engine: proposed.engine });
+          response = commandReply(command);
+        } else {
+          response = "Pair the Chrome extension on the Bodi website, then send that request again.";
+        }
+      }
+    }
+  }
+
+  await sendReply(response);
+  await store.insertEvent({
+    session_id: session.id, event_id: receivedId, type: "sms_received",
+    data: { length: text.length }, occurred_at: now,
+  });
+  return json({ ok: true });
+});

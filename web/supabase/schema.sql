@@ -38,6 +38,59 @@ create unique index if not exists one_active_extension on connections(session_id
 create unique index if not exists one_active_phone on connections(phone_e164) where device = 'phone' and verified_at is not null and revoked_at is null;
 create index if not exists connections_session on connections(session_id);
 
+alter table connections
+  add column if not exists messaging_channel text check (messaging_channel in ('messages', 'whatsapp')),
+  add column if not exists messaging_address text,
+  add column if not exists messaging_chat_id text;
+create unique index if not exists one_active_messaging_address
+  on connections(messaging_channel, messaging_address)
+  where device = 'phone' and verified_at is not null and revoked_at is null;
+
+create table if not exists phone_invites (
+  session_id uuid primary key references sessions(id) on delete cascade,
+  code_hash text not null unique,
+  expires_at timestamptz not null,
+  connection_id uuid references connections(id) on delete set null
+);
+alter table phone_invites enable row level security;
+
+-- Serialize claims for the same code and for an identity moving to a new session.
+create or replace function claim_phone_invite(p_hash text, p_channel text, p_address text, p_phone text, p_chat text)
+returns setof connections language plpgsql set search_path = public as $$
+declare
+  invite phone_invites%rowtype;
+  linked connections%rowtype;
+  claimed_at timestamptz;
+begin
+  select * into invite from phone_invites where code_hash = p_hash for update;
+  if not found then return; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('bodi-phone:' || coalesce(p_phone, p_channel || ':' || p_address), 0));
+  claimed_at := clock_timestamp();
+  if invite.expires_at <= claimed_at or not exists (
+    select 1 from sessions where id = invite.session_id and expires_at > claimed_at
+  ) then return; end if;
+
+  if invite.connection_id is not null then
+    return query select * from connections where id = invite.connection_id and revoked_at is null
+      and messaging_channel = p_channel and messaging_address = p_address;
+    return;
+  end if;
+
+  update connections set revoked_at = claimed_at
+    where device = 'phone' and revoked_at is null
+    and (session_id = invite.session_id or phone_e164 = p_phone
+      or (messaging_channel = p_channel and messaging_address = p_address));
+  insert into connections (session_id, device, phone_e164, consent_at, verified_at, messaging_channel, messaging_address, messaging_chat_id)
+    values (invite.session_id, 'phone', p_phone, claimed_at, claimed_at, p_channel, p_address, p_chat)
+    returning * into linked;
+  update phone_invites set connection_id = linked.id where session_id = invite.session_id;
+  return next linked;
+end;
+$$;
+revoke execute on function claim_phone_invite(text, text, text, text, text) from public, anon, authenticated;
+grant execute on function claim_phone_invite(text, text, text, text, text) to service_role;
+
 create table if not exists events (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references sessions(id) on delete cascade,
@@ -53,9 +106,9 @@ create index if not exists events_session_created on events(session_id, created_
 create table if not exists commands (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references sessions(id) on delete cascade,
-  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus')),
+  type text not null check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task')),
   payload jsonb not null default '{}'::jsonb,
-  status text not null default 'pending' check (status in ('pending','executed','failed')),
+  status text not null default 'pending' check (status in ('draft','pending','executed','failed')),
   source text not null default 'web',
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
@@ -63,6 +116,11 @@ create table if not exists commands (
   error text,
   provider_message_id text unique
 );
+alter table commands
+  drop constraint if exists commands_type_check,
+  add constraint commands_type_check check (type in ('setup_workspace','start_focus','start_break','stop_focus','agent_task')),
+  drop constraint if exists commands_status_check,
+  add constraint commands_status_check check (status in ('draft','pending','executed','failed'));
 create index if not exists commands_session_status on commands(session_id, status);
 
 -- Deny all anonymous access: RLS on, no policies. Server uses the service role.

@@ -2,13 +2,17 @@
 // The loop is driven by the paired extension: it sends the goal plus the steps it has executed so far,
 // we return the next Chrome actions (or a final reply), it runs them and calls again. No server state.
 import { getNebiusConfig, NebiusError, type NebiusTelemetry } from "./nebius";
+import { GROQ_CHAT_URL, GROQ_MODEL, groqKey } from "./web-planner";
 import {
   openAiTools, toAction, ruleAgentTurn, summarise, resultText,
   MAX_AGENT_STEPS, MAX_ACTIONS_PER_TURN, type AgentStep, type AgentTurn,
 } from "./agent-tools";
 
 export interface AgentContext { task?: string | null; status?: string | null; localTime?: string | null; }
-export type AgentMeta = { engine: "nebius" | "rules"; simulated: boolean; telemetry: NebiusTelemetry | null; fallbackReason?: string; fallbackDetail?: string };
+type AgentTelemetry = Omit<NebiusTelemetry, "provider"> & { provider: "nebius-token-factory" | "groq" };
+export type AgentMeta = { engine: "groq" | "nebius" | "rules"; simulated: boolean; telemetry: AgentTelemetry | null; fallbackReason?: string; fallbackDetail?: string };
+type AgentOptions = { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number };
+type ModelConfig = { provider: AgentTelemetry["provider"]; url: string; model: string; apiKey: string };
 
 export const AGENT_SYSTEM_PROMPT = `You are Bodi, an agent that controls the user's Chrome browser on their laptop through tools.
 The user texts you what they want; do it with the tools, then reply with one or two short, friendly sentences saying what you did (plain text, no markdown, under 300 characters).
@@ -44,11 +48,18 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >=
 
 /** One model turn. Throws NebiusError on transport or format problems. */
 export async function nebiusAgentTurn(
-  goal: string, steps: AgentStep[], ctx: AgentContext,
-  opts: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number } = {},
-): Promise<{ turn: AgentTurn; telemetry: NebiusTelemetry }> {
+  goal: string, steps: AgentStep[], ctx: AgentContext, opts: AgentOptions = {},
+) {
   const cfg = getNebiusConfig(opts.env);
   if (!cfg) throw new NebiusError("not_configured", "NEBIUS_API_KEY and NEBIUS_MODEL_ID are not set.");
+  return modelAgentTurn({ ...cfg, provider: "nebius-token-factory", url: `${cfg.baseURL}/chat/completions` }, goal, steps, ctx, opts);
+}
+
+async function modelAgentTurn(
+  cfg: ModelConfig, goal: string, steps: AgentStep[], ctx: AgentContext, opts: AgentOptions,
+): Promise<{ turn: AgentTurn; telemetry: AgentTelemetry }> {
+  const groq = cfg.provider === "groq";
+  const provider = groq ? "Groq" : "Nebius";
   const f = opts.fetchImpl ?? fetch;
   const now = opts.now ?? (() => performance.now());
   const atCap = steps.length >= MAX_AGENT_STEPS;
@@ -57,32 +68,34 @@ export async function nebiusAgentTurn(
   const started = now();
   let res: Response;
   try {
-    res = await f(`${cfg.baseURL}/chat/completions`, {
+    res = await f(cfg.url, {
       method: "POST",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
+      redirect: "error",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify({
-        model: cfg.model, temperature: 0.2, max_tokens: 800, messages,
-        ...(atCap ? {} : { tools: openAiTools(), tool_choice: "auto", parallel_tool_calls: true }),
+        model: cfg.model, temperature: 0.2, messages,
+        ...(groq ? { max_completion_tokens: 1600, reasoning_effort: "low" } : { max_tokens: 800 }),
+        ...(atCap ? {} : { tools: openAiTools(), tool_choice: "auto", ...(!groq && { parallel_tool_calls: true }) }),
       }),
     });
   } catch (e) {
     const name = (e as Error)?.name;
-    throw new NebiusError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error", `Nebius request failed (${name}).`);
+    throw new NebiusError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error", `${provider} request failed (${name}).`);
   }
   const latencyMs = Math.max(1, Math.round(now() - started));
   if (!res.ok) {
     const raw = await res.text().catch(() => "");
     let msg = raw;
     try { const j = JSON.parse(raw); msg = j?.error?.message ?? j?.detail ?? j?.message ?? raw; } catch {}
-    throw new NebiusError("http_error", `Nebius HTTP ${res.status}: ${String(msg).replace(/\s+/g, " ").slice(0, 160)}`);
+    throw new NebiusError("http_error", `${provider} HTTP ${res.status}: ${String(msg).replace(/\s+/g, " ").slice(0, 160)}`);
   }
   type ToolCall = { id?: string; function?: { name?: string; arguments?: unknown } };
   let data: { model?: string; usage?: Record<string, unknown>; choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }> };
-  try { data = await res.json(); } catch { throw new NebiusError("malformed_output", "Nebius response was not JSON."); }
+  try { data = await res.json(); } catch { throw new NebiusError("malformed_output", `${provider} response was not JSON.`); }
   const completionTokens = num(data.usage?.completion_tokens);
-  const telemetry: NebiusTelemetry = {
-    provider: "nebius-token-factory", model: data.model || cfg.model, latencyMs,
+  const telemetry: AgentTelemetry = {
+    provider: cfg.provider, model: data.model || cfg.model, latencyMs,
     promptTokens: num(data.usage?.prompt_tokens), completionTokens, totalTokens: num(data.usage?.total_tokens),
     tokensPerSec: completionTokens ? Number(((completionTokens / latencyMs) * 1000).toFixed(1)) : null,
   };
@@ -95,26 +108,29 @@ export async function nebiusAgentTurn(
     return { turn: { done: false, actions }, telemetry };
   }
   const text = typeof msg?.content === "string" ? msg.content.replace(/<think>[\s\S]*?<\/think>/g, "").trim() : "";
-  if (!text) throw Object.assign(new NebiusError("malformed_output", "Nebius returned neither tool calls nor a reply."), { telemetry });
+  if (!text) throw Object.assign(new NebiusError("malformed_output", `${provider} returned neither tool calls nor a reply.`), { telemetry });
   return { turn: { done: true, reply: text.slice(0, 600) }, telemetry };
 }
 
-/** Next turn with Nebius when configured; otherwise (or on failure) the labelled rule-based agent. */
+/** Use Groq when configured, then Nebius or the labelled rule-based agent. */
 export async function agentTurn(goal: string, steps: AgentStep[], ctx: AgentContext,
   opts: Parameters<typeof nebiusAgentTurn>[3] = {}): Promise<AgentTurn & AgentMeta> {
   let fallbackReason = "not_configured";
   let fallbackDetail: string | undefined;
-  let telemetry: NebiusTelemetry | null = null;
-  if (getNebiusConfig(opts.env)) {
+  let telemetry: AgentTelemetry | null = null;
+  const key = groqKey(opts.env);
+  if (key || getNebiusConfig(opts.env)) {
     try {
-      const r = await nebiusAgentTurn(goal, steps, ctx, opts);
-      return { ...r.turn, engine: "nebius", simulated: false, telemetry: r.telemetry };
+      const r = key
+        ? await modelAgentTurn({ provider: "groq", url: GROQ_CHAT_URL, model: GROQ_MODEL, apiKey: key }, goal, steps, ctx, opts)
+        : await nebiusAgentTurn(goal, steps, ctx, opts);
+      return { ...r.turn, engine: key ? "groq" : "nebius", simulated: false, telemetry: r.telemetry };
     } catch (e) {
-      const err = e as NebiusError;
+      const err = e as Omit<NebiusError, "telemetry"> & { telemetry?: AgentTelemetry };
       fallbackReason = err.code || "error";
       fallbackDetail = err.message?.slice(0, 200);
       telemetry = err.telemetry ?? null;
-      console.warn("nebius_agent_fallback", fallbackReason, fallbackDetail);
+      console.warn("agent_model_fallback", key ? "groq" : "nebius", fallbackReason);
       // Mid-run failure: wrap up honestly with what already happened rather than switching brains.
       if (steps.length) return { done: true, reply: summarise(steps), engine: "rules", simulated: true, telemetry, fallbackReason, fallbackDetail };
     }

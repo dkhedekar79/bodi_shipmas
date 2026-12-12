@@ -1,17 +1,18 @@
 import "server-only";
 import { plan, type PlanMeta } from "./ai";
 import { getNebiusConfig, parseModelOutput, PLANNER_SYSTEM_PROMPT, type NebiusTelemetry } from "./nebius";
-import type { PlanResult } from "./planner";
+import type { Command, PlanResult } from "./planner";
 
-const GROQ_MODEL = "openai/gpt-oss-20b";
+export const GROQ_MODEL = "openai/gpt-oss-20b";
+export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 type WebPlan = PlanResult & Omit<PlanMeta, "engine" | "telemetry"> & {
   engine: PlanMeta["engine"] | "groq";
   telemetry: PlanMeta["telemetry"] | (Omit<NebiusTelemetry, "provider"> & { provider: "groq" });
 };
 
-function groqKey() {
-  const key = process.env.GROQ_API_KEY?.trim();
+export function groqKey(env: Record<string, string | undefined> = process.env) {
+  const key = env.GROQ_API_KEY?.trim();
   return key && key !== "your-groq-api-key" ? key : undefined;
 }
 
@@ -24,9 +25,9 @@ function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-async function planWithGroq(apiKey: string, text: string, contextTask?: string): Promise<WebPlan> {
+async function planWithGroq(apiKey: string, text: string, contextTask?: string, draft?: Command): Promise<WebPlan> {
   const started = performance.now();
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const response = await fetch(GROQ_CHAT_URL, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(7000),
@@ -37,8 +38,10 @@ async function planWithGroq(apiKey: string, text: string, contextTask?: string):
       max_completion_tokens: 800,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: PLANNER_SYSTEM_PROMPT },
-        { role: "user", content: JSON.stringify({ message: text.slice(0, 500), currentTask: contextTask?.slice(0, 200) ?? null }) },
+        { role: "system", content: PLANNER_SYSTEM_PROMPT + (draft ? "\nUpdate previousPlan with the requested changes. Keep the parts the user did not change." : "") },
+        { role: "user", content: JSON.stringify({
+          message: text.slice(0, 500), currentTask: contextTask?.slice(0, 200) ?? null, previousPlan: draft,
+        }) },
       ],
     }),
   });
@@ -68,12 +71,12 @@ async function planWithGroq(apiKey: string, text: string, contextTask?: string):
   };
 }
 
-export async function planWeb(text: string, contextTask?: string): Promise<WebPlan> {
+export async function planWeb(text: string, contextTask?: string, draft?: Command): Promise<WebPlan> {
   const key = groqKey();
   if (!key) return plan(text, contextTask);
 
   try {
-    return await planWithGroq(key, text, contextTask);
+    return await planWithGroq(key, text, contextTask, draft);
   } catch {
     console.warn("web_planner_groq_fallback");
     const fallback = await plan(text, contextTask);
