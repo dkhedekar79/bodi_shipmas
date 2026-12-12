@@ -32,6 +32,6 @@ export const GET = route(async (req) => {
   return json({
     session: publicSession(a.session),
     events: events.filter((e) => e.type !== "heartbeat").map(publicEvent),
-    connections: connectionState(conns),
+    connections: connectionState(conns, events),
   });
 });

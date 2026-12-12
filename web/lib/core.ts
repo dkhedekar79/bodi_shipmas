@@ -41,7 +41,7 @@ export function activeExtension(conns: ConnectionRow[]) {
   return conns.find((c) => c.device === "extension" && !c.revoked_at) || null;
 }
 
-export function connectionState(conns: ConnectionRow[]) {
+export function connectionState(conns: ConnectionRow[], events: { type: string }[] = []) {
   const ext = activeExtension(conns);
   const alive = !!ext?.last_seen_at && Date.now() - Date.parse(ext.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
   const phone = conns.find((c) => c.device === "phone" && !c.revoked_at);
@@ -49,6 +49,8 @@ export function connectionState(conns: ConnectionRow[]) {
     extensionConnected: alive,
     extensionPaired: !!ext,
     visionEnabled: alive && !!ext?.vision_enabled,
+    // true once the extension reported a finished Bodi Vision calibration for this session.
+    visionCalibrated: events.some((e) => e.type === "vision_calibrated"),
     phoneVerified: !!(phone?.verified_at && phone?.consent_at),
     phonePending: !!(phone && !phone.verified_at),
     phoneLast4: phone?.verified_at ? phone.phone_e164?.slice(-4) ?? null : null,

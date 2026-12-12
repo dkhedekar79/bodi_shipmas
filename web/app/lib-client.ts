@@ -3,7 +3,7 @@
 
 export interface PubSession { id: string; task: string; duration: number; status: "active" | "break" | "completed" | "stopped"; startedAt: string; endsAt: string; }
 export interface PubEvent { eventId: string; type: string; data: Record<string, unknown>; occurredAt: string; receivedAt: string; }
-export interface Conns { extensionConnected: boolean; extensionPaired: boolean; visionEnabled: boolean; phoneVerified: boolean; phonePending: boolean; phoneLast4: string | null; phoneChannel?: "messages" | "whatsapp" | null; }
+export interface Conns { extensionConnected: boolean; extensionPaired: boolean; visionEnabled: boolean; visionCalibrated?: boolean; phoneVerified: boolean; phonePending: boolean; phoneLast4: string | null; phoneChannel?: "messages" | "whatsapp" | null; }
 export type PlannerEngine = "groq" | "nebius" | "rules";
 export const plannerNames: Record<PlannerEngine, string> = { groq: "Groq", nebius: "Nebius Token Factory", rules: "Rule-based planner" };
 export interface Status {
@@ -62,6 +62,7 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "extension_paired": return "Browser extension paired";
     case "extension_disconnected": return "Browser extension disconnected";
     case "phone_verified": return "Phone verified for reminders";
+    case "vision_calibrated": return "Bodi Vision calibrated";
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
     case "agent_reply": return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${d.engine === "rules" ? " [simulated, rule-based]" : ""}`;

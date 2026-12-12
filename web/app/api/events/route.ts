@@ -1,13 +1,14 @@
 import { db, Status } from "@/lib/db";
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate, activeExtension, maybeDistractionReminder, notify, BREAK_TEXT, HEARTBEAT_TIMEOUT_MS } from "@/lib/core";
+import { uuidFrom } from "@/lib/core";
 
 export const OPTIONS = options;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const WEB_ALLOWED = new Set(["session_started", "break_started", "break_ended", "session_completed", "session_stopped"]);
-const TYPES = new Set(["session_started", "browser_distraction", "phone_detected", "attention_drift", "user_refocused", "break_started", "break_ended", "session_completed", "session_stopped", "heartbeat", "command_executed"]);
+const TYPES = new Set(["session_started", "browser_distraction", "phone_detected", "attention_drift", "user_refocused", "break_started", "break_ended", "session_completed", "session_stopped", "heartbeat", "command_executed", "vision_calibrated"]);
 
 function validateData(type: string, d: Record<string, unknown>): Record<string, unknown> {
   const int = (v: unknown, lo: number, hi: number, name: string) => {
@@ -30,7 +31,7 @@ function validateData(type: string, d: Record<string, unknown>): Record<string, 
     case "phone_detected":
       return { confidence: Math.round(int(d.confidence, 0, 1, "confidence") * 100) / 100, duration: Math.round(int(d.duration, 0, 3600, "duration")) };
     case "break_started": return { duration: Math.round(int(d.duration ?? 5, 1, 30, "duration")) };
-    case "heartbeat": return { visionEnabled: d.visionEnabled === true };
+    case "heartbeat": return { visionEnabled: d.visionEnabled === true, ...(typeof d.visionCalibrated === "boolean" ? { visionCalibrated: d.visionCalibrated } : {}) };
     case "command_executed": {
       if (typeof d.id !== "string" || d.id.length > 64) throw new HttpError(400, "invalid_data", "id"); return { id: d.id };
     }
@@ -62,6 +63,10 @@ export const POST = route(async (req) => {
 
   if (type === "heartbeat") {
     await db().updateConnection(a.connection!.id, { last_seen_at: now, vision_enabled: data.visionEnabled as boolean });
+    // Calibration is recorded once per extension connection as an event (deduplicated; no schema change).
+    if (data.visionCalibrated === true) {
+      await db().insertEvent({ session_id: s.id, event_id: uuidFrom(`vision_calibrated:${a.connection!.id}`), type: "vision_calibrated", data: { source: "extension" }, occurred_at: now });
+    }
     return json({ ok: true, eventId });
   }
   if (a.connection) await db().updateConnection(a.connection.id, { last_seen_at: now });
