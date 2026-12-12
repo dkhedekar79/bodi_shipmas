@@ -1,6 +1,6 @@
 # Bodi web + API (Developer 1)
 
-Next.js 16 app: public landing, guest timer, dashboard, simulated demo, and the shared API contract v1.0.
+Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulated demo, and the shared API contract v1.0.
 
 ## Deploy (Netlify)
 - Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic. Its `ignore` rule skips builds when `web/` is unchanged, so a config-only push needs "Trigger deploy → Deploy site" in Netlify.
@@ -43,7 +43,7 @@ The website turns a sentence into a validated focus plan (`setup_workspace`, `st
 - Provider keys stay on the server.
 - Every model output is parsed and validated (command type, 1–90 min, URL allowlist, max 6 outline items).
 - Live results show the **model name reported by the API**, **measured latency**, and **token counts only from the API `usage` field**. If the API omits usage, the UI says so; tokens are never estimated.
-- Public no-login demo: the "One sentence in, a focus plan out" section, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
+- Public no-login demo: the Workspace planner on `/focus#open-model`, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
 
 ### Bodi agent: text it anything
 `POST /api/agent` (extension bearer) runs one tool-calling turn using Groq when configured. The extension sends `{goal, steps}` and the server returns the next approved Chrome actions or a final reply. Tools and validation live in `lib/agent-tools.ts`. Chrome asks for confirmation before closing tabs. When a model is unavailable, the agent labels its rule-based response *Simulated*.
@@ -53,7 +53,7 @@ Entry points: the extension popup's "Ask Bodi" box, the website's Web control "D
 ```bash
 cd web
 npm install
-npm run demo          # http://localhost:3000/#open-model
+npm run demo          # http://localhost:3000/focus#open-model
 npm test              # offline tests with mocked providers
 ```
 Add `GROQ_API_KEY` to `.env.local` for local development or to the deployment environment on Netlify or Vercel. Set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` if using Nebius as well. Restart or redeploy after changing environment variables. `GET /api/status` reports the configured website preference as `webPlanner`.

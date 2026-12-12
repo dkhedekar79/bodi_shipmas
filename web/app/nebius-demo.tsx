@@ -63,12 +63,11 @@ export default function NebiusDemo() {
     setBusy(false);
   };
   return (
-    <section id="open-model" className="section">
-      <h2 className="text-3xl sm:text-4xl">One sentence in, a focus plan out</h2>
-      <p className="lede">Preview a focus plan with a task, timer, allowed tabs and an outline.</p>
-      <div className="mt-8 grid gap-4 lg:grid-cols-2">
+    <section id="open-model" className="playground-panel">
+      <div className="panel-heading"><h3>Workspace planner</h3><p>Turn one sentence into a task, a timer, useful tabs, and an outline.</p></div>
+      <div className="panel-grid grid gap-4 md:grid-cols-2">
         <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(); }}>
-          <label className="block text-sm text-ink2" htmlFor="nebius-input">What would you text Bodi?</label>
+          <label className="block text-sm text-ink2" htmlFor="nebius-input">What are you working on?</label>
           <textarea id="nebius-input" className="input min-h-24 resize-none" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => <button type="button" key={ex} className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${text === ex ? "border-white/30 text-foreground" : "border-white/10 text-mut hover:text-foreground"}`} onClick={() => setText(ex)}>{ex}</button>)}
@@ -76,7 +75,7 @@ export default function NebiusDemo() {
           <button className="btn-primary w-full" disabled={busy || !text.trim()}>{busy ? "Planning…" : "Plan it"}</button>
         </form>
         <div className="card space-y-3" aria-live="polite">
-          <h3 className="text-sm font-medium text-ink2">Result</h3>
+          <h4 className="text-sm font-medium text-ink2">Your plan</h4>
           {!res && !err && <p className="text-sm text-mut">Press “Plan it” to see the plan, which model made it and how long it took.</p>}
           {err && <p className="text-sm text-rose-300">{err}</p>}
           {res && <><PlanView r={res} /><PlannerBadge r={res} /></>}

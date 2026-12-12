@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./site.css";
 
 export const metadata: Metadata = {
-  title: "Bodi: the AI buddy that gets you locked in",
-  description: "Less scrolling. More doing. AI accountability across your browser and phone. Start a free focus session, no sign-up.",
+  title: "Bodi · Make room for focus",
+  description: "Set a focus timer, make a plan, and get gentle nudges back to your work. Start a free session without an account.",
   icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
 };
-export const viewport: Viewport = { themeColor: "#12161F", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#101011", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

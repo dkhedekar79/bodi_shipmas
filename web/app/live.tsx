@@ -55,7 +55,7 @@ export default function LiveApp({ status, intro }: { status: Status | null; intr
       setLocal({ task, duration, startedAt: t, endsAt: t + duration * 60_000, status: "active" });
       setDegraded(true);
     }
-    setTimeout(() => document.getElementById("dashboard")?.scrollIntoView({ behavior: "smooth" }), 50);
+    setTimeout(() => document.getElementById("dashboard")?.scrollIntoView(), 50);
   };
 
   // Web-only timer transitions (no extension heartbeat): focus end -> break_started; break end -> break_ended.
@@ -93,14 +93,12 @@ export default function LiveApp({ status, intro }: { status: Status | null; intr
 
   return (
     <>
-      <section id="top" className="hero">
-        <div className="wrap pt-20 pb-16 sm:pt-28">
-          {intro}
-          <StartForm onStart={start} error={error} disabled={!restored} hasSession={!!(live || local)} onReset={reset} />
-        </div>
-      </section>
+      <div id="start" className="site-width studio-grid">
+        {intro}
+        <StartForm onStart={start} error={error} disabled={!restored} hasSession={!!(live || local)} onReset={reset} />
+      </div>
       {(live || local) && (
-        <section id="dashboard" className="wrap scroll-mt-20 pb-20">
+        <section id="dashboard" className="site-width studio-dashboard scroll-mt-24" aria-label="Focus dashboard">
           {degraded && (
             <div className="mb-4 rounded-lg border border-amber-300/25 bg-amber-400/10 p-3 text-sm text-amber-200">
               Degraded mode: the server can&apos;t be reached right now. {local ? "Your timer runs locally in this tab; pairing and texts are unavailable." : "Showing the last known state and retrying."}
@@ -122,9 +120,9 @@ function StartForm({ onStart, error, disabled, hasSession, onReset }: { onStart:
   const duration = custom ? Number(custom) : dur;
   const valid = task.trim().length > 0 && task.length <= 200 && Number.isInteger(duration) && duration >= 1 && duration <= 90;
   return (
-    <form id="start" className="card mx-auto mt-10 max-w-xl scroll-mt-24 space-y-4 p-6 shadow-2xl shadow-black/40" onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); await onStart(task.trim(), duration); setBusy(false); }}>
+    <form className="card studio-form space-y-5" onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); await onStart(task.trim(), duration); setBusy(false); }}>
       <div className="flex items-center justify-between">
-        <h2 className="font-sans text-base font-semibold tracking-normal">{hasSession ? "Start another session" : "Start a focus session"}</h2>
+        <h2 className="text-xl">{hasSession ? "Start another session" : "Start a focus session"}</h2>
         {hasSession && <button type="button" className="text-sm text-mut hover:text-foreground" onClick={onReset}>Clear current</button>}
       </div>
       <label className="block">
@@ -142,7 +140,7 @@ function StartForm({ onStart, error, disabled, hasSession, onReset }: { onStart:
       </div>
       {error && <p className="text-sm text-rose-300">{error}</p>}
       <button type="submit" className="btn-primary h-12 w-full text-base" disabled={!valid || busy || disabled}>{busy ? "Starting…" : "Start focusing"}</button>
-      <p className="text-center text-xs text-mut">Free. No sign-up. Works without the extension.</p>
+      <p className="text-center text-xs text-mut">No account or extension required.</p>
     </form>
   );
 }
