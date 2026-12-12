@@ -25,6 +25,10 @@ The core "text Bodi to start" feature turns one sentence into a validated plan (
 - Live results show the **model name reported by the API**, **measured latency**, and **token counts only from the API `usage` field**. If the API omits usage, the UI says so; tokens are never estimated.
 - Public no-login demo: the "One sentence in, a focus plan out" section, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
 
+### Bodi agent: text it anything
+`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop on the same Nebius model: the extension sends `{goal, steps}` (the actions it already ran with their results), the server returns the next allow-listed Chrome actions or a final reply. The loop is driven by the extension, so there is no server state and no long-running function. Tools and validation live in `lib/agent-tools.ts` (25 tools: tabs, groups, search, new Docs/Sheets/Slides, block/allow sites, reminders, focus timer…); `close_tabs` is confirmed on the laptop; 12 actions max per request; invalid calls go back to the model as errors. Without a key (or on failure before any step) a deterministic rule agent handles common requests, labelled *Simulated*.
+Entry points: the extension popup's "Ask Bodi" box, the website's Web control "Do it" button and inbound texts (Linq webhook queues an `agent_task` command). The extension posts the summary to `POST /api/agent/reply`, which adds it to the feed and texts it back for SMS requests. E2E: `extension/scripts/e2e-agent.mjs` (fake Nebius server, real Chromium).
+
 ### Run it
 ```bash
 cd web

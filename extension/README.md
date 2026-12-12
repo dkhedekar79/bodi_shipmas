@@ -20,6 +20,9 @@ Dedicated page (`vision/vision.html`, opened from the popup), never the popup, s
 ## AI: nothing to configure in the extension
 All AI runs on the Bodi backend, which holds the key (`AI_API_KEY` / Nebius env vars on Vercel, see `web/README.md`). The extension has one AI entry point, `lib/ai.js` → `POST /api/plan`, used when you start a session from the popup with “Set up my workspace”. Without a key the backend answers with its labelled rule-based planner, so everything works today and gets smarter as soon as the key is set. **No key ships in the extension.** New AI features: add a backend route, then one function in `lib/ai.js`.
 
+## Bodi agent
+`lib/agent.js` drives the loop with `POST /api/agent`; `lib/tools.js` implements each Chrome action (same names as `web/lib/agent-tools.ts`) and returns `{ok, summary}`; `confirm/` is the window that asks before closing tabs (no answer in 60 s = no). Requests come from the popup's "Ask Bodi" box or as `agent_task` commands (website control box, texts). Permissions added for it: `tabGroups`, `bookmarks`.
+
 ## Rest of the extension
 - `background.js`: pairing (`POST /api/pair`), heartbeat every 30 s with `visionEnabled`, command polling + ack (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`), `browser_distraction` (domain only, 2 min per-domain cooldown, default list of social/video sites), retry queue for events.
 - **Start from the popup:** task + 15/25/45/60 min → `POST /api/session`, pairs itself, then asks the planner to set up the workspace (opens allowlisted docs, shows an outline). Pairing with a code from the website still works.
@@ -36,6 +39,7 @@ npm run e2e -- video.y4m         # headless Chromium + fake camera
 BODI_API=http://localhost:3000/api node scripts/e2e-pair.mjs   # pairing + events vs local web/
 BODI_API=http://localhost:3000/api node scripts/e2e-flow.mjs --timer   # popup start, workspace, focus → break
 BODI_API=http://localhost:3000/api FAKE_YT=127.0.0.1:8443 node scripts/e2e-context.mjs   # on/off-task YouTube judging
+BODI_API=http://localhost:3000/api node scripts/e2e-agent.mjs   # agent loop vs local web/ with a fake Nebius (see file header)
 npm run zip                      # dist/bodi-extension.zip
 ```
 
