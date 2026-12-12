@@ -137,3 +137,23 @@ describe("rule-based planner", () => {
     expect(rulePlan("can I take a 10 minute break?")).toEqual({ ok: true, command: { type: "start_break", payload: { duration: 10 } } });
   });
 });
+
+describe("trackShipmasUser", () => {
+  afterEach(() => { delete process.env.MS_INGEST_KEY; vi.unstubAllGlobals(); });
+  it("does nothing without MS_INGEST_KEY", async () => {
+    const f = vi.fn(); vi.stubGlobal("fetch", f);
+    const { trackShipmasUser } = await import("@/lib/shipmas");
+    await trackShipmasUser("+447700900123");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("sends only a hashed id, never the raw number, and swallows errors", async () => {
+    process.env.MS_INGEST_KEY = "test-ingest-key";
+    const f = vi.fn(async () => { throw new Error("down"); }); vi.stubGlobal("fetch", f);
+    const { trackShipmasUser } = await import("@/lib/shipmas");
+    await expect(trackShipmasUser("+447700900123")).resolves.toBeUndefined();
+    const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body).toMatchObject({ project_id: "bodi-your-ai-productivity-assistant-fcd17c", channel: "linq" });
+    expect(body.hashed_person_id).toMatch(/^u_[0-9a-f]{24}$/);
+    expect(JSON.stringify(body)).not.toContain("7700900123");
+  });
+});
