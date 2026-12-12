@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bodi",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Bodi keeps you locked in: text it what you need and it sets up your browser, plus focus timers, gentle nudges and on-device phone detection.",
   "icons": {
     "16": "icons/icon16.png",

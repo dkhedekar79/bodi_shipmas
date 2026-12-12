@@ -60,19 +60,19 @@
       <p id="agentReply"></p>
       <span class="hint" id="agentEngine"></span>
     </div>
-    <div class="row">
+    <div class="actions">
       <button class="btn sm" id="breakBtn">Take a 5 min break</button>
-      <button class="btn sm ghost" id="stopSession">Stop session</button>
+      <button class="btn sm ghost stop" id="stopSession">Stop session</button>
       <button class="btn sm pri" id="newSession" hidden>Start a new block</button>
     </div>
   </section>
 
-  <section class="card vision">
+  <section class="card vision" id="visionCard">
     <div class="vhead">
       <span class="label">Bodi Vision</span>
       <span class="state" id="vState"><span class="dot"></span><span id="vText">Off</span></span>
     </div>
-    <p class="hint">Optional. Spots a phone in hand with your webcam, fully on this computer.</p>
+    <p class="hint">Optional. Spots a phone in hand with your webcam. Everything runs on this computer.</p>
     <div class="row">
       <button class="btn pri sm" id="openVision">Open Bodi Vision</button>
       <button class="btn sm" id="pauseVision" hidden>Pause</button>
