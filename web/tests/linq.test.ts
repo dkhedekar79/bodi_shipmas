@@ -193,7 +193,8 @@ describe("Linq to Nebius to Chrome", () => {
     event.data.sender_handle.handle = "+447700900999";
     expect((await (await receive(event)).json()).ignored).toBe("unverified_sender");
     expect(prompts).toEqual([]);
-    expect(transcript).toEqual([]);
+    expect(transcript).toHaveLength(1);
+    expect(JSON.stringify(transcript[0])).toContain("isn’t linked to a Bodi session");
   });
 
   it("links an Apple Messages sender to the QR session once and invalidates a replaced code", async () => {
