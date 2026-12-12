@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import OpenStudio from "./open-studio";
 
 export function Arrow({ direction = "up" }: { direction?: "up" | "down" | "left" | "right" }) {
   return <span className={`arrow-icon arrow-${direction}`} aria-hidden="true" />;
@@ -24,7 +25,7 @@ export function SiteHeader() {
           <Link href="/setup">Setup</Link>
           <Link href="/privacy">Privacy</Link>
         </nav>
-        <Link className="site-button header-action" href="/focus#start">Start focusing <Arrow /></Link>
+        <OpenStudio className="site-button header-action">Open Focus Studio <Arrow /></OpenStudio>
       </div>
     </header>
   );
