@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bodi Focus Studio</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="../art/brand-app-icon-256.webp" alt="" width="34" height="34">
+      <span class="brand-name">Bodi</span><span class="brand-sep"></span><span class="brand-sub">Focus Studio</span>
+    </div>
+    <nav class="top-actions">
+      <a class="btn ghost sm" href="../options/options.html" target="_blank" rel="noopener">Settings</a>
+      <button class="btn ghost sm" id="unpair" hidden>Disconnect</button>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <!-- Loading -->
+    <section id="loading" class="skeleton" aria-busy="true" aria-label="Loading">
+      <div class="sk sk-hero"></div><div class="sk sk-side"></div>
+    </section>
+
+    <!-- No session: start one -->
+    <section id="setup" class="setup" hidden>
+      <div class="setup-art"><img src="../art/mood-focus-256.webp" alt="" width="120" height="120"></div>
+      <h1>What are you locking in on?</h1>
+      <p class="lede">Pick a length and Bodi keeps the time, sets up your workspace and watches for distractions.</p>
+      <form id="startForm" class="setup-card">
+        <label class="label" for="task">Your task</label>
+        <input class="field" id="task" maxlength="200" placeholder="e.g. Biology revision, chapter 4" autocomplete="off" required>
+        <span class="label">Length</span>
+        <div class="seg seg-wide" role="radiogroup" id="dur" aria-label="Session length">
+          <button type="button" role="radio" aria-checked="false" data-m="15">15 min</button>
+          <button type="button" role="radio" aria-checked="true" data-m="25">25 min</button>
+          <button type="button" role="radio" aria-checked="false" data-m="45">45 min</button>
+          <button type="button" role="radio" aria-checked="false" data-m="60">60 min</button>
+        </div>
+        <label class="switch-row">
+          <input type="checkbox" id="workspace" checked>
+          <span class="switch" aria-hidden="true"></span>
+          <span><b>Set up my workspace</b><small>Opens a doc and drafts a short outline for the block.</small></span>
+        </label>
+        <button class="btn pri lg wide" id="startBtn">Lock in</button>
+        <p class="err" id="startErr" role="alert" hidden></p>
+      </form>
+      <details class="paircode">
+        <summary>Started on the website? Pair with a code</summary>
+        <form id="pairForm" class="pair-form">
+          <input class="field mono" id="code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X" autocomplete="off" spellcheck="false" required>
+          <button class="btn" id="pairBtn">Pair this browser</button>
+        </form>
+        <p class="err" id="pairErr" role="alert" hidden></p>
+      </details>
+    </section>
+
+    <!-- Session: active, break or finished -->
+    <section id="live" class="layout" hidden>
+      <div class="col-main">
+        <article class="hero" id="hero" data-mode="active">
+          <div class="ring" role="timer" aria-live="off">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="ring-track" cx="110" cy="110" r="98"/>
+              <circle class="ring-bar" id="ringBar" cx="110" cy="110" r="98" transform="rotate(-90 110 110)"/>
+            </svg>
+            <div class="ring-text">
+              <span class="time num" id="time">25:00</span>
+              <span class="ring-cap" id="timeCap">left</span>
+            </div>
+          </div>
+          <div class="hero-body">
+            <span class="pill" id="modePill"><span class="dot"></span><span id="modeText">Locked in</span></span>
+            <h1 id="heroTask">Focus session</h1>
+            <p class="hero-sub" id="sub"></p>
+            <div class="hero-actions">
+              <button class="btn pri lg" id="primary">Take a 5 min break</button>
+              <button class="btn ghost" id="endBtn">End session</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card ask">
+          <header class="card-head">
+            <h2>Ask Bodi</h2>
+            <span class="hint">Bodi can manage tabs, open docs and block sites for this session.</span>
+          </header>
+          <form id="askForm" class="ask-form">
+            <input class="field" id="ask" maxlength="500" placeholder="Close YouTube and open a new doc…" autocomplete="off" aria-label="Ask Bodi to do something">
+            <button class="btn pri" id="askBtn" aria-label="Send">Send</button>
+          </form>
+          <div class="chips" id="chips">
+            <button type="button" class="chip">Close my distracting tabs</button>
+            <button type="button" class="chip">Open a new doc</button>
+            <button type="button" class="chip">Block reddit for this session</button>
+          </div>
+          <div class="result" id="result" hidden aria-live="polite">
+            <div class="result-head"><span class="spin" id="spin" hidden></span><span id="resultGoal"></span></div>
+            <p class="result-reply" id="resultReply"></p>
+            <ul class="result-steps" id="resultSteps"></ul>
+            <p class="result-meta" id="resultMeta"></p>
+          </div>
+        </article>
+      </div>
+
+      <aside class="col-side">
+        <article class="card" id="planCard" hidden>
+          <header class="card-head"><h2>Your plan</h2></header>
+          <ol class="plan" id="plan"></ol>
+        </article>
+
+        <article class="card status">
+          <header class="card-head"><h2>Status</h2></header>
+          <ul class="rows">
+            <li class="srow" id="rowTab">
+              <span class="sicon" id="tabIcon" data-tone="muted"></span>
+              <span class="stext"><b>This tab</b><small id="tabText">Open a tab to see how Bodi reads it.</small></span>
+            </li>
+            <li class="srow">
+              <span class="sicon" id="phoneIcon" data-tone="muted"></span>
+              <span class="stext"><b>Phone</b><small id="phoneText">Not connected</small></span>
+              <button class="btn sm" id="phoneBtn">Connect</button>
+            </li>
+            <li class="srow">
+              <span class="sicon" id="visionIcon" data-tone="muted"></span>
+              <span class="stext"><b>Bodi Vision</b><small id="visionText">Off</small></span>
+              <span class="srow-actions">
+                <button class="btn sm" id="visionPause" hidden>Pause</button>
+                <button class="btn sm" id="visionBtn">Open</button>
+              </span>
+            </li>
+          </ul>
+          <p class="err" id="phoneErr" role="alert" hidden></p>
+        </article>
+      </aside>
+    </section>
+  </main>
+
+  <script type="module" src="studio.js"></script>
+</body>
+</html>

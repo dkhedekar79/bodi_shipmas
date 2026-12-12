@@ -406,7 +406,7 @@ chrome.notifications.onClicked.addListener((id) => {
 // ---------- Bodi Vision bridge ----------
 // Vision and Focus Studio each get their own tab, opened next to the tab you were on, so
 // they never replace your work. An existing tab is reused rather than duplicated.
-const STUDIO_PAGE = "popup/popup.html?studio=1";
+const STUDIO_PAGE = "studio/studio.html";
 async function openOwnTab(path, opener) {
   const url = chrome.runtime.getURL(path);
   const [existing] = await chrome.tabs.query({ url: `${url}*` });

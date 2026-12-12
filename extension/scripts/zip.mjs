@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist/bodi-extension.zip");
-const include = ["manifest.json", "background.js", "lib", "popup", "vision", "blocked", "options", "confirm", "content", "shared", "fonts", "icons", "art", "models", "vendor", "INSTALL.txt", "PRIVACY.md"];
+const include = ["manifest.json", "background.js", "lib", "popup", "studio", "vision", "blocked", "options", "confirm", "content", "shared", "fonts", "icons", "art", "models", "vendor", "INSTALL.txt", "PRIVACY.md"];
 mkdirSync(join(root, "dist"), { recursive: true });
 rmSync(out, { force: true });
 execFileSync("zip", ["-qr9X", out, ...include, "-x", "*.DS_Store"], { cwd: root, stdio: "inherit" });
