@@ -1,6 +1,5 @@
 // Full user flow against a Bodi API (default: a local `next dev` of web/ on :3999):
-// start a session from the popup (create + pair + planner workspace), get blocked on a
-// distracting site, allow it for 5 minutes, and let the 1-minute focus timer roll into a break.
+// start a session from the popup (create + pair + planner workspace) and let the 1-minute focus timer roll into a break.
 // Usage: BODI_API=http://localhost:3999/api node scripts/e2e-flow.mjs [--timer]
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -36,17 +35,7 @@ console.log("tabs:", tabs.join(", "));
 const st = (await popup.evaluate(() => chrome.runtime.sendMessage({ type: "state" }))).data;
 const web = st.pairing.webToken;
 
-// Distracting site → blocked page (the site itself never needs to load)
-const t = await ctx.newPage();
-await t.goto("https://www.youtube.com/").catch(() => {});
-await t.waitForURL(/blocked\.html/, { timeout: 10000 }).catch(() => {});
-console.log("youtube →", t.url());
-if (t.url().includes("blocked.html")) {
-  console.log("blocked page:", (await t.innerText("main")).replace(/\n+/g, " | "));
-  await t.click("#allow");
-  await t.waitForTimeout(1500);
-  console.log("after allow →", t.url().slice(0, 40));
-}
+// Site judging is covered by scripts/e2e-context.mjs.
 const feed = async () => (await (await fetch(`${API}/session`, { headers: { authorization: `Bearer ${web}` } })).json());
 let f = await feed();
 console.log("status:", f.session.status, "| feed:", f.events.map((e) => e.type + (e.data?.domain ? `(${e.data.domain})` : "")).join(", "));
