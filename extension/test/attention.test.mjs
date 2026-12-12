@@ -93,3 +93,14 @@ test("a large turn qualifies for drift but no face or a quick glance is inconclu
   assert.equal(scoreAttention(m({ yaw: z.yaw.max + 3 }), z).kind, null);
   assert.equal(scoreAttention(null, z).kind, null);
 });
+
+test("before calibration a deep look down still counts; a small one doesn't", () => {
+  const z = provisionalZone(Array.from({ length: 12 }, () => m()));
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 12, gazeV: z.gazeV.max + 0.15 }), z).kind, "drift");
+  assert.equal(scoreAttention(m({ pitch: z.pitch.max + 2 }), z).kind, null);
+});
+
+test("face lost with the neck bent counts as looking down", () => {
+  assert.equal(scoreAttention(null, null, null, true).kind, "drift");
+  assert.equal(scoreAttention(null, null, null, false).kind, null);
+});

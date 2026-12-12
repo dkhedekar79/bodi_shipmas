@@ -321,7 +321,28 @@ machine.on((ev) => {
 async function onTrigger(ev) {
   $("nudgeText").textContent = ev.kind === "drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?";
   $("nudge").hidden = false;
+  $("sendLine").hidden = false;
+  $("sendLine").dataset.tone = "";
+  $("sendLine").textContent = "Sending check-in to Bodi…";
   const r = await send({ type: "vision:trigger", confidence: ev.confidence, duration: ev.duration, kind: ev.kind, settings: { notify: settings.notify, sendEvents: settings.sendEvents } });
+  const d = r?.data || r || {};
+  const what = d.type === "attention_drift" ? "Looking away" : "Phone";
+  const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const why = {
+    not_paired: "not sent: this extension isn't paired with a Bodi session",
+    unpaired: "not sent: the pairing expired, so pair again",
+    queued: "couldn't reach Bodi's server, so it will retry",
+    events_off: "not sent: \"Send to Bodi\" is off in settings",
+  };
+  const text = {
+    sent: "Bodi texted you",
+    failed: `Bodi's server tried to text you, but it failed${d.detail ? ` (${d.detail})` : ""}`,
+    simulated: d.detail === "no_verified_phone" ? "Bodi got it, but no phone is connected to this session, so no text" : "Bodi got it, but live texting is turned off on the server",
+    held: `Bodi got it, but held the text back (${d.detail || "cooldown"})`,
+  };
+  const msg = d.ok ? (text[d.text] || "Bodi's server got it") : (why[d.reason] || `not sent (${d.reason || "unknown error"})`);
+  $("sendLine").dataset.tone = d.ok && d.text === "sent" ? "ok" : d.ok ? "warn" : "bad";
+  $("sendLine").textContent = `${when} · ${what} check-in: ${msg}.`;
   return r;
 }
 $("nudgeOk").addEventListener("click", () => { $("nudge").hidden = true; });

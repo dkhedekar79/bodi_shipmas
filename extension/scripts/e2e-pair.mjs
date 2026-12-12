@@ -31,12 +31,12 @@ let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
 const id = new URL(sw.url()).host;
 const page = await ctx.newPage();
 await page.goto(`chrome-extension://${id}/popup/popup.html`);
-await page.fill("#code", s.pairingCode);
-await page.click("#pairBtn");
-await page.waitForSelector("#paired:not([hidden])", { timeout: 15000 });
-console.log("popup:", (await page.innerText("#paired")).replace(/\n/g, " | "));
-const r = await page.evaluate(() => chrome.runtime.sendMessage({ type: "vision:trigger", confidence: 0.82, duration: 5, settings: { notify: true, sendEvents: true } }));
-console.log("trigger:", JSON.stringify(r));
+const paired = await page.evaluate((code) => chrome.runtime.sendMessage({ type: "pair", code }), s.pairingCode);
+console.log("pair:", JSON.stringify(paired).slice(0, 120));
+for (const kind of ["phone", "drift"]) {
+  const r = await page.evaluate((kind) => chrome.runtime.sendMessage({ type: "vision:trigger", kind, confidence: 0.82, duration: 5, settings: { notify: true, sendEvents: true } }), kind);
+  console.log(`trigger ${kind}:`, JSON.stringify(r));
+}
 await page.evaluate(() => chrome.runtime.sendMessage({ type: "vision:status", active: true, state: "monitoring" }));
 const feed = await (await fetch(`${API}/session`, { headers: { authorization: `Bearer ${s.token}` } })).json();
 console.log("connections:", JSON.stringify(feed.connections));

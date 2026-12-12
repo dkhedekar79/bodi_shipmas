@@ -74,3 +74,5 @@ body{min-height:100vh;background:var(--bg)}
 .vision-guide li+li{margin-top:12px}
 .vision-guide li::marker{color:var(--cyan);font-weight:600}
 .status[data-status=calibrating]{border:1px solid #d7c9ff}
+.sendline{font-size:13px;margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--panel,#f3f3f6);color:var(--ink2)}
+.sendline[data-tone=ok]{color:#1f6b45}.sendline[data-tone=warn]{color:#8a5a00}.sendline[data-tone=bad]{color:#a33a2c}

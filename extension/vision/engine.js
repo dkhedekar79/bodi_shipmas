@@ -271,7 +271,11 @@ export class DistractionMachine {
         }
         return null;
       case STATES.POSSIBLE: {
-        if (signal.engaged && ((signal.kind || "phone") !== this.kind || now - this.lastSeen > Math.max(s.dropoutMs, 1500))) {
+        // Looking down at a phone flickers between "phone" (detector sees it) and "drift"
+        // (head and eyes down, phone out of view). Both are the same distraction, so a kind
+        // change keeps the timer running; a seen phone upgrades the episode to "phone".
+        if (signal.engaged && signal.kind === "phone") this.kind = "phone";
+        if (signal.engaged && now - this.lastSeen > Math.max(s.dropoutMs, 1500)) {
           this._resetTimer();
           this._set(STATES.MONITORING);
           return this.update(signal, now);

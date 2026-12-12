@@ -168,3 +168,13 @@ test("a frame gap or change from phone to look-away restarts the timer", () => {
   assert.equal(machine.since, 9000);
   assert.equal(machine.update({ engaged: false }, 10000), null);
 });
+
+test("phone and drift frames in one look-down keep the timer running", () => {
+  const mach = new DistractionMachine({ ...S, sustainSeconds: 5 });
+  mach.start(0);
+  let fired = null;
+  mach.on((e) => { if (e.type === "trigger") fired = e; });
+  for (let t = 0; t <= 9000; t += 250) mach.update({ engaged: true, confidence: 0.7, kind: (t / 250) % 3 ? "drift" : "phone", reason: "x" }, t);
+  assert.ok(fired, "should trigger");
+  assert.equal(fired.kind, "phone");
+});

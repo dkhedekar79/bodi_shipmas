@@ -106,7 +106,8 @@ export function scoreAttention(m, zone, phone = null, neckDown = false) {
     // No face: turned away, out of frame, or head dropped so far the face is lost.
     const score = clamp01(phonePart + (neckDown ? 0.35 : 0) + (phoneSeen && neckDown ? 0.1 : 0));
     const status = score >= 0.6 ? "phone" : neckDown ? "down" : "away";
-    return { status, kind: status === "phone" ? "phone" : null, label: status === "phone" ? "Phone likely" : neckDown ? "Head down" : "Face not visible", score, attention: 0, parts: { phone: phonePart, neck: neckDown ? 0.35 : 0, head: 0, eyes: 0 } };
+    // Head dropped so far the face is lost while the neck is bent: that's looking down at a lap or phone.
+    return { status, kind: status === "phone" ? "phone" : neckDown ? "drift" : null, label: status === "phone" ? "Phone likely" : neckDown ? "Head down" : "Face not visible", score, attention: 0, parts: { phone: phonePart, neck: neckDown ? 0.35 : 0, head: 0, eyes: 0 } };
   }
   if (!zone) {
     const phoneLikely = phonePart >= 0.6;
@@ -128,7 +129,9 @@ export function scoreAttention(m, zone, phone = null, neckDown = false) {
   // turn can still count when the eye estimate is poor at that angle.
   const lookingDown = downBy >= 3 && (eyesDownBy >= 0.07 || (eyesClosedLow && (sankBy >= 0.026 || neckDown)));
   const lookingSideways = yawOut >= 18 || (yawOut >= 7 && gazeSide >= 0.09);
-  const drift = !zone.provisional && (lookingDown || lookingSideways);
+  // Before calibration the zone is a guess, so only a clear, deep look down counts.
+  const deepDown = downBy >= 8 && (eyesDownBy >= 0.1 || eyesClosedLow || sankBy >= 0.04 || neckDown);
+  const drift = zone.provisional ? deepDown : (lookingDown || lookingSideways);
   const phoneUse = phoneSeen && score >= 0.6 && (phone.held || downBy >= 3 || eyesDownBy >= 0.07);
   const kind = phoneUse ? "phone" : drift ? "drift" : null;
   const strength = kind === "drift"

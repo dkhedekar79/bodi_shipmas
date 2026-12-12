@@ -64,7 +64,7 @@ async function postEvent(type, data = {}) {
   const ev = { eventId: crypto.randomUUID(), type, data, occurredAt: new Date().toISOString() };
   try {
     await api.event(p.token, ev.type, ev.data, ev.eventId, ev.occurredAt);
-    return { ok: true };
+    return { ok: true, eventId: ev.eventId };
   } catch (e) {
     if (await authFailed(e)) return { ok: false, reason: "unpaired" };
     if (e.status === 0 || e.status >= 500 || e.status === 429) {
@@ -411,10 +411,29 @@ async function visionTrigger(msg) {
     type === "attention_drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?");
   let sent = { ok: false, reason: "events_off" };
   if (settings.sendEvents !== false) sent = await postEvent(type, { confidence, duration });
+  if (sent.ok) sent = { ...sent, ...(await reminderOutcome(sent.eventId)) };
   const log = (await get("visionLog")) || [];
-  log.unshift({ at: new Date().toISOString(), confidence, duration, sent: sent.ok, reason: sent.reason || null });
+  log.unshift({ at: new Date().toISOString(), type, confidence, duration, sent: sent.ok, reason: sent.reason || null, text: sent.text || null });
   await set({ visionLog: log.slice(0, 30) });
-  return sent;
+  return { ...sent, type };
+}
+
+// After the server accepts a Vision event, read the session back to see what happened to
+// the text: sent, failed, simulated (no phone / messaging off), or held back (cooldown, cap, not active).
+async function reminderOutcome(eventId) {
+  const p = await pairing();
+  if (!p) return {};
+  try {
+    const r = await api.session(p.token);
+    const status = r.session?.status;
+    // Events come newest first; a reminder this event caused sits above it in the list.
+    const events = r.events || [];
+    const at = events.findIndex((e) => e.eventId === eventId);
+    const rem = at > 0 ? events.slice(0, at).reverse().find((e) => e.type === "reminder") : null;
+    if (rem) return { text: rem.data?.delivery || "unknown", detail: rem.data?.reason || rem.data?.error || null };
+    if (status && status !== "active") return { text: "held", detail: `session is ${status}` };
+    return { text: "held", detail: "cooldown or reminder limit" };
+  } catch { return {}; }
 }
 
 // ---------- messages from popup and Bodi Vision ----------
