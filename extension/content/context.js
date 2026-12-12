@@ -7,6 +7,23 @@
   if (window.top !== window || window.__bodiContext) return;
   window.__bodiContext = true;
 
+  // Bodi website bridge: on Bodi's own site only, mark that the extension is installed
+  // and let the site ask for the Focus Studio tab. No other page sees or can trigger this.
+  const BODI_SITE = /^(bodi-shipmas\.vercel\.app|usebodi\.vercel\.app|[a-z0-9-]*bodi[a-z0-9-]*\.netlify\.app|localhost|127\.0\.0\.1)$/;
+  if (BODI_SITE.test(location.hostname) && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
+    const root = document.documentElement;
+    root.dataset.bodiExtension = chrome.runtime.getManifest().version;
+    const markPaired = async () => { try { root.dataset.bodiPaired = (await chrome.storage.local.get("pairing")).pairing ? "1" : "0"; } catch {} };
+    markPaired();
+    chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.pairing) markPaired(); });
+    window.addEventListener("message", (e) => {
+      if (e.source !== window || e.origin !== location.origin) return;
+      const d = e.data;
+      if (!d || d.source !== "bodi-site" || d.type !== "open_studio") return;
+      chrome.runtime.sendMessage({ type: "open-studio" }).catch(() => {});
+    });
+  }
+
   let active = false, url = location.href, since = Date.now(), lastAsked = "";
   let scrollPx = 0, lastY = window.scrollY, clicks = 0, keys = 0, windowStart = Date.now();
 
