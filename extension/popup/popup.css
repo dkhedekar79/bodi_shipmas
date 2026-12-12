@@ -1,0 +1,16 @@
+body{width:340px;padding:16px;display:flex;flex-direction:column;gap:14px}
+body.page{width:auto;max-width:420px;margin:40px auto}
+.hd{display:flex;gap:12px;align-items:center}
+.hd h1{font-size:20px;margin-top:3px}
+.stack{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.err{color:var(--rose);font-size:12.5px;margin-top:8px}
+.session b{display:block;font-size:15px}
+.session .label{margin-bottom:6px}
+.vision{padding:16px}
+.vhead{display:flex;justify-content:space-between;align-items:center}
+.vhead .label{margin:0}
+.state{display:flex;gap:6px;align-items:center;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.state[data-on=true] .dot{background:var(--mint)}
+.vision .hint{margin:8px 0 0}
+footer{display:flex;justify-content:flex-end}
