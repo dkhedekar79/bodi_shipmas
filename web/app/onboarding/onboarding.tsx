@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { askExtension, useExtensionInstalled, useLive, useNow } from "../app-client";
 import { api, ApiError, type Conns, type Status } from "../lib-client";
+import { MIN_EXTENSION_VERSION, isExtensionOutdated } from "../../lib/extension-version";
 import "../app.css";
 
 type Step = "welcome" | "chrome" | "vision" | "phone" | "done";
@@ -185,7 +186,16 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
     <>
       <div><p className="eyebrow">Step 1</p><h1>Add Bodi to Chrome</h1>
         <p className="lede" style={{ marginTop: 10 }}>The extension is Bodi’s hands on your laptop: your timer, tabs, blocking and the agent all run there.</p></div>
-      {version ? (
+      {version && isExtensionOutdated(version) ? (
+        <>
+          <div className="onb-status" data-tone="warn" role="status">Bodi {version} is installed, but connecting needs {MIN_EXTENSION_VERSION} or newer.</div>
+          <ol className="onb-steps">
+            <li><span><a className="link" href="/downloads/bodi-extension.zip" download>Download the latest Bodi</a> and unzip it.</span></li>
+            <li><span>In <code>chrome://extensions</code>, remove the old Bodi, then click <strong>Load unpacked</strong> and pick the new folder.</span></li>
+            <li><span>Reload this page. The connect button appears once the new version is found.</span></li>
+          </ol>
+        </>
+      ) : version ? (
         <>
           <div className="onb-status" data-tone="good"><span className="tick">✓</span>Bodi {version} is installed in this browser.</div>
           <div className="onb-actions">
