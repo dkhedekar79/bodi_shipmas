@@ -49,16 +49,15 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "session_started": return `Focus started: ${d.task} (${d.duration} min)`;
     case "browser_distraction": return `Drifted to ${d.domain}`;
     case "attention_drift": return "Vision noticed time away from the screen";
-    case "phone_detected": return `Possible phone in view (${Math.round((d.confidence ?? 0) * 100)}% confidence, ${d.duration}s)`;
+    case "phone_detected": return "Phone in view";
     case "user_refocused": return "Back on task";
     case "break_started": return `Break started (${d.duration} min)`;
     case "break_ended": return "Break over";
     case "session_completed": return "Focus block complete";
     case "session_stopped": return "Session stopped";
-    case "command_executed": return "Extension ran a command";
-    case "command_queued": return d.type === "agent_task" ? `Request sent to your laptop (via ${d.source === "sms" ? "text" : "web control"})` : `Command queued: ${d.type} (via ${d.source === "sms" ? "text" : "web control"})`;
-    case "command_acked": return `Command ${d.type} ${d.status}${d.error ? `: ${d.error}` : ""}`;
-    case "reminder": return `Reminder ${d.delivery === "sent" ? "texted" : d.delivery === "failed" ? "failed to send" : "(simulated, not texted)"}: "${d.text}"`;
+    case "command_queued": return `Sent to your laptop${d.source === "sms" ? " from a text" : ""}`;
+    case "command_acked": return d.status === "failed" ? "Chrome couldn’t finish a request" : "Chrome finished a request";
+    case "reminder": return `Reminder${d.delivery === "failed" ? " (couldn’t send)" : ""}: "${d.text}"`;
     case "extension_paired": return "Browser extension paired";
     case "extension_disconnected": return "Browser extension disconnected";
     case "phone_verified": return "Phone verified for reminders";
@@ -66,12 +65,8 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
     case "phone_disconnected": return "Phone disconnected";
     case "sms_received": return "Text received";
     case "sms_error": return `Couldn’t handle a text: ${d.error}`;
-    case "agent_reply": {
-      const engine: unknown = d.engine;
-      const label = engine === "elevenlabs" || engine === "groq" ? ` [${plannerNames[engine]}]` : engine === "rules" ? " [simulated, rule-based]" : "";
-      return `Bodi did it${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}${label}`;
-    }
-    default: return e.type;
+    case "agent_reply": return `Bodi${d.source === "sms" ? " (texted back)" : ""}: ${d.reply}`;
+    default: return "Activity";
   }
 }
 

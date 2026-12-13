@@ -7,8 +7,9 @@
   if (window.top !== window || window.__bodiContext) return;
   window.__bodiContext = true;
 
-  // Bodi website bridge: on Bodi's own site only, mark that the extension is installed
-  // and let the site ask for the Focus Studio tab. No other page sees or can trigger this.
+  // Bodi website bridge: on Bodi's own site (and local dev), mark that the extension is installed
+  // and let the site open Bodi Vision or the Focus Studio. Pairing is checked again in the service
+  // worker, which accepts it only from the production Bodi origin.
   const BODI_SITE = /^(bodi-shipmas\.vercel\.app|usebodi\.vercel\.app|[a-z0-9-]*bodi[a-z0-9-]*\.netlify\.app|localhost|127\.0\.0\.1)$/;
   if (BODI_SITE.test(location.hostname) && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
     const root = document.documentElement;
@@ -16,11 +17,21 @@
     const markPaired = async () => { try { root.dataset.bodiPaired = (await chrome.storage.local.get("pairing")).pairing ? "1" : "0"; } catch {} };
     markPaired();
     chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.pairing) markPaired(); });
-    window.addEventListener("message", (e) => {
+    // The signed-in site can pair this browser in one click (with a single-use code it just made
+    // for the user's own account) and open Bodi Vision for calibration. Replies go back by postMessage.
+    window.addEventListener("message", async (e) => {
       if (e.source !== window || e.origin !== location.origin) return;
       const d = e.data;
-      if (!d || d.source !== "bodi-site" || d.type !== "open_studio") return;
-      chrome.runtime.sendMessage({ type: "open-studio" }).catch(() => {});
+      if (!d || d.source !== "bodi-site") return;
+      const answer = (result) => window.postMessage({ source: "bodi-extension", id: d.id, ...result }, location.origin);
+      try {
+        if (d.type === "open_studio") { await chrome.runtime.sendMessage({ type: "open-studio" }); answer({ ok: true }); }
+        else if (d.type === "open_vision") { await chrome.runtime.sendMessage({ type: "open-vision" }); answer({ ok: true }); }
+        else if (d.type === "pair" && typeof d.code === "string" && d.code.length <= 64) {
+          const r = await chrome.runtime.sendMessage({ type: "pair", code: d.code });
+          answer({ ok: !!r?.ok, error: r?.ok ? undefined : r?.message || r?.error || "pairing failed" });
+        }
+      } catch (err) { answer({ ok: false, error: String(err?.message || err) }); }
     });
   }
 

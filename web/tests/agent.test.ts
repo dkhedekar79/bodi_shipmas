@@ -206,3 +206,25 @@ describe("breaks by text", () => {
     expect(t.done ? [] : t.actions.map((a) => [a.name, a.args])).toEqual([["start_break", { duration }]]);
   });
 });
+
+describe("page tools", () => {
+  it("validates refs, keys and scrolling", () => {
+    expect(validateToolArgs("click_control", { ref: "e12", double: true })).toEqual({ ref: "e12", double: true });
+    expect(() => validateToolArgs("click_control", { ref: "button" })).toThrow();
+    expect(validateToolArgs("type_text", { tabId: 4, ref: "e3", text: "osmosis", submit: true })).toEqual({ tabId: 4, ref: "e3", text: "osmosis", submit: true });
+    expect(() => validateToolArgs("type_text", { text: "" })).toThrow();
+    expect(validateToolArgs("press_key", { key: "Ctrl+A" })).toEqual({ key: "Ctrl+A" });
+    expect(() => validateToolArgs("press_key", { key: "rm -rf" })).toThrow();
+    expect(validateToolArgs("scroll_page", { to: "bottom" })).toEqual({ direction: "down", to: "bottom" });
+    expect(() => validateToolArgs("scroll_page", { amount: 50 })).toThrow();
+    expect(validateToolArgs("navigate_tab", { tabId: 2 })).toEqual({ tabId: 2, action: "back" });
+    expect(() => validateToolArgs("navigate_tab", { url: "javascript:alert(1)" })).toThrow();
+  });
+  it("lets the model scroll and click repeatedly but keeps them out of the recap", async () => {
+    const { REPEATABLE_TOOLS, QUIET_TOOLS, summarise } = await import("@/lib/agent-tools");
+    expect(REPEATABLE_TOOLS.test("scroll_page")).toBe(true);
+    expect(REPEATABLE_TOOLS.test("block_site")).toBe(false);
+    expect(QUIET_TOOLS.test("inspect_page")).toBe(true);
+    expect(summarise([{ id: "a", name: "scroll_page", args: {}, result: { ok: true, summary: "Scrolled down." } }])).toBe("Nothing needed changing.");
+  });
+});

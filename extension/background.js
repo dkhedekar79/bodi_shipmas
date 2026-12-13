@@ -28,7 +28,8 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await local.remove("blocklist"); // replaced by context-aware judging + user lists
   await set({ visionActive: false });
   ensureAlarm();
-  if (reason === "install") openStudio();
+  // New installs continue the website's onboarding, which pairs this browser to the user's account.
+  if (reason === "install") chrome.tabs.create({ url: new URL("/onboarding?installed=1", SITE_URL).href }).catch(() => openStudio());
 });
 chrome.runtime.onStartup.addListener(async () => { await set({ visionActive: false }); ensureAlarm(); });
 function ensureAlarm() { chrome.alarms.create(TICK, { periodInMinutes: 0.5 }); }
@@ -549,7 +550,12 @@ async function reminderOutcome(eventId) {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
   const handlers = {
-    "pair": () => pair(msg.code),
+    // From a web page (the site bridge), only Bodi's own site may pair this browser.
+    "pair": () => {
+      const from = sender.url ? new URL(sender.url).origin : "";
+      if (from && from !== location.origin && from !== SITE_URL) return Promise.reject(new Error("pairing is only allowed from the Bodi site"));
+      return pair(msg.code);
+    },
     "unpair": () => unpair(),
     "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },

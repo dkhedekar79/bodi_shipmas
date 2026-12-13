@@ -12,6 +12,12 @@ export interface SessionRow {
   started_at: string; ends_at: string; expires_at: string;
   pairing_hash: string | null; pairing_expires_at: string | null; pairing_used_at: string | null;
   last_reminder_at: string | null; reminder_count: number; created_at: string;
+  user_id?: string | null;
+}
+export interface UserRow {
+  id: string; name: string | null;
+  terms_version: string; terms_accepted_at: string; onboarded_at: string | null;
+  current_session_id: string | null; created_at: string;
 }
 export interface ConnectionRow {
   id: string; session_id: string; device: "extension" | "phone"; token_hash: string | null;
@@ -70,6 +76,19 @@ export interface Store {
   getCommand(sessionId: string, id: string): Promise<CommandRow | null>;
   /** Pending -> executed/failed once. Returns updated row or null if not pending. */
   ackCommand(sessionId: string, id: string, status: "executed" | "failed", error: string | null, nowIso: string): Promise<CommandRow | null>;
+  // ---- accounts ----
+  /** Returns null when the email is already registered. */
+  createUser(r: Omit<UserRow, "id" | "created_at" | "onboarded_at" | "current_session_id">): Promise<UserRow>;
+  userById(id: string): Promise<UserRow | null>;
+  updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id">>): Promise<void>;
+  deleteUser(id: string): Promise<void>;
+  createLogin(tokenHash: string, userId: string, expiresIso: string): Promise<void>;
+  userByLogin(tokenHash: string, nowIso: string): Promise<UserRow | null>;
+  deleteLogin(tokenHash: string): Promise<void>;
+  extendLogin(tokenHash: string, expiresIso: string): Promise<void>;
+  sessionIdsForUser(userId: string): Promise<string[]>;
+  /** The newest `limit` events of the given types across sessions since a time, returned oldest first. */
+  eventsForSessions(sessionIds: string[], types: string[], sinceIso: string, limit: number): Promise<EventRow[]>;
 }
 
 // ---------------- Supabase ----------------
@@ -190,6 +209,35 @@ class SupaStore implements Store {
   async ackCommand(sid: string, id: string, status: string, error: string | null, now: string) {
     return this.one<CommandRow>(await this.sb.from("commands").update({ status, error, acked_at: now }).eq("session_id", sid).eq("id", id).eq("status", "pending").select());
   }
+  // ---- accounts ----
+  async createUser(r: any) {
+    const res = await this.sb.from("users").insert(r).select().single();
+    if (res.error) throw new Error("db: " + res.error.message);
+    return res.data as UserRow;
+  }
+  async userById(id: string) { return this.one<UserRow>(await this.sb.from("users").select().eq("id", id).limit(1)); }
+  async updateUser(id: string, patch: any) { const r = await this.sb.from("users").update(patch).eq("id", id); if (r.error) throw new Error(r.error.message); }
+  async deleteUser(id: string) {
+    const r1 = await this.sb.from("sessions").delete().eq("user_id", id); if (r1.error) throw new Error(r1.error.message);
+    const r2 = await this.sb.from("users").delete().eq("id", id); if (r2.error) throw new Error(r2.error.message);
+  }
+  async createLogin(h: string, userId: string, exp: string) { const r = await this.sb.from("user_logins").insert({ token_hash: h, user_id: userId, expires_at: exp }); if (r.error) throw new Error(r.error.message); }
+  async userByLogin(h: string, now: string) {
+    const l = this.one<{ user_id: string }>(await this.sb.from("user_logins").select("user_id").eq("token_hash", h).gt("expires_at", now).limit(1));
+    return l ? this.userById(l.user_id) : null;
+  }
+  async deleteLogin(h: string) { await this.sb.from("user_logins").delete().eq("token_hash", h); }
+  async extendLogin(h: string, exp: string) { await this.sb.from("user_logins").update({ expires_at: exp }).eq("token_hash", h); }
+  async sessionIdsForUser(userId: string) {
+    const r = await this.sb.from("sessions").select("id").eq("user_id", userId).limit(200);
+    if (r.error) throw new Error(r.error.message); return (r.data as { id: string }[]).map((x) => x.id);
+  }
+  async eventsForSessions(ids: string[], types: string[], since: string, limit: number) {
+    if (!ids.length) return [];
+    const r = await this.sb.from("events").select().in("session_id", ids).in("type", types).gte("occurred_at", since)
+      .order("occurred_at", { ascending: false }).limit(limit);
+    if (r.error) throw new Error(r.error.message); return (r.data as EventRow[]).reverse();
+  }
 }
 
 // ---------------- In-memory fallback (single instance only; degraded) ----------------
@@ -197,6 +245,7 @@ type PhoneInvite = { hash: string; expiresAt: string; connectionId: string | nul
 interface Mem {
   sessions: Map<string, SessionRow>; conns: Map<string, ConnectionRow>; events: EventRow[];
   cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
+  users?: Map<string, UserRow>; logins?: Map<string, { user_id: string; expires_at: string }>;
 }
 class MemStore implements Store {
   kind = "memory" as const;
@@ -306,6 +355,34 @@ class MemStore implements Store {
   async ackCommand(sid: string, id: string, status: any, error: string | null, now: string) {
     const c = this.m.cmds.get(id); if (!c || c.session_id !== sid || c.status !== "pending") return null;
     Object.assign(c, { status, error, acked_at: now }); return { ...c };
+  }
+  // ---- accounts ----
+  private users = (this.m.users ??= new Map());
+  private logins = (this.m.logins ??= new Map());
+  async createUser(r: any) {
+    const u: UserRow = { ...r, id: randomUUID(), created_at: this.now(), onboarded_at: null, current_session_id: null };
+    this.users.set(u.id, u); return { ...u };
+  }
+  async userById(id: string) { const u = this.users.get(id); return u ? { ...u } : null; }
+  async updateUser(id: string, patch: any) { const u = this.users.get(id); if (u) Object.assign(u, patch); }
+  async deleteUser(id: string) {
+    for (const s of [...this.m.sessions.values()]) if (s.user_id === id) {
+      this.m.sessions.delete(s.id);
+      this.m.events = this.m.events.filter((e) => e.session_id !== s.id);
+      for (const c of [...this.m.conns.values()]) if (c.session_id === s.id) this.m.conns.delete(c.id);
+    }
+    for (const [h, l] of [...this.logins]) if (l.user_id === id) this.logins.delete(h);
+    this.users.delete(id);
+  }
+  async createLogin(h: string, userId: string, exp: string) { this.logins.set(h, { user_id: userId, expires_at: exp }); }
+  async userByLogin(h: string, now: string) { const l = this.logins.get(h); return l && l.expires_at > now ? this.userById(l.user_id) : null; }
+  async deleteLogin(h: string) { this.logins.delete(h); }
+  async extendLogin(h: string, exp: string) { const l = this.logins.get(h); if (l) l.expires_at = exp; }
+  async sessionIdsForUser(userId: string) { return [...this.m.sessions.values()].filter((s) => s.user_id === userId).map((s) => s.id); }
+  async eventsForSessions(ids: string[], types: string[], since: string, limit: number) {
+    const want = new Set(ids), kinds = new Set(types);
+    return this.m.events.filter((e) => want.has(e.session_id) && kinds.has(e.type) && e.occurred_at >= since)
+      .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).slice(-limit);
   }
 }
 

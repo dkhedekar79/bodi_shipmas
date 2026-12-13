@@ -1,7 +1,7 @@
 import { recordAi, errorReason } from "./ai-health";
 import "server-only";
 import { AGENT_SYSTEM_PROMPT, agentTurn, ruleHint, type AgentContext } from "./agent";
-import { MAX_ACTIONS_PER_TURN, MAX_AGENT_STEPS, resultText, summarise, toAction, TOOLS, type AgentStep, type AgentTurn } from "./agent-tools";
+import { MAX_ACTIONS_PER_TURN, MAX_AGENT_STEPS, REPEATABLE_TOOLS, resultText, stepBudget, summarise, toAction, TOOLS, type AgentStep, type AgentTurn } from "./agent-tools";
 import { interactiveProviders, interactiveReply, stripVoiceTags, type InteractiveEngine } from "./interactive-providers";
 
 const instructions = `${AGENT_SYSTEM_PROMPT}
@@ -10,7 +10,7 @@ Return one JSON object: {"actions":[{"name":"tool_name","args":{}}]} to request 
 Allowed tool definitions: ${JSON.stringify(TOOLS)}`;
 
 function mutationKey(name: string, args: unknown) {
-  if (/^(get_|list_|read_|inspect_)/.test(name)) return null;
+  if (REPEATABLE_TOOLS.test(name)) return null;
   const action = toAction("key", name, args);
   return action.rejected ? null : JSON.stringify([name, action.args]);
 }
@@ -48,7 +48,7 @@ export async function interactiveAgentTurn(goal: string, steps: AgentStep[], con
     request: goal,
     context,
     ...(!steps.length && { ruleHint: ruleHint(goal, context) }),
-    previousActions: steps.map(({ name, args, result }) => ({ name, args, result: resultText(result, 6000) })),
+    previousActions: steps.map(({ name, args, result }, i) => ({ name, args, result: resultText(result, stepBudget(i, steps.length)) })),
     actionsRemaining: Math.max(room, 0),
     ...(room <= 0 && { next: "Reply with a summary. The action limit has been reached." }),
   };

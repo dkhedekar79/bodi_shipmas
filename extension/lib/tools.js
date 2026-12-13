@@ -2,6 +2,7 @@
 // The backend already validated the arguments; we re-check the risky bits (URLs, ids) here because
 // this is where things actually happen. Each tool returns { ok, summary?, ...data } for the model.
 import { matches, domainOf } from "./context.js";
+import * as cdp from "./cdp.js";
 
 const local = chrome.storage.local;
 const get = async (k) => (await local.get(k))[k];
@@ -59,51 +60,204 @@ async function existing(tabIds) {
 }
 async function setList(key, fn) { await local.set({ [key]: fn((await get(key)) || []) }); }
 
+// ---------- working inside web pages ----------
+// The page side lives in content/browser.js. Every page tool takes an optional tabId (default: the
+// tab the user is looking at), waits for the page to load, injects the script into tabs that were
+// open before Bodi was installed or updated, and reports where the tab ended up after acting.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function pageTab(tabId) {
+  const t = tabId === undefined || tabId === null ? await currentTab() : await chrome.tabs.get(tabId).catch(() => null);
+  if (!t) return { error: "That tab isn't open. Use list_tabs or get_current_tab for a current id." };
+  if (t.incognito || !webUrl(t.pendingUrl || t.url)) return { error: "Bodi can't work inside this page (Chrome settings, the Web Store, extension or incognito pages)." };
+  return { tab: t };
+}
+
+async function loaded(tabId, ms = 8000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return null;
+    if (t.status === "complete" && !t.pendingUrl) return t;
+    await sleep(200);
+  }
+  return chrome.tabs.get(tabId).catch(() => null);
+}
+
+async function toPage(tabId, message) {
+  await loaded(tabId);
+  try {
+    const r = await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+    if (r !== undefined) return r;
+  } catch { /* no live content script yet */ }
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ["content/browser.js"] });
+  } catch {
+    return { ok: false, error: "Chrome won't let Bodi into this page." };
+  }
+  try {
+    return (await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })) ?? { ok: false, error: "The page didn't answer." };
+  } catch {
+    return { ok: false, error: "Chrome lost contact with that page. It may still be loading; try again." };
+  }
+}
+
+/** Run an action that may navigate or open tabs, then report what changed. */
+async function acting(tab, fn) {
+  const opened = [];
+  const onCreated = (t) => { if (t.openerTabId === tab.id) opened.push(t.id); };
+  chrome.tabs.onCreated.addListener(onCreated);
+  let r;
+  try {
+    r = await fn();
+    if (r?.ok === false) return r;
+    await sleep(500);
+    await loaded(tab.id, 8000);
+    await sleep(200);
+  } finally { chrome.tabs.onCreated.removeListener(onCreated); }
+  const after = await chrome.tabs.get(tab.id).catch(() => null);
+  const newTabs = (await Promise.all(opened.map((id) => chrome.tabs.get(id).catch(() => null)))).filter(Boolean).map(tabInfo);
+  const navigated = !!after && after.url !== tab.url;
+  let summary = r?.summary || "Done.";
+  if (newTabs.length) summary += ` It opened ${newTabs.length === 1 ? "a new tab" : `${newTabs.length} new tabs`}.`;
+  else if (navigated) summary += ` Now on “${(after.title || hostOf(after.url)).slice(0, 70)}”.`;
+  return { ...r, ok: true, summary, navigated, ...(after && { tab: tabInfo(after) }), ...(newTabs.length && { newTabs }) };
+}
+
+function pageTools() {
+  return {
+    async inspect_page({ tabId, query, linkHost, offset, viewportOnly }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      // Search pages render results after load: give them a few seconds to appear.
+      let page;
+      for (let attempt = 0; attempt < 12; attempt++) {
+        page = await toPage(tab.id, { type: "bodi:inspect", query, linkHost, offset, viewportOnly });
+        if (page?.ok && (page.controls.length || !(query || linkHost))) break;
+        await sleep(250);
+      }
+      if (!page?.ok) return page || { ok: false, error: "Chrome could not inspect that page." };
+      const now = await chrome.tabs.get(tab.id).catch(() => tab);
+      return { ...page, tab: tabInfo(now) };
+    },
+
+    async click_control({ tabId, ref, double, trusted }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      return acting(tab, async () => {
+        if (trusted || double) {
+          const p = await toPage(tab.id, { type: "bodi:point", ref });
+          if (!p?.ok) return p;
+          try {
+            await cdp.clickAt(tab.id, p.x, p.y, double ? 2 : 1);
+            return { ok: true, summary: `${double ? "Double-clicked" : "Clicked"} it.` };
+          } catch { /* fall back to a page click */ }
+        }
+        return toPage(tab.id, { type: "bodi:click", ref, double });
+      });
+    },
+
+    async type_text({ tabId, ref, text, clear, submit }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      const value = String(text ?? "");
+      let field = null, plain = false;
+      if (ref) {
+        const f = await toPage(tab.id, { type: "bodi:focus-field", ref, clear });
+        if (!f?.ok) return f;
+        field = f.ref; plain = f.plain;
+      }
+      let typed = false;
+      if (plain && !value.includes("\n")) typed = !!(await toPage(tab.id, { type: "bodi:insert", ref: field, text: value, clear }))?.ok;
+      if (!typed && value) {
+        try { await cdp.insertText(tab.id, value); typed = true; }
+        catch {
+          const r = await toPage(tab.id, { type: "bodi:insert", ref: field, text: value, clear });
+          if (!r?.ok) return { ok: false, error: r?.error || "Couldn't type there. Inspect the page and pick the text field." };
+          typed = true;
+        }
+      }
+      const shown = value.length > 60 ? value.slice(0, 57) + "…" : value;
+      if (!submit) {
+        const v = await toPage(tab.id, { type: "bodi:value", ref: field });
+        return { ok: true, summary: `Typed “${shown}”.`, value: v?.value ?? null };
+      }
+      return acting(tab, async () => {
+        let pressed = false;
+        if (!plain) { try { await cdp.pressKey(tab.id, "Enter"); pressed = true; } catch { /* below */ } }
+        if (!pressed) await toPage(tab.id, { type: "bodi:key", ref: field, key: "Enter" });
+        return { ok: true, summary: `Typed “${shown}” and pressed Enter.` };
+      });
+    },
+
+    async press_key({ tabId, key, ref }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      if (!cdp.parseKey(key)) return { ok: false, error: "Unsupported key. Use names like Enter, Escape, Tab, ArrowDown, PageDown, Space, a letter, or combos like Ctrl+A." };
+      if (ref) { const f = await toPage(tab.id, { type: "bodi:focus", ref }); if (!f?.ok) return f; }
+      return acting(tab, async () => {
+        try { await cdp.pressKey(tab.id, key); return { ok: true, summary: `Pressed ${key}.` }; }
+        catch { return toPage(tab.id, { type: "bodi:key", ref, key }); }
+      });
+    },
+
+    async scroll_page({ tabId, direction, amount, to, ref }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      return toPage(tab.id, { type: "bodi:scroll", direction, amount, to, ref });
+    },
+
+    async get_page_text({ tabId, offset, find, viewportOnly }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      const r = await toPage(tab.id, { type: "bodi:text", offset, find, viewportOnly });
+      return r?.ok ? { ...r, tabId: tab.id } : r;
+    },
+
+    async select_option({ tabId, ref, option }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      return acting(tab, () => toPage(tab.id, { type: "bodi:select", ref, option }));
+    },
+
+    async navigate_tab({ tabId, url, action }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error && !(tabId !== undefined && url)) return { ok: false, error };
+      const t = tab || await chrome.tabs.get(tabId).catch(() => null);
+      if (!t) return { ok: false, error: "That tab isn't open." };
+      return acting(t, async () => {
+        if (url) {
+          const u = webUrl(url);
+          if (!u) return { ok: false, error: "not a web address" };
+          await chrome.tabs.update(t.id, { url: u });
+          return { ok: true, summary: `Went to ${hostOf(u)}.` };
+        }
+        try {
+          if (action === "forward") await chrome.tabs.goForward(t.id);
+          else if (action === "reload") await chrome.tabs.reload(t.id);
+          else await chrome.tabs.goBack(t.id);
+        } catch { return { ok: false, error: `There's no page to go ${action === "forward" ? "forward" : "back"} to.` }; }
+        return { ok: true, summary: action === "forward" ? "Went forward." : action === "reload" ? "Reloaded." : "Went back." };
+      });
+    },
+
+    async wait({ tabId, ms, text }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      if (text) return toPage(tab.id, { type: "bodi:wait", text, ms });
+      await sleep(Math.min(10000, Math.max(200, Number(ms) || 1500)));
+      await loaded(tab.id, 5000);
+      return { ok: true, summary: "Waited." };
+    },
+  };
+}
+
 /**
  * @param {object} deps { postEvent(type, data), notify(id, title, msg), refreshSession(), pairing(), savePairing(patch), confirm(text) → Promise<boolean> }
  */
 export function makeTools(deps) {
-  const inspected = new Map();
   return {
-    async inspect_page({ tabId, query, linkHost }) {
-      if (!Number.isInteger(tabId)) return { ok: false, error: "A tab ID is required." };
-      inspected.delete(tabId);
-      // Wait for document-idle injection and, on search pages, dynamically rendered results.
-      let inspectedPage = null;
-      for (let attempt = 0; attempt < 12; attempt++) {
-        const tab = await chrome.tabs.get(tabId).catch(() => null);
-        if (!tab || tab.incognito || !webUrl(tab.pendingUrl || tab.url)) return { ok: false, error: "This tab cannot be inspected." };
-        if (tab.pendingUrl) {
-          inspectedPage = null;
-        } else {
-          try {
-            const page = await chrome.tabs.sendMessage(tabId, { type: "bodi:inspect", query, linkHost }, { frameId: 0 });
-            if (page?.ok) {
-              inspectedPage = { ...page, tab: tabInfo(tab) };
-              if (page.controls.length || !(query || linkHost)) break;
-            }
-          } catch { inspectedPage = null; }
-        }
-        await new Promise(resolve => setTimeout(resolve, 250));
-      }
-      if (inspectedPage) {
-        inspected.set(tabId, new Set(inspectedPage.controls.map(control => control.ref)));
-        return inspectedPage;
-      }
-      return { ok: false, error: "Chrome could not inspect that page. It may still be loading or restricted." };
-    },
-
-    async click_control({ tabId, ref }) {
-      const controls = inspected.get(tabId);
-      if (!controls?.delete(ref)) return { ok: false, error: "Inspect the tab and use a control from that result." };
-      const tab = await chrome.tabs.get(tabId);
-      if (tab.pendingUrl || !webUrl(tab.url)) return { ok: false, error: "The tab is navigating. Inspect it again once it loads." };
-      try {
-        return await chrome.tabs.sendMessage(tabId, { type: "bodi:activate", ref }, { frameId: 0 });
-      } catch {
-        return { ok: false, error: "Chrome lost contact with that page. Inspect the tab to check what happened." };
-      }
-    },
+    ...pageTools(),
 
     async get_current_tab() { const t = await currentTab(); return t ? { ok: true, tab: tabInfo(t) } : { ok: false, error: "no active tab" }; },
 

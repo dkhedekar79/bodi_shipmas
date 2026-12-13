@@ -556,3 +556,15 @@
   .v2-r1, .v2-r2, .v2-r3, .v2-r4 { --r: 1 !important; }
   .v2-typing i { animation: none; }
 }
+
+/* ---------- after the film ---------- */
+.home-entry { min-height: 92svh; display: grid; place-items: center; padding: 64px 21px; background: radial-gradient(120% 90% at 50% 0%, #e3f3f4 0%, #f4f7f7 60%); }
+.home-entry-card { display: grid; justify-items: center; gap: 14px; max-width: 560px; text-align: center; transition: transform .6s var(--motion-ease), opacity .6s; }
+.home-entry[data-going] .home-entry-card { transform: translateY(-14px) scale(.98); opacity: .7; }
+.home-entry h2 { font-size: clamp(34px, 5vw, 60px); letter-spacing: -.05em; line-height: 1; color: #172226; }
+.home-entry p { color: #465458; font-size: clamp(15px, 1.3vw, 18px); text-wrap: balance; }
+.home-entry-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+.home-entry .button-quiet { background: transparent; border-color: #c7d5d7; color: #172226; }
+.home-entry small { color: #6a7b7e; font-size: 12.5px; }
+.home-entry small a { text-decoration: underline; text-underline-offset: 2px; }
+.reel-legal { display: flex; justify-content: center; gap: 14px; }

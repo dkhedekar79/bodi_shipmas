@@ -6,7 +6,7 @@ import { HttpError } from "./http";
 import { liveMessaging, replyInChat, send, whatsappEnabled } from "./messaging";
 
 export type Role = "web" | "extension";
-export interface Auth { role: Role; session: SessionRow; connection?: ConnectionRow; }
+export interface Auth { role: Role; session: SessionRow; connection?: ConnectionRow; user?: import("./db").UserRow; }
 
 export const HEARTBEAT_TIMEOUT_MS = 45_000;
 export const REMINDER_COOLDOWN_S = 45;
@@ -14,7 +14,14 @@ export const REMINDER_CAP = 20;
 
 export async function authenticate(req: Request, need?: Role): Promise<Auth> {
   const tok = bearer(req);
-  if (!tok) throw new HttpError(401, "missing_token");
+  if (!tok) {
+    // Signed-in website: the login cookie stands in for the web token of the user's workspace session.
+    if (need === "extension") throw new HttpError(401, "missing_token");
+    const { userFromRequest, workspace } = await import("./accounts");
+    const user = await userFromRequest(req);
+    if (!user) throw new HttpError(401, "missing_token");
+    return { role: "web", session: await workspace(user), user };
+  }
   const h = sha256(tok);
   const now = new Date().toISOString();
   let auth: Auth | null = null;

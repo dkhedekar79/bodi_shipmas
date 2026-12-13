@@ -65,7 +65,7 @@ const mock = createServer(async (req, res) => {
       message = action("inspect_page", { tabId: search.tabId, query: "AQA osmosis", linkHost: "videos.localhost" });
     } else if (!clicked) {
       const [match] = inspected.controls || [];
-      message = inspected.controls?.length === 1 && match.name === videoTitle && match.address === videoOrigin + "/watch"
+      message = inspected.controls?.length === 1 && match.name === videoTitle && match.href === videoUrl
         ? action("click_control", { tabId: search.tabId, ref: match.ref })
         : { content: "Could not identify the requested video." };
     } else if (!verified) {

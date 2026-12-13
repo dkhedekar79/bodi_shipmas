@@ -1,12 +1,23 @@
 # Bodi web + API (Developer 1)
 
-Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulated demo, and the shared API contract v1.0.
+Next.js 16 app: scroll-controlled product film, onboarding, a dashboard of every study session, the lock-in tab, and the shared API contract v1.0.
+
+## The app
+
+There is no sign-up or log-in. A visitor's real-user count comes from texting Bodi (the Merry Shipmas ingest in `lib/shipmas.ts`); the website just needs to remember the browser.
+
+- **Starting** (`/onboarding`, first step): an optional name and agreeing to the [Terms](app/terms/page.tsx) (version `2026-12-13`, stored per workspace) and the Privacy Policy. `POST /api/start` creates a private workspace and sets an HTTP-only `bodi_auth` cookie (about 13 months, renewed monthly while used) plus a readable `bodi_signed_in` hint cookie. Only the token's hash is stored.
+- **Onboarding**: connect Chrome (one click when the extension is installed, or a pairing code), calibrate Vision, and connect a phone by QR. Steps can be skipped and rerun from the menu. A fresh extension install opens this page.
+- **Dashboard** (`/dashboard`): start a lock-in (optionally letting Bodi set up tabs), weekly focus chart, streak and focus score, setup status, and the full session history grouped by day. Blocks are built from events by `lib/history.ts`.
+- **Lock in** (`/lockin`): the timer, breaks, end session, and a chat with Bodi that sends `agent_task` commands through the paired extension and shows its replies.
+- **Settings** (`/account`): change the name, disconnect Chrome or the phone, and delete all data (`DELETE /api/me` with `{confirm:"delete"}`).
+- Each workspace has one long-lived session that the extension and phone pair to. Cookie-authenticated API calls act as the web role on it, and cookie-authenticated writes must come from the same origin. `proxy.ts` sends browsers without the cookie from app pages to `/onboarding`. The old `/focus` and `/setup` pages redirect to `/dashboard` and `/onboarding`.
 
 ## Deploy (Netlify)
 - Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic. Its `ignore` rule skips builds when `web/` is unchanged, so a config-only push needs "Trigger deploy → Deploy site" in Netlify.
 - (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first. Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first (rerun it on an existing database to add the workspace tables `users` and `user_logins` and `sessions.user_id`). Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
   - `GROQ_API_KEY` — enables Groq for website planning and interactive Chrome requests.
   - `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` — enables ElevenLabs for website planning and interactive Chrome requests.
   - `BODI_AI_PROVIDER` — optional preference. Use `elevenlabs` or `groq`. If both providers are configured, Bodi defaults to ElevenLabs and switches to Groq when needed.
@@ -18,11 +29,11 @@ Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulate
 ### Enable live planning and texting
 
 1. Run [the Supabase schema](supabase/schema.sql) in the SQL editor and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the production host. Rerun the schema for an existing database to add drafts, QR links, and server-role Data API grants. Deploying the web app does not apply the SQL. The webhook, phone verification and Chrome command polling all use that database.
-2. Set `GROQ_API_KEY` in the production environment. Redeploy and run a plan in the public planner demo. Confirm the badge says Groq and shows model usage. [Groq API keys](https://console.groq.com/keys)
+2. Set `GROQ_API_KEY` in the production environment. Redeploy and check `/api/status` reports the planner, or call `/api/demo/plan` as below. [Groq API keys](https://console.groq.com/keys)
 3. Choose the Bodi line in Linq and subscribe to `message.received` at `https://<production-host>/api/webhooks/linq?version=2026-02-03`. Set `LINQ_API_KEY`, the returned `LINQ_WEBHOOK_SECRET`, the assigned E.164 `LINQ_PHONE_NUMBER`, and `LIVE_MESSAGING=true`. The number enables the Apple Messages option on the QR setup page. [Linq webhook setup](https://docs.linqapp.com/channel/imessage/guides/webhooks/)
 4. Redeploy and check `/api/status` on the production host for `database: "supabase"`, `aiPlanner: "groq"` and `messagingChannels.messages: true`. Status reports configuration. Verify delivery with a real test phone.
-5. Start a Bodi session and scan the **Message Bodi** QR code. Open a messaging app from the phone setup page and send the `CONNECT` message. The code expires after ten minutes and can only link one sender. The dashboard shows the connection after the signed message arrives.
-6. Pair extension v0.6.6 and leave Chrome running. Text “Open a Google Doc”, wait for the result, then send “Pin it”. Verify one tab opened, the same tab was pinned and each request received one result. Ask “What tabs are open?” to verify the assistant can read live browser state. Closing tabs still prompts on the laptop.
+5. Open **Setup → Connect your phone** and scan the QR code. Open a messaging app from the phone setup page and send the `CONNECT` message. The code expires after ten minutes and can only link one sender. The dashboard shows the connection after the signed message arrives.
+6. Pair extension v0.7.0 and leave Chrome running. Text “Open a Google Doc”, wait for the result, then send “Pin it”. Verify one tab opened, the same tab was pinned and each request received one result. Ask “What tabs are open?” to verify the assistant can read live browser state. Closing tabs still prompts on the laptop.
 7. Check the timestamp and outcome of `lastAi.triage` in `/api/status`. A signed URL 401 means ElevenLabs rejected the request. Verify the server's Agents access or configure Groq as described below. The agent can use Nebius when the interactive providers fail. Basic commands and session stats work during an outage. Open-ended questions require a working model.
 
 The webhook can answer a question, schedule a timer control or save the first validated Chrome actions with a five-minute command. A connected client checks for commands about every 2.5 seconds between 30-second alarms. This trades more API reads for quicker pickup. When Chrome appears offline, Bodi sends a heads-up. A connected user gets the result after execution. Only a pre-existing draft needs `READY`. Text `STOP` to revoke the phone link.
@@ -51,17 +62,19 @@ The website turns a sentence into a validated focus plan (`setup_workspace`, `st
 - Provider keys stay on the server.
 - Every model output is parsed and validated (command type, 1–90 min, URL allowlist, max 6 outline items).
 - Live results show the **model name reported by the API**, **measured latency**, and **token counts only from the API `usage` field**. If the API omits usage, the UI says so; tokens are never estimated.
-- Public no-login demo: the Workspace planner on `/focus#open-model`, backed by `POST /api/demo/plan` (rate limited, plans only, queues nothing).
+- `POST /api/demo/plan` stays available for tests and curl checks (rate limited, plans only, queues nothing).
 
 ### Bodi agent: text it anything
-`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop. The extension sends the goal and the results of any previous actions, and the server returns the next validated Chrome actions or a final reply. Requests from **Do it**, **Ask Bodi** and texts use the preferred configured provider (ElevenLabs by default) and switch between ElevenLabs and Groq if a turn fails. The replacement provider receives the tool results already collected. Bodi filters out repeated attempts to change the browser with the same arguments. If both providers fail after actions have been attempted, Bodi reports the results it already has. Before actions start it can also fall back to Nebius or rules. Chrome prompts the user before closing tabs, and Bodi limits requests to 12 actions.
-Entry points: the extension popup's "Ask Bodi" box, the website's Web control "Do it" button and inbound texts (Linq webhook queues an `agent_task` command). The extension posts the summary to `POST /api/agent/reply`, which adds it to the feed and texts it back for SMS requests. E2E: `extension/scripts/e2e-agent.mjs` (fake Nebius server, real Chromium).
+`POST /api/agent` (extension bearer) runs one turn of a tool-calling loop. The extension sends the goal and the results of any previous actions, and the server returns the next validated Chrome actions or a final reply. Requests from **Do it**, **Ask Bodi** and texts use the preferred configured provider (ElevenLabs by default) and switch between ElevenLabs and Groq if a turn fails. The replacement provider receives the tool results already collected. Bodi filters out repeated attempts to change the browser with the same arguments. If both providers fail after actions have been attempted, Bodi reports the results it already has. Before actions start it can also fall back to Nebius or rules. Chrome prompts the user before closing tabs, and Bodi limits requests to 30 actions.
+
+Inside pages the agent can inspect elements (refs like `e12`), click (including double-click and real mouse clicks), type (with Enter to submit), press keys and shortcuts, scroll the page or an app's inner pane (loading more on infinite feeds), read or search the page text, pick dropdown options and go back or forward. Typing into rich editors and key presses use Chrome's debugger for a few seconds per action. Page tools default to the active tab. Run `node extension/scripts/e2e-browse.mjs` to check them against local fixture pages in Chromium. It needs no server.
+Entry points: the extension popup's "Ask Bodi" box, the lock-in chat on the website and inbound texts (Linq webhook queues an `agent_task` command). The extension posts the summary to `POST /api/agent/reply`, which adds it to the feed and texts it back for SMS requests. E2E: `extension/scripts/e2e-agent.mjs` (fake Nebius server, real Chromium).
 
 ### Enable ElevenLabs
 
 1. Save an Agents-enabled `ELEVENLABS_API_KEY` in `web/.env.local`, then run `node --env-file=.env.local scripts/setup-elevenlabs.mjs` from `web/`. The command creates or verifies a private, text-only Bodi agent and prints its `ELEVENLABS_AGENT_ID`. The key stays in the local environment file.
 2. In production, set `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY` as server-side variables and redeploy. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as well. Apply the current `supabase/schema.sql` even if you ran an earlier version, so the website can enqueue Chrome agent requests.
-3. Install the updated extension from [the live Bodi site](https://bodi-shipmas.vercel.app/downloads/bodi-extension.zip), pair it to a fresh session, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered. Run a plan in the web demo to verify the other entry point. `GET /api/status` reports the preferred provider in `webPlanner` and `chromeAgent` and reports `database: "supabase"` when shared storage is configured.
+3. Install the updated extension from [the live Bodi site](https://bodi-shipmas.vercel.app/downloads/bodi-extension.zip), pair it to a fresh session, and use **Ask Bodi** to open a Google Doc. The popup identifies the provider that answered. Ask Bodi something from the lock-in tab to verify the other entry point. `GET /api/status` reports the preferred provider in `webPlanner` and `chromeAgent` and reports `database: "supabase"` when shared storage is configured.
 4. To enable automatic failover, add `GROQ_API_KEY`. Set `BODI_AI_PROVIDER=groq` if you want Groq to go first.
 
 For manual setup, [create an ElevenLabs agent](https://elevenlabs.io/app/agents) with **Authentication** and **Text only** enabled and an empty **First message**. Enable the `agent_response` client event and set the system prompt to `{{bodi_instructions}}` with a test value such as `You are Bodi.` Choose a model supplied by ElevenLabs and publish the agent. [Dynamic variables](https://elevenlabs.io/docs/eleven-agents/customization/personalization/dynamic-variables)
@@ -70,15 +83,13 @@ For manual setup, [create an ElevenLabs agent](https://elevenlabs.io/app/agents)
 ```bash
 cd web
 npm install
-npm run demo          # http://localhost:3000/focus#open-model
+npm run dev           # http://localhost:3000 (in-memory store without SUPABASE_URL)
 npm test              # offline tests with mocked providers
 ```
 Add `GROQ_API_KEY` to `.env.local` for local development or to the deployment environment on Netlify or Vercel. Set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID` if using Nebius as well. Restart or redeploy after changing environment variables. `GET /api/status` reports the configured website preference as `webPlanner`.
 
 ### Verify real token usage
-1. Run one plan in the demo and note the model, latency and token count on the badge.
-2. Check the usage page in the console for the provider named on the badge.
-3. Or call `curl -s -XPOST localhost:3000/api/demo/plan -H 'content-type: application/json' -d '{"text":"Start my history essay for 25 minutes"}'` and read `telemetry` (`model`, `latencyMs`, `promptTokens`, `completionTokens`, `totalTokens`).
+Call `curl -s -XPOST localhost:3000/api/demo/plan -H 'content-type: application/json' -d '{"text":"Start my history essay for 25 minutes"}'` and read `telemetry` (`model`, `latencyMs`, `promptTokens`, `completionTokens`, `totalTokens`).
 
 
 ### Local iMessage and Chromium test

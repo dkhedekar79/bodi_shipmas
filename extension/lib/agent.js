@@ -3,8 +3,8 @@
 // until it replies with a summary. No model key ever lives in the extension.
 import { api } from "./api.js";
 
-export const MAX_TURNS = 10;
-const RESULT_MAX = 6000;
+export const MAX_TURNS = 30;
+const RESULT_MAX = 8000;
 
 function compact(result) {
   let s;
