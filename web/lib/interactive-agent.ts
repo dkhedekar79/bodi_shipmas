@@ -10,7 +10,7 @@ Return one JSON object: {"actions":[{"name":"tool_name","args":{}}]} to request 
 Allowed tool definitions: ${JSON.stringify(TOOLS)}`;
 
 function mutationKey(name: string, args: unknown) {
-  if (/^(get_|list_|read_)/.test(name)) return null;
+  if (/^(get_|list_|read_|inspect_)/.test(name)) return null;
   const action = toAction("key", name, args);
   return action.rejected ? null : JSON.stringify([name, action.args]);
 }

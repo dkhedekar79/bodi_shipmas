@@ -346,10 +346,10 @@ async function confirmAction(text, secs = 60) {
 }
 chrome.windows.onRemoved.addListener((wid) => { for (const c of pendingConfirms.values()) if (c.windowId === wid) c.resolve(false); });
 
-const agentTools = makeTools({
+const agentToolDeps = {
   postEvent, notify, refreshSession, pairing, confirm: confirmAction,
   savePairing: async (patch) => set({ pairing: { ...(await pairing()), ...patch } }),
-});
+};
 
 let agentChain = Promise.resolve();
 /** Run one request through the agent (one at a time) and report the reply. */
@@ -363,7 +363,7 @@ function agentTask(text, { source, commandId = null }) {
     await set({ agentRun: state });
     let r;
     try {
-      r = await runAgent(goal, { token: p.token, tools: agentTools, source, commandId, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
+      r = await runAgent(goal, { token: p.token, tools: makeTools(agentToolDeps), source, commandId, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
     } catch (e) {
       await set({ agentRun: { ...state, status: "error", reply: e?.status === 0 ? "Couldn't reach Bodi. Check your connection." : `Something went wrong (${e?.code || e?.message || "error"}).` } });
       await authFailed(e);

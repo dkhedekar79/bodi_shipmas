@@ -94,4 +94,4 @@ LINQ_BASE_URL=http://127.0.0.1:4048 NEBIUS_BASE_URL=http://127.0.0.1:4048/v1 \
 NEBIUS_API_KEY=fixture NEBIUS_MODEL_ID=fake npm run dev -- -H 127.0.0.1 -p 3048
 ```
 
-The test signs local webhook fixtures, pairs a temporary browser profile, opens a local notes tab, asks Bodi to pin it and checks the actual tab and outbound replies. It never needs production credentials.
+The test signs local webhook fixtures, pairs a temporary browser profile, opens and pins a local notes tab, then checks background inspection, a disclosure and an unattended button click in a second tab. It also searches a local video fixture, filters competing links, verifies the requested result in a background tab and checks outbound replies. Closing the video tab requires desktop approval. It never needs production credentials.
