@@ -41,14 +41,18 @@ async function pair(code, extra = {}) {
   const r = await api.pair(code);
   await set({ pairing: { token: r.token, sessionId: r.sessionId, session: r.session, pairedAt: new Date().toISOString(), ...extra }, lastTransition: null });
   ensureAlarm();
+  watchForPhone();
   await heartbeat();
   return r.session;
 }
 
 async function unpair({ remote = true } = {}) {
   const p = await pairing();
+  clearTimeout(phoneTimer);
+  phoneTimer = null;
+  linkingUntil = 0;
   if (p && remote) { try { await api.disconnect(p.token); } catch { /* already revoked or offline */ } }
-  await local.remove(["pairing", "eventQueue", "lastTransition", "sessionAllow", "workTabs"]);
+  await local.remove(["pairing", "commandReceipts", "eventQueue", "lastTransition", "sessionAllow", "workTabs"]);
   chrome.alarms.clear(TIMER);
 }
 
@@ -116,9 +120,11 @@ async function refreshSession() {
   if (!p) return null;
   try {
     const r = await api.session(p.token);
+    if ((await pairing())?.token !== p.token) return null;
     const was = p.session?.status;
     await set({ pairing: { ...(await pairing()), session: r.session, connections: r.connections } });
     scheduleTimer(r.session);
+    if (r.connections?.phoneVerified || Date.now() < linkingUntil) schedulePhonePoll();
     // However the break ended (timer, text, button, command), bring Bodi Vision back if it was on.
     if (was === "break" && r.session?.status === "active") await restoreVisionAfterBreak();
     return r.session;
@@ -142,17 +148,74 @@ async function restoreVisionAfterBreak() {
   await chrome.tabs.create({ url: `${base}?autostart=1`, active: false }).catch(() => {});
 }
 
-async function pollCommands() {
+// The 30 s alarm handles wakeups and full session sync. Between ticks only check the
+// command queue, and only while a phone is linked or setup is in progress.
+let phoneTimer = null, linkingUntil = 0, pendingPoll = null;
+function watchForPhone() {
+  linkingUntil = Date.now() + 120_000;
+  schedulePhonePoll();
+}
+function schedulePhonePoll(delay = 2500) {
+  if (phoneTimer) return;
+  phoneTimer = setTimeout(async () => {
+    phoneTimer = null;
+    const p = await pairing();
+    if (!p || (!p.connections?.phoneVerified && Date.now() >= linkingUntil)) return;
+    const ok = await pollCommands().catch(() => false);
+    schedulePhonePoll(ok ? 2500 : 10_000);
+  }, delay);
+}
+
+function pollCommands() {
+  if (!pendingPoll) pendingPoll = drainCommands().finally(() => { pendingPoll = null; });
+  return pendingPoll;
+}
+
+async function drainCommands() {
   const p = await pairing();
-  if (!p) return;
-  let cmds = [];
-  try { cmds = (await api.commands(p.token)).commands || []; } catch (e) { await authFailed(e); return; }
-  for (const c of cmds) {
-    if (c.status && c.status !== "pending") continue;
-    try { await runCommand(c); await api.ack(p.token, c.id, "executed"); }
-    catch (e) { try { await api.ack(p.token, c.id, "failed", String(e?.message || e).slice(0, 200)); } catch { /* retry next poll */ } }
+  if (!p) return false;
+  let cmds;
+  try { cmds = (await api.commands(p.token)).commands || []; }
+  catch (e) {
+    if ((await pairing())?.token === p.token) await authFailed(e);
+    return false;
   }
-  if (cmds.length) await refreshSession();
+  if (!cmds.length) {
+    if (await get("commandReceipts")) await local.remove("commandReceipts");
+    return true;
+  }
+  // Remember completed work until the server accepts the acknowledgement, even across worker restarts.
+  const receipts = (await get("commandReceipts")) || {};
+  for (const c of cmds) {
+    if ((await pairing())?.token !== p.token) return false;
+    if ((c.status && c.status !== "pending") || Date.parse(c.expiresAt) <= Date.now()) continue;
+    if (!receipts[c.id]) {
+      try {
+        const report = await runCommand(c);
+        receipts[c.id] = { status: "executed", ...(report && { report }) };
+      }
+      catch (e) { receipts[c.id] = { status: "failed", error: String(e?.message || e).slice(0, 200) }; }
+      await set({ commandReceipts: receipts });
+    }
+    const { status, error, report } = receipts[c.id];
+    if (report) {
+      try { await api.agentReply(p.token, report); }
+      catch { return false; } // Only retry the report, never the browser action.
+      delete receipts[c.id].report;
+      await set({ commandReceipts: receipts });
+    }
+    try { await api.ack(p.token, c.id, status, error); }
+    catch { return false; }
+    delete receipts[c.id];
+    await set({ commandReceipts: receipts });
+  }
+  await refreshSession();
+  return true;
+}
+
+async function commandEvent(type, data) {
+  const event = await postEvent(type, data);
+  if (!event.ok) throw new Error(event.reason || "Timer change was not confirmed");
 }
 
 async function runCommand(c) {
@@ -160,7 +223,7 @@ async function runCommand(c) {
   switch (c.type) {
     case "setup_workspace":
       for (const u of (pl.urls || []).slice(0, 3)) if (/^https:\/\//.test(u)) await chrome.tabs.create({ url: u, active: false });
-      await postEvent("session_started", { task: pl.task, duration: pl.duration });
+      await commandEvent("session_started", { task: pl.task, duration: pl.duration });
       await set({ pairing: { ...(await pairing()), plan: { outline: pl.outline || [], urls: pl.urls || [] } }, lastTransition: null });
       notify("bodi-cmd", "Workspace ready", `${pl.task} · ${pl.duration} min. Lock in!`);
       break;
@@ -168,21 +231,20 @@ async function runCommand(c) {
       // "I'm back" by text: pick the paused block up where it left off (the camera comes back on refresh).
       const back = pl.resume ? await get("breakResume") : null;
       if (back?.task) { pl.task = back.task; pl.duration = back.minutesLeft; }
-      await postEvent("session_started", { task: pl.task, duration: pl.duration });
+      await commandEvent("session_started", { task: pl.task, duration: pl.duration });
       await set({ lastTransition: null });
       notify("bodi-cmd", "Focus started", `${pl.task} · ${pl.duration} min.`);
       break;
     }
     case "start_break":
-      await postEvent("break_started", { duration: pl.duration ?? 5 });
+      await commandEvent("break_started", { duration: pl.duration ?? 5 });
       notify("bodi-cmd", "Break time", `${pl.duration ?? 5} minutes. Stretch, water, walk.`);
       break;
     case "stop_focus":
-      await postEvent("session_stopped", {});
+      await commandEvent("session_stopped", {});
       break;
     case "agent_task":
-      await agentTask(String(pl.text || ""), { source: c.source || "web", commandId: c.id });
-      break;
+      return agentTask(String(pl.text || ""), { source: c.source || "web", commandId: c.id });
     default:
       throw new Error("unsupported command");
   }
@@ -308,8 +370,10 @@ function agentTask(text, { source, commandId = null }) {
       throw e;
     }
     await set({ agentRun: { ...state, status: "done", steps: r.steps, reply: r.reply, engine: r.engine, simulated: r.simulated, fallbackDetail: r.fallbackDetail || null } });
-    if (source !== "popup") notify("bodi-agent", "Bodi did it", r.reply.slice(0, 180));
-    try { await api.agentReply(p.token, { reply: r.reply, goal, steps: r.steps.length, engine: r.engine, source, commandId }); } catch { /* feed is best-effort */ }
+    if (source !== "popup") notify("bodi-agent", "Bodi", r.reply.slice(0, 180));
+    const report = { reply: r.reply, goal, steps: r.steps.length, engine: r.engine, source, commandId };
+    if (commandId) return report;
+    try { await api.agentReply(p.token, report); } catch { /* popup still displays its own result */ }
     return r;
   };
   const next = agentChain.then(run, run);
@@ -502,10 +566,21 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "connect-phone": async () => {
       const p = await pairing();
       if (!p) throw new Error("Start or pair a session first.");
-      const { code } = await api.phoneInvite(p.token);
+      const { channel } = msg;
+      if (channel !== undefined && channel !== "messages" && channel !== "whatsapp") throw new Error("Choose iMessage or WhatsApp.");
+      const { code } = await api.phoneInvite(p.token, channel);
+      watchForPhone();
       const setup = new URL("/connect?scan=1", SITE_URL);
+      if (channel) setup.searchParams.set("channel", channel);
       setup.hash = code;
       await chrome.tabs.create({ url: setup.href });
+      return true;
+    },
+    "disconnect-phone": async () => {
+      const p = await pairing();
+      if (!p) throw new Error("Start or pair a session first.");
+      await api.disconnectPhone(p.token);
+      await refreshSession();
       return true;
     },
     "context:page": () => contextPage(msg, sender),

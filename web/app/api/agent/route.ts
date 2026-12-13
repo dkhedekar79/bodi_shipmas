@@ -1,10 +1,11 @@
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate } from "@/lib/core";
 import { interactiveAgentTurn } from "@/lib/interactive-agent";
-import { agentTurn } from "@/lib/agent";
-import { parseSteps } from "@/lib/agent-tools";
+import { agentTurn, type AgentContext } from "@/lib/agent";
+import { parseSteps, ruleAgentTurn } from "@/lib/agent-tools";
 import { interactiveProviders, isInteractiveEngine } from "@/lib/interactive-providers";
 import { db } from "@/lib/db";
+import { buildChatContext } from "@/lib/chat-context";
 
 export const OPTIONS = options;
 export const maxDuration = 40;
@@ -20,17 +21,35 @@ export const POST = route(async (req) => {
   const steps = parseSteps(body.steps);
   const localTime = typeof body.localTime === "string" ? body.localTime.slice(0, 80) : null;
   const active = a.session.status === "active" || a.session.status === "break";
-  const previousEngine = isInteractiveEngine(body.previousEngine) ? body.previousEngine : undefined;
-  let useInteractive = false;
-  if (previousEngine || (!steps.length && interactiveProviders().length)) {
-    if (typeof body.commandId === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.commandId)) {
-      const command = await db().getCommand(a.session.id, body.commandId);
-      const text = typeof command?.payload.text === "string" ? command.payload.text.replace(/\s+/g, " ").trim().slice(0, 1000) : null;
-      useInteractive = command?.type === "agent_task" && (command.source === "web" || command.source === "sms") && text === goal;
-    } else if (body.commandId == null) {
-      useInteractive = body.source === "popup";
+  let previousEngine = isInteractiveEngine(body.previousEngine) ? body.previousEngine : undefined;
+  const context: AgentContext = { task: active ? a.session.task : null, status: a.session.status, localTime };
+  let useInteractive = body.commandId == null && body.source === "popup";
+  if (typeof body.commandId === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.commandId)) {
+    const command = await db().getCommand(a.session.id, body.commandId);
+    const text = typeof command?.payload.text === "string" ? command.payload.text.replace(/\s+/g, " ").trim().slice(0, 1000) : null;
+    useInteractive = command?.type === "agent_task" && (command.source === "web" || command.source === "sms") && text === goal;
+    if (useInteractive && command?.source === "sms") {
+      const { firstActions, engine, replyConnectionId } = command.payload;
+      if (command.status !== "pending" || Date.parse(command.expires_at) <= Date.now()) throw new HttpError(409, "command_expired");
+      if (typeof replyConnectionId === "string") {
+        const phone = (await db().listConnections(a.session.id)).find(c => c.id === replyConnectionId);
+        if (!phone?.verified_at || !phone.consent_at || phone.revoked_at) throw new HttpError(409, "phone_disconnected");
+      }
+      // Only server-created, session-bound commands carry a validated first turn.
+      if (engine === "rules") {
+        return json({ ...ruleAgentTurn(goal, steps, context.task ?? undefined), engine, simulated: true, telemetry: null });
+      }
+      if (!steps.length && Array.isArray(firstActions) && firstActions.length) {
+        return json({ done: false, actions: firstActions, engine, simulated: false, telemetry: null });
+      }
+      if (typeof replyConnectionId === "string") {
+        const history = await db().listEvents(a.session.id, 80);
+        context.chat = buildChatContext(a.session, history.filter(e => e.created_at < command.created_at), true, Date.now(), replyConnectionId);
+      }
+      if (!previousEngine && isInteractiveEngine(engine)) previousEngine = engine;
+      if (engine === "nebius") return json(await agentTurn(goal, steps, context, { nebiusOnly: true, timeoutMs: 8000 }));
     }
   }
-  const context = { task: active ? a.session.task : null, status: a.session.status, localTime };
-  return json(useInteractive ? await interactiveAgentTurn(goal, steps, context, previousEngine) : await agentTurn(goal, steps, context));
+  const interactive = useInteractive && (previousEngine || (!steps.length && interactiveProviders().length));
+  return json(interactive ? await interactiveAgentTurn(goal, steps, context, previousEngine) : await agentTurn(goal, steps, context));
 });

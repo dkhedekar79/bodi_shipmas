@@ -74,7 +74,7 @@ export function uuidFrom(s: string): string {
 }
 
 /** Send a text to the session's verified phone if live; otherwise record a labelled simulation. */
-export async function notify(sessionId: string, kind: string, text: string, connectionId?: string) {
+export async function notify(sessionId: string, kind: string, text: string, connectionId?: string, deliveryId?: string) {
   const conns = await db().listConnections(sessionId);
   const phone = conns.find((c) => c.device === "phone" && !c.revoked_at && c.verified_at && c.consent_at &&
     (!connectionId || c.id === connectionId));
@@ -85,11 +85,16 @@ export async function notify(sessionId: string, kind: string, text: string, conn
     await feed(sessionId, "reminder", { kind, text, delivery: "simulated", reason });
     return;
   }
-  const r = phone.messaging_channel && phone.messaging_chat_id
-    ? await replyInChat(phone.messaging_channel, phone.messaging_chat_id, text)
-    : await send(phone.phone_e164!, text);
+  const channel = phone.messaging_channel, chatId = phone.messaging_chat_id;
+  const deliver = () => channel && chatId
+    ? replyInChat(channel, chatId, text, deliveryId)
+    : send(phone.phone_e164!, text);
+  let r = await deliver();
+  // Retry a transient transport failure only for idempotent chat sends.
+  if (!r.ok && channel && chatId && deliveryId && !/^provider_4/.test(r.error ?? "")) r = await deliver();
   await db().recordWebhook("outbound", r.ok ? "sent" : `failed:${r.error ?? "unknown"}`).catch(() => undefined);
-  await feed(sessionId, "reminder", { kind, text, delivery: r.ok ? "sent" : "failed", error: r.ok ? undefined : r.error });
+  await feed(sessionId, "reminder", { kind, text, connectionId, delivery: r.ok ? "sent" : "failed", error: r.ok ? undefined : r.error });
+  return r;
 }
 
 /** Gap before the next nudge grows while the person keeps ignoring them: 45s, then 2 min, then 5 min. */
@@ -135,7 +140,7 @@ function nudgeText(s: SessionRow, count: number, kind: string) {
 }
 
 /** Distraction nudge: escalating, varied, backed off while ignored, and silent during a break. */
-export async function maybeDistractionReminder(s: SessionRow, kind: string, _unused?: string) {
+export async function maybeDistractionReminder(s: SessionRow, kind: string) {
   if (s.status !== "active") return; // no nudges during a break or after the session ends
   const now = new Date();
   const before = new Date(now.getTime() - nudgeGapSeconds(s.reminder_count) * 1000).toISOString();

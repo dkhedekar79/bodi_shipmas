@@ -1,11 +1,14 @@
 // Bodi popup: pairing, session controls, and a remote for Bodi Vision.
 // Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
+import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
+
 const $ = (id) => document.getElementById(id);
 const bg = (msg) => chrome.runtime.sendMessage(msg);
 // The popup is only ever a popup now. Old in-tab URLs (welcome, studio) go to the one Focus Studio.
 const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
 if (IN_TAB) location.replace("../studio/studio.html");
 const closePopup = () => window.close();
+const updatePhoneConnection = bindPhoneConnection($("connectPhone"), $("phoneConnection"), bg);
 
 function missingRouteMessage(request) {
   if (request?.status !== 404) return null;
@@ -22,6 +25,11 @@ async function render() {
   $("unpaired").hidden = !!p;
   $("paired").hidden = !p;
   $("unpair").hidden = !p;
+  const connections = p?.connections;
+  updatePhoneConnection(connections);
+  $("connectPhone").textContent = connections?.phoneVerified
+    ? `Manage ${phoneChannelLabel(connections.phoneChannel)}`
+    : "Connect phone";
   if (p) {
     const ses = p.session || {};
     $("sesTask").textContent = ses.task || "Focus session";
@@ -104,25 +112,6 @@ $("startForm").addEventListener("submit", async (e) => {
   render();
 });
 $("newSession").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
-$("connectPhone").addEventListener("click", async () => {
-  const button = $("connectPhone");
-  const note = $("phoneNote");
-  button.disabled = true;
-  note.hidden = true;
-  try {
-    const result = await bg({ type: "connect-phone" });
-    if (result?.ok) return;
-    note.textContent = result?.error === "messaging_unavailable"
-      ? "Phone messaging isn’t enabled on this deployment. Ask the site owner to configure Apple Messages or WhatsApp."
-      : result?.message || "Couldn’t open phone setup. Try again.";
-    note.hidden = false;
-  } catch {
-    note.textContent = "Couldn’t open phone setup. Try again.";
-    note.hidden = false;
-  } finally {
-    button.disabled = false;
-  }
-});
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });

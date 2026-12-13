@@ -45,8 +45,15 @@
       <ol class="outline" id="outline" hidden></ol>
     </div>
     <p class="hint why" id="why" hidden></p>
-    <button class="btn wide" id="connectPhone">Connect phone</button>
-    <p class="hint" id="phoneNote" role="status" hidden></p>
+    <button class="btn wide" id="connectPhone" aria-expanded="false" aria-controls="phoneConnection">Connect phone</button>
+    <div class="phone-connection" id="phoneConnection" hidden>
+      <div data-phone-choices role="group" aria-label="Choose a messaging app">
+        <button class="btn sm" type="button" data-channel="messages" disabled>iMessage</button>
+        <button class="btn sm" type="button" data-channel="whatsapp" disabled>WhatsApp</button>
+      </div>
+      <button class="btn sm danger" type="button" data-phone-disconnect hidden>Disconnect phone</button>
+      <p class="hint" role="status"></p>
+    </div>
     <form id="askForm" class="stack ask">
       <label class="label" for="ask">Ask Bodi to do something</label>
       <div class="askrow">

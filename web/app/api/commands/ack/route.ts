@@ -23,9 +23,11 @@ export const POST = route(async (req) => {
   // Agent tasks text their own reply via /api/agent/reply; only a failure needs a note here.
   if (updated.source === "sms" && !(updated.type === "agent_task" && status === "executed")) {
     const task = (updated.payload as { task?: string }).task;
-    await notify(a.session.id, "command_result", status === "executed"
-      ? (updated.type === "setup_workspace" ? `Workspace ready for ${task}. Timer running. Lock in!` : "Done on your laptop.")
-      : "Your laptop couldn't complete that. Check the Bodi extension.");
+    const { successReply, replyConnectionId } = updated.payload;
+    const message = status === "executed"
+      ? (typeof successReply === "string" && successReply ? successReply : updated.type === "setup_workspace" ? `Workspace ready for ${task}. Timer running. Lock in!` : "Done on your laptop.")
+      : "Your laptop couldn't complete that. Check the Bodi extension.";
+    await notify(a.session.id, "command_result", message, typeof replyConnectionId === "string" ? replyConnectionId : undefined, updated.id);
   }
   return json({ ok: true });
 });

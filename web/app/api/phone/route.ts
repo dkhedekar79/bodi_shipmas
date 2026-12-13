@@ -9,8 +9,9 @@ export const OPTIONS = options;
 // actions: start {phone, consent:true} -> sends code; verify {code}; disable.
 export const POST = route(async (req) => {
   rateLimit(req, "phone", 10, 10 * 60_000);
-  const a = await authenticate(req, "web");
   const body = await readJson(req);
+  // A paired extension can disconnect the phone on its own session.
+  const a = await authenticate(req, body.action === "disable" ? undefined : "web");
   const now = new Date().toISOString();
   const conns = await db().listConnections(a.session.id);
   const phone = conns.find((c) => c.device === "phone" && !c.revoked_at);

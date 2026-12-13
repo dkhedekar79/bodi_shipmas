@@ -6,7 +6,7 @@ import type { ChatContext } from "./chat-triage";
 const DISTRACTION: Record<string, "phone" | "headDown" | "tabs"> = { phone_detected: "phone", attention_drift: "headDown", browser_distraction: "tabs" };
 const ENDS_FOCUS = new Set(["break_started", "session_stopped", "session_completed"]);
 
-export function buildChatContext(session: SessionRow, eventsNewestFirst: EventRow[], laptopPaired: boolean, nowMs = Date.now()): ChatContext {
+export function buildChatContext(session: SessionRow, eventsNewestFirst: EventRow[], laptopPaired: boolean, nowMs = Date.now(), connectionId?: string): ChatContext {
   const live = session.status === "active" || session.status === "break";
   const endsAt = Date.parse(session.ends_at);
   const minutesLeft = live && Number.isFinite(endsAt) ? Math.max(0, Math.ceil((endsAt - nowMs) / 60_000)) : null;
@@ -42,9 +42,12 @@ export function buildChatContext(session: SessionRow, eventsNewestFirst: EventRo
   // The conversation so far: their texts and Bodi's replies, oldest first, last few only.
   const conversation: { from: "them" | "bodi"; text: string }[] = [];
   for (const e of events) {
+    if (connectionId && e.data?.connectionId !== connectionId) continue;
     if (e.type === "sms_received") {
       if (typeof e.data?.said === "string") conversation.push({ from: "them", text: e.data.said });
       if (typeof e.data?.reply === "string") conversation.push({ from: "bodi", text: e.data.reply });
+    } else if (e.type === "reminder" && e.data?.kind === "command_result" && e.data.delivery === "sent") {
+      conversation.push({ from: "bodi", text: String(e.data.text).slice(0, 200) });
     } else if (e.type === "agent_reply" && typeof e.data?.reply === "string") conversation.push({ from: "bodi", text: String(e.data.reply).slice(0, 200) });
   }
 

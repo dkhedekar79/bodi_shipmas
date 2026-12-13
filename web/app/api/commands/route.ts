@@ -6,11 +6,22 @@ import { validateCommand } from "@/lib/planner";
 export const OPTIONS = options;
 
 export const GET = route(async (req) => {
-  rateLimit(req, "cmdpoll", 60, 60_000);
+  rateLimit(req, "cmdpoll", 600, 60_000);
   const a = await authenticate(req, "extension");
-  await db().updateConnection(a.connection!.id, { last_seen_at: new Date().toISOString() });
-  const cmds = await db().pendingCommands(a.session.id, new Date().toISOString());
-  return json({ commands: cmds.map(publicCommand) });
+  const ext = a.connection!;
+  rateLimit(req, `cmdpoll:${ext.id}`, 60, 60_000);
+  const now = new Date().toISOString();
+  const [commands] = await Promise.all([
+    db().pendingCommands(a.session.id, now),
+    (!ext.last_seen_at || Date.now() - Date.parse(ext.last_seen_at) >= 20_000)
+      ? db().updateConnection(ext.id, { last_seen_at: now }) : null,
+  ]);
+  // Don't deliver a phone's pending work after STOP or relinking.
+  const linked = commands.some(c => c.source === "sms" && c.payload.replyConnectionId)
+    ? (await db().listConnections(a.session.id)).filter(c => c.device === "phone" && c.verified_at && c.consent_at && !c.revoked_at)
+    : [];
+  return json({ commands: commands.filter(c => c.source !== "sms" || !c.payload.replyConnectionId ||
+    linked.some(phone => phone.id === c.payload.replyConnectionId)).map(publicCommand) });
 });
 
 export const POST = route(async (req) => {

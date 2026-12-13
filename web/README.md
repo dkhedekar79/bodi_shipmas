@@ -22,14 +22,20 @@ Next.js 16 app: scroll-controlled product film, guest timer, dashboard, simulate
 3. Choose the Bodi line in Linq and subscribe to `message.received` at `https://<production-host>/api/webhooks/linq?version=2026-02-03`. Set `LINQ_API_KEY`, the returned `LINQ_WEBHOOK_SECRET`, the assigned E.164 `LINQ_PHONE_NUMBER`, and `LIVE_MESSAGING=true`. The number enables the Apple Messages option on the QR setup page. [Linq webhook setup](https://docs.linqapp.com/channel/imessage/guides/webhooks/)
 4. Redeploy and check `/api/status` on the production host for `database: "supabase"`, `aiPlanner: "groq"` and `messagingChannels.messages: true`. Status reports configuration. Verify delivery with a real test phone.
 5. Start a Bodi session and scan the **Message Bodi** QR code. Open a messaging app from the phone setup page and send the `CONNECT` message. The code expires after ten minutes and can only link one sender. The dashboard shows the connection after the signed message arrives.
-6. Pair Chrome and text Bodi “Help me revise cell biology for 30 minutes.” It should reply in the same chat with a draft. Text “Make it 20 minutes,” then `READY` to approve it. Check that the paired Chrome extension receives and opens one workspace. Drafts and queued focus plans expire when the guest session expires.
-7. Text a direct request such as “Open a new document.” Confirm the paired extension receives the request and sends its summary back to the same phone connection.
+6. Pair extension v0.6.6 and leave Chrome running. Text “Open a Google Doc”, wait for the result, then send “Pin it”. Verify one tab opened, the same tab was pinned and each request received one result. Ask “What tabs are open?” to verify the assistant can read live browser state. Closing tabs still prompts on the laptop.
+7. Check the timestamp and outcome of `lastAi.triage` in `/api/status`. A signed URL 401 means ElevenLabs rejected the request. Verify the server's Agents access or configure Groq as described below. The agent can use Nebius when the interactive providers fail. Basic commands and session stats work during an outage. Open-ended questions require a working model.
+
+The webhook can answer a question, schedule a timer control or save the first validated Chrome actions with a five-minute command. A connected client checks for commands about every 2.5 seconds between 30-second alarms. This trades more API reads for quicker pickup. When Chrome appears offline, Bodi sends a heads-up. A connected user gets the result after execution. Only a pre-existing draft needs `READY`. Text `STOP` to revoke the phone link.
 
 Linq must be able to reach the production webhook over HTTPS without hosting-level login or site password protection. Bodi verifies Linq’s signature in the route.
 
 ### Enable the WhatsApp option
 
 Request Linq WhatsApp access and complete Meta Embedded Signup for the Bodi line. Set the issued `LINQ_WHATSAPP_API_KEY` and the assigned E.164 `LINQ_WHATSAPP_NUMBER`. Create a WhatsApp webhook endpoint at `https://<production-host>/api/webhooks/whatsapp`, filtered to `message.received` and the Bodi line. Store its signing secret as `LINQ_WHATSAPP_WEBHOOK_SECRET`. Redeploy with `LIVE_MESSAGING=true` and confirm `messagingChannels.whatsapp` is true in `/api/status`. [Linq WhatsApp signup](https://docs.linqapp.com/channel/whatsapp/getting-started/connect-whatsapp/) · [Webhook registration](https://docs.linqapp.com/channel/whatsapp/api/resources/webhook_endpoints/methods/create/)
+
+For single-phone testing, the [Linq WhatsApp Sandbox](https://docs.linqapp.com/channel/whatsapp/getting-started/sandbox/) provides a sandbox key and a shared sender number. Use its webhook signing secret and sender number for the same settings. Each incoming WhatsApp message opens a new 24-hour window for free-form replies. The sandbox also caps total sends.
+
+In Chrome, open **Connect phone** and choose **iMessage** or **WhatsApp**. The QR keeps that choice when scanned. To switch an existing connection, open **Manage**, disconnect the phone, and choose the other channel.
 
 If using `PREVERIFIED_PHONES` for the demo, list the allowed E.164 sender numbers. The QR connection still requires a valid code. A sender identified only by an Apple email address or WhatsApp username needs the phone-number allowlist to be empty.
 
@@ -73,3 +79,19 @@ Add `GROQ_API_KEY` to `.env.local` for local development or to the deployment en
 1. Run one plan in the demo and note the model, latency and token count on the badge.
 2. Check the usage page in the console for the provider named on the badge.
 3. Or call `curl -s -XPOST localhost:3000/api/demo/plan -H 'content-type: application/json' -d '{"text":"Start my history essay for 25 minutes"}'` and read `telemetry` (`model`, `latencyMs`, `promptTokens`, `completionTokens`, `totalTokens`).
+
+
+### Local iMessage and Chromium test
+
+Run the following from `web/` in a development checkout. These fixture settings send Linq and model traffic to a local mock. Use a second terminal to run `node extension/scripts/e2e-text.mjs` from the integrated repository root with Playwright and its Chromium installed. You can set `CHROMIUM_PATH` to a Chrome for Testing executable.
+
+```sh
+SUPABASE_URL='' MS_INGEST_KEY='' ELEVENLABS_API_KEY='' GROQ_API_KEY='' \
+LINQ_API_KEY=test LINQ_PHONE_NUMBER='+15550101234' LIVE_MESSAGING=true \
+LINQ_WEBHOOK_SECRET="whsec_$(node -e 'console.log(Buffer.alloc(32,1).toString("base64"))')" \
+LINQ_WHATSAPP_API_KEY=fixture LINQ_WHATSAPP_NUMBER='+15550101235' LINQ_WHATSAPP_WEBHOOK_SECRET=fixture \
+LINQ_BASE_URL=http://127.0.0.1:4048 NEBIUS_BASE_URL=http://127.0.0.1:4048/v1 \
+NEBIUS_API_KEY=fixture NEBIUS_MODEL_ID=fake npm run dev -- -H 127.0.0.1 -p 3048
+```
+
+The test signs local webhook fixtures, pairs a temporary browser profile, opens a local notes tab, asks Bodi to pin it and checks the actual tab and outbound replies. It never needs production credentials.
