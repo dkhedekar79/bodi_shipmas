@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, event, type Conns, type PubEvent, type PubSession } from "./lib-client";
 
-export interface Me { id: string; name: string; firstName: string; email: string; onboarded: boolean; memberSince: string; }
+export interface Me { id: string; name: string; firstName: string; onboarded: boolean; memberSince: string; }
 export interface Live { session: PubSession; events: PubEvent[]; connections: Conns; }
 export interface FocusBlock {
   id: string; task: string; plannedMinutes: number; startedAt: string; endedAt: string | null;
@@ -16,31 +16,34 @@ export interface Stats {
   days: { date: string; label: string; minutes: number; blocks: number }[]; topTasks: { task: string; minutes: number }[];
 }
 
-/** A stale login: clear it and go to the login page (avoids a redirect loop with the proxy). */
-export async function signedOut() {
-  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-  location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+/** No workspace in this browser (or it was deleted): start one in onboarding. */
+export function noWorkspace() {
+  document.cookie = "bodi_signed_in=; Path=/; Max-Age=0";
+  location.replace("/onboarding");
 }
 
-export async function logOut() {
-  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-  location.assign("/");
-}
-
-/** The user plus their live session, polled while the page is visible. */
-export function useLive(pollMs = 2500) {
+/**
+ * This browser's workspace plus its live session, polled while the page is visible.
+ * With allowMissing (onboarding), a browser without a workspace gets missing=true instead of a redirect.
+ */
+export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
   const [me, setMe] = useState<Me | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [offline, setOffline] = useState(false);
+  const [missing, setMissing] = useState(false);
   const load = useCallback(async () => {
     try {
-      const [m, s] = await Promise.all([api<{ user: Me }>("/api/me"), api<Live>("/api/session")]);
-      setMe(m.user); setLive(s); setOffline(false);
+      const m = await api<{ user: Me }>("/api/me");
+      const s = await api<Live>("/api/session");
+      setMe(m.user); setLive(s); setOffline(false); setMissing(false);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return void signedOut();
+      if (e instanceof ApiError && e.status === 401) {
+        if (allowMissing) return void setMissing(true);
+        return void noWorkspace();
+      }
       setOffline(true);
     }
-  }, []);
+  }, [allowMissing]);
   useEffect(() => {
     // Initial fetch; state is set after the response arrives.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -49,7 +52,7 @@ export function useLive(pollMs = 2500) {
     const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, pollMs);
     return () => clearInterval(id);
   }, [load, pollMs]);
-  return { me, live, offline, reload: load, setLive };
+  return { me, live, offline, missing, reload: load, setLive };
 }
 
 // ---------- extension bridge (only works on Bodi's own site) ----------

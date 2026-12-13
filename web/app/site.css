@@ -152,7 +152,4 @@
 .policy-toc p { font-weight: 650; font-size: 14px; margin-bottom: 8px; }
 .policy-toc ol { display: grid; gap: 4px 18px; font-size: 14px; }
 @media (min-width: 640px) { .policy-toc ol { grid-template-columns: 1fr 1fr; } }
-.header-auth { justify-self: end; display: flex; align-items: center; gap: 14px; }
-.header-login { font-size: 13px; font-weight: 600; color: var(--color-ink2); }
-.header-login:hover { color: var(--color-accent); }
-.header-start { min-height: 39px; padding: 0 15px; }
+.header-start { border-color: transparent; background: var(--color-accent); color: #fff; }

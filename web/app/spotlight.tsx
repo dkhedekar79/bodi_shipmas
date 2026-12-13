@@ -253,7 +253,7 @@ export default function Spotlight() {
           <div className="reel-copy">
             <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
             <ol className="v2-steps">
-              <li><b>1</b>Make an account</li><li><b>2</b>Add to Chrome</li><li><b>3</b>Calibrate Vision &amp; phone</li><li><b>4</b>Lock in</li>
+              <li><b>1</b>Add to Chrome</li><li><b>2</b>Calibrate Vision</li><li><b>3</b>Connect your phone</li><li><b>4</b>Lock in</li>
             </ol>
             <p className="store-note"><span>Coming soon</span>Bodi will be on the Chrome Web Store shortly, for a one‑click install.</p>
             <div className="reel-end-links">

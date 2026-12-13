@@ -150,20 +150,24 @@ create table if not exists webhook_hits (
 alter table webhook_hits enable row level security;
 grant all on table webhook_hits to service_role;
 
--- Accounts. A user owns one long-lived "workspace" session that their extension and phone pair to;
--- each focus block is a run of events inside it, so history survives across many lock-ins.
+-- Workspaces. There is no sign-up or password: a visitor who agrees to the Terms gets a private
+-- workspace tied to their browser by a long-lived cookie (user_logins). The extension and phone
+-- pair to its one long-lived session, and each focus block is a run of events inside it, so the
+-- dashboard history survives across many lock-ins.
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
-  email text not null,
-  name text not null check (char_length(name) between 1 and 80),
-  password_hash text not null,
+  name text check (name is null or char_length(name) between 1 and 80),
   terms_version text not null,
   terms_accepted_at timestamptz not null,
   onboarded_at timestamptz,
   current_session_id uuid references sessions(id) on delete set null,
   created_at timestamptz not null default now()
 );
-create unique index if not exists users_email on users(lower(email));
+-- Earlier drafts of this table had email and password columns.
+drop index if exists users_email;
+alter table users drop column if exists email;
+alter table users drop column if exists password_hash;
+alter table users alter column name drop not null;
 
 alter table sessions add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists sessions_user on sessions(user_id) where user_id is not null;
@@ -182,8 +186,11 @@ alter table user_logins enable row level security;
 grant select, insert, update, delete on public.users, public.user_logins to service_role;
 grant delete on public.sessions to service_role;
 
--- Guest sessions expire; account workspaces are kept until the account is deleted.
+-- Guest sessions expire; workspaces are kept until their owner deletes them (or their login lapses).
+-- A workspace whose browser cookie has lapsed can't be reached any more, so it goes too (its sessions cascade).
 create or replace function cleanup_expired_guests() returns void language sql as $$
   delete from sessions where expires_at < now() and user_id is null;
+  delete from users u where u.created_at < now() - interval '1 day'
+    and not exists (select 1 from user_logins l where l.user_id = u.id and l.expires_at > now());
   delete from user_logins where expires_at < now();
 $$;

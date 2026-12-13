@@ -1,21 +1,23 @@
 # Bodi web + API (Developer 1)
 
-Next.js 16 app: scroll-controlled product film, accounts, onboarding, a dashboard of every study session, the lock-in tab, and the shared API contract v1.0.
+Next.js 16 app: scroll-controlled product film, onboarding, a dashboard of every study session, the lock-in tab, and the shared API contract v1.0.
 
 ## The app
 
-- **Sign up / log in** (`/signup`, `/login`): email and password (scrypt hashes), an HTTP-only `bodi_auth` cookie (30 days) plus a readable `bodi_signed_in` hint cookie. Signing up requires accepting the [Terms](app/terms/page.tsx) (version `2026-12-13`, stored per user) and the Privacy Policy.
-- **Onboarding** (`/onboarding`): connect Chrome (one click when the extension is installed, or a pairing code), calibrate Vision, and connect a phone by QR. Steps can be skipped and rerun from the account menu. A fresh extension install opens this page.
+There is no sign-up or log-in. A visitor's real-user count comes from texting Bodi (the Merry Shipmas ingest in `lib/shipmas.ts`); the website just needs to remember the browser.
+
+- **Starting** (`/onboarding`, first step): an optional name and agreeing to the [Terms](app/terms/page.tsx) (version `2026-12-13`, stored per workspace) and the Privacy Policy. `POST /api/start` creates a private workspace and sets an HTTP-only `bodi_auth` cookie (about 13 months, renewed monthly while used) plus a readable `bodi_signed_in` hint cookie. Only the token's hash is stored.
+- **Onboarding**: connect Chrome (one click when the extension is installed, or a pairing code), calibrate Vision, and connect a phone by QR. Steps can be skipped and rerun from the menu. A fresh extension install opens this page.
 - **Dashboard** (`/dashboard`): start a lock-in (optionally letting Bodi set up tabs), weekly focus chart, streak and focus score, setup status, and the full session history grouped by day. Blocks are built from events by `lib/history.ts`.
 - **Lock in** (`/lockin`): the timer, breaks, end session, and a chat with Bodi that sends `agent_task` commands through the paired extension and shows its replies.
-- **Account** (`/account`): rename, disconnect Chrome or the phone, log out, and delete the account (password required; deletes everything).
-- Each user has one long-lived workspace session that the extension and phone pair to. Cookie-authenticated API calls act as the web role on it, and cookie-authenticated writes must come from the same origin. `proxy.ts` sends signed-out visitors from app pages to `/login`. The old `/focus` and `/setup` pages redirect to `/dashboard` and `/onboarding`.
+- **Settings** (`/account`): change the name, disconnect Chrome or the phone, and delete all data (`DELETE /api/me` with `{confirm:"delete"}`).
+- Each workspace has one long-lived session that the extension and phone pair to. Cookie-authenticated API calls act as the web role on it, and cookie-authenticated writes must come from the same origin. `proxy.ts` sends browsers without the cookie from app pages to `/onboarding`. The old `/focus` and `/setup` pages redirect to `/dashboard` and `/onboarding`.
 
 ## Deploy (Netlify)
 - Repo-root `netlify.toml` sets base `web`, `npm run build`, publish `.next`; Netlify's Next.js adapter is automatic. Its `ignore` rule skips builds when `web/` is unchanged, so a config-only push needs "Trigger deploy → Deploy site" in Netlify.
 - (Vercel also works: Root Directory `web`, see `web/vercel.json`.)
 - Env vars (server only, never `NEXT_PUBLIC_`):
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first (rerun it on an existing database to add `users`, `user_logins` and `sessions.user_id`). Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
+  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — run `supabase/schema.sql` in the project's SQL Editor first (rerun it on an existing database to add the workspace tables `users` and `user_logins` and `sessions.user_id`). Use the project URL and a server-side Supabase secret API key (`sb_secret_…`, or an existing `service_role` key). Without shared storage, serverless instances can lose sessions between pairing and agent requests.
   - `GROQ_API_KEY` — enables Groq for website planning and interactive Chrome requests.
   - `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` — enables ElevenLabs for website planning and interactive Chrome requests.
   - `BODI_AI_PROVIDER` — optional preference. Use `elevenlabs` or `groq`. If both providers are configured, Bodi defaults to ElevenLabs and switches to Groq when needed.
@@ -30,7 +32,7 @@ Next.js 16 app: scroll-controlled product film, accounts, onboarding, a dashboar
 2. Set `GROQ_API_KEY` in the production environment. Redeploy and check `/api/status` reports the planner, or call `/api/demo/plan` as below. [Groq API keys](https://console.groq.com/keys)
 3. Choose the Bodi line in Linq and subscribe to `message.received` at `https://<production-host>/api/webhooks/linq?version=2026-02-03`. Set `LINQ_API_KEY`, the returned `LINQ_WEBHOOK_SECRET`, the assigned E.164 `LINQ_PHONE_NUMBER`, and `LIVE_MESSAGING=true`. The number enables the Apple Messages option on the QR setup page. [Linq webhook setup](https://docs.linqapp.com/channel/imessage/guides/webhooks/)
 4. Redeploy and check `/api/status` on the production host for `database: "supabase"`, `aiPlanner: "groq"` and `messagingChannels.messages: true`. Status reports configuration. Verify delivery with a real test phone.
-5. Sign in, open **Setup → Connect your phone** and scan the QR code. Open a messaging app from the phone setup page and send the `CONNECT` message. The code expires after ten minutes and can only link one sender. The dashboard shows the connection after the signed message arrives.
+5. Open **Setup → Connect your phone** and scan the QR code. Open a messaging app from the phone setup page and send the `CONNECT` message. The code expires after ten minutes and can only link one sender. The dashboard shows the connection after the signed message arrives.
 6. Pair extension v0.7.0 and leave Chrome running. Text “Open a Google Doc”, wait for the result, then send “Pin it”. Verify one tab opened, the same tab was pinned and each request received one result. Ask “What tabs are open?” to verify the assistant can read live browser state. Closing tabs still prompts on the laptop.
 7. Check the timestamp and outcome of `lastAi.triage` in `/api/status`. A signed URL 401 means ElevenLabs rejected the request. Verify the server's Agents access or configure Groq as described below. The agent can use Nebius when the interactive providers fail. Basic commands and session stats work during an outage. Open-ended questions require a working model.
 

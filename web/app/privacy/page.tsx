@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SiteFooter, SiteHeader } from "../site-chrome";
 import { PolicyHeading, PolicySection as S } from "../policy-parts";
 
-export const metadata: Metadata = { title: "Privacy · Bodi", description: "How Bodi, your Bodi account and the Bodi Chrome extension handle your data." };
+export const metadata: Metadata = { title: "Privacy · Bodi", description: "How Bodi, your saved sessions and the Bodi Chrome extension handle your data." };
 
 export default function Privacy() {
   return (
@@ -11,17 +11,17 @@ export default function Privacy() {
       <SiteHeader />
       <main className="site-width policy">
         <PolicyHeading title="Privacy policy" updated="13 December 2026">
-          This covers the website bodi-shipmas.vercel.app, your Bodi account, the Bodi Chrome extension and texting Bodi.
+          This covers the website bodi-shipmas.vercel.app, the Bodi Chrome extension and texting Bodi.
         </PolicyHeading>
         <div className="policy-body">
           <S title="The short version">
-            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Your camera never leaves your computer. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. You can delete your account and everything in it at any time from <Link className="link" href="/account">Account &amp; devices</Link>.</p>
+            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Your camera never leaves your computer. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. There are no accounts or passwords. You can delete everything at any time from <Link className="link" href="/account">Settings &amp; devices</Link>.</p>
           </S>
-          <S title="Your account">
-            <p>When you sign up we store your name, email address, a salted scrypt hash of your password (never the password itself), and the version and time of the Terms you accepted. Signing in sets a secure, HTTP-only cookie that lasts up to 30 days. Logging out ends it on our side too.</p>
+          <S title="No account needed">
+            <p>Bodi doesn&apos;t ask for an email or a password. When you start, we create a private workspace and link it to your browser with a secure, HTTP-only cookie. We store only a hash of that cookie&apos;s token. The cookie lasts up to about a year and renews while you use Bodi. We also store the version and time of the Terms you agreed to and, if you give one, the name Bodi calls you. Clearing this site&apos;s cookies disconnects your browser from the workspace.</p>
           </S>
           <S title="Your session history">
-            <p>For each focus session we store the task name you typed, its length, when it started, paused and ended, and the events below (for example &quot;tab drift to youtube.com&quot; or &quot;phone in view for 12 seconds&quot;). This is what powers your dashboard, streaks and stats. It stays until you delete it by deleting your account. Guest sessions with no account are deleted after 24 hours.</p>
+            <p>For each focus session we store the task name you typed, its length, when it started, paused and ended, and the events below (for example &quot;tab drift to youtube.com&quot; or &quot;phone in view for 12 seconds&quot;). This is what powers your dashboard, streaks and stats. It stays until you delete it from Settings. A workspace left unused for about a year, after its browser cookie has expired, may be deleted. Old guest sessions without a workspace are deleted after 24 hours.</p>
           </S>
           <S title="Pages you visit (during a focus block only)">
             <p>To tell a revision video from a random one, the extension reads a page&apos;s title, search query, video channel, first heading and description, and counts scrolling, clicks and key presses (never which keys or what you type). This is judged inside your browser. Only for pages the local rules can&apos;t decide, and only if &quot;Ask Bodi&apos;s AI&quot; is on, the title, search, channel and site name (not the full URL or page content) are sent to Bodi for a verdict. When a page is off task, your history records the domain only. Outside a focus block the page reader does nothing.</p>
@@ -40,10 +40,10 @@ export default function Privacy() {
             <p>Bodi runs on Vercel (hosting) and Supabase (database). Requests to the agent go to the AI provider configured at the time: ElevenLabs, Groq or Nebius Token Factory. Texts go through our messaging provider. They process data only to provide the service to us.</p>
           </S>
           <S title="Stored in your browser">
-            <p>The extension keeps its pairing token, Vision settings and recent nudges in <code>chrome.storage.local</code>; disconnecting removes the token. The website keeps your sign-in cookie and, in this tab only, your lock-in chat.</p>
+            <p>The extension keeps its pairing token, Vision settings and recent nudges in <code>chrome.storage.local</code>; disconnecting removes the token. The website keeps your workspace cookie and, in this tab only, your lock-in chat.</p>
           </S>
           <S title="Your choices">
-            <p>You can see your history on the dashboard, rename yourself, disconnect Chrome or your phone, and delete your account at any time. Deleting your account permanently deletes your profile, sessions, events and device connections straight away. Questions or requests: open an issue on the project&apos;s GitHub page.</p>
+            <p>You can see your history on the dashboard, change or remove your name, disconnect Chrome or your phone, and delete your data at any time. Deleting permanently removes your workspace, sessions, events and device connections straight away. Questions or requests: open an issue on the project&apos;s GitHub page.</p>
           </S>
           <S title="Not collected">
             <p>Browsing history beyond what is described above, keystrokes, audio, contacts, password or payment fields. No ads, no selling of data, no analytics trackers.</p>

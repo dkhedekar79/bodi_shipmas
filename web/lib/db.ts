@@ -15,7 +15,7 @@ export interface SessionRow {
   user_id?: string | null;
 }
 export interface UserRow {
-  id: string; email: string; name: string; password_hash: string;
+  id: string; name: string | null;
   terms_version: string; terms_accepted_at: string; onboarded_at: string | null;
   current_session_id: string | null; created_at: string;
 }
@@ -78,14 +78,14 @@ export interface Store {
   ackCommand(sessionId: string, id: string, status: "executed" | "failed", error: string | null, nowIso: string): Promise<CommandRow | null>;
   // ---- accounts ----
   /** Returns null when the email is already registered. */
-  createUser(r: Omit<UserRow, "id" | "created_at" | "onboarded_at" | "current_session_id">): Promise<UserRow | null>;
-  userByEmail(email: string): Promise<UserRow | null>;
+  createUser(r: Omit<UserRow, "id" | "created_at" | "onboarded_at" | "current_session_id">): Promise<UserRow>;
   userById(id: string): Promise<UserRow | null>;
   updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id">>): Promise<void>;
   deleteUser(id: string): Promise<void>;
   createLogin(tokenHash: string, userId: string, expiresIso: string): Promise<void>;
   userByLogin(tokenHash: string, nowIso: string): Promise<UserRow | null>;
   deleteLogin(tokenHash: string): Promise<void>;
+  extendLogin(tokenHash: string, expiresIso: string): Promise<void>;
   sessionIdsForUser(userId: string): Promise<string[]>;
   /** The newest `limit` events of the given types across sessions since a time, returned oldest first. */
   eventsForSessions(sessionIds: string[], types: string[], sinceIso: string, limit: number): Promise<EventRow[]>;
@@ -212,10 +212,9 @@ class SupaStore implements Store {
   // ---- accounts ----
   async createUser(r: any) {
     const res = await this.sb.from("users").insert(r).select().single();
-    if (res.error) { if (res.error.code === "23505") return null; throw new Error("db: " + res.error.message); }
+    if (res.error) throw new Error("db: " + res.error.message);
     return res.data as UserRow;
   }
-  async userByEmail(email: string) { return this.one<UserRow>(await this.sb.from("users").select().ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(1)); }
   async userById(id: string) { return this.one<UserRow>(await this.sb.from("users").select().eq("id", id).limit(1)); }
   async updateUser(id: string, patch: any) { const r = await this.sb.from("users").update(patch).eq("id", id); if (r.error) throw new Error(r.error.message); }
   async deleteUser(id: string) {
@@ -228,6 +227,7 @@ class SupaStore implements Store {
     return l ? this.userById(l.user_id) : null;
   }
   async deleteLogin(h: string) { await this.sb.from("user_logins").delete().eq("token_hash", h); }
+  async extendLogin(h: string, exp: string) { await this.sb.from("user_logins").update({ expires_at: exp }).eq("token_hash", h); }
   async sessionIdsForUser(userId: string) {
     const r = await this.sb.from("sessions").select("id").eq("user_id", userId).limit(200);
     if (r.error) throw new Error(r.error.message); return (r.data as { id: string }[]).map((x) => x.id);
@@ -360,11 +360,9 @@ class MemStore implements Store {
   private users = (this.m.users ??= new Map());
   private logins = (this.m.logins ??= new Map());
   async createUser(r: any) {
-    if (await this.userByEmail(r.email)) return null;
     const u: UserRow = { ...r, id: randomUUID(), created_at: this.now(), onboarded_at: null, current_session_id: null };
     this.users.set(u.id, u); return { ...u };
   }
-  async userByEmail(email: string) { for (const u of this.users.values()) if (u.email.toLowerCase() === email.toLowerCase()) return { ...u }; return null; }
   async userById(id: string) { const u = this.users.get(id); return u ? { ...u } : null; }
   async updateUser(id: string, patch: any) { const u = this.users.get(id); if (u) Object.assign(u, patch); }
   async deleteUser(id: string) {
@@ -379,6 +377,7 @@ class MemStore implements Store {
   async createLogin(h: string, userId: string, exp: string) { this.logins.set(h, { user_id: userId, expires_at: exp }); }
   async userByLogin(h: string, now: string) { const l = this.logins.get(h); return l && l.expires_at > now ? this.userById(l.user_id) : null; }
   async deleteLogin(h: string) { this.logins.delete(h); }
+  async extendLogin(h: string, exp: string) { const l = this.logins.get(h); if (l) l.expires_at = exp; }
   async sessionIdsForUser(userId: string) { return [...this.m.sessions.values()].filter((s) => s.user_id === userId).map((s) => s.id); }
   async eventsForSessions(ids: string[], types: string[], since: string, limit: number) {
     const want = new Set(ids), kinds = new Set(types);

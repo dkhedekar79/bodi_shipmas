@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AppShell, Spinner } from "../app-shell";
-import { logOut, useLive } from "../app-client";
+import { useLive } from "../app-client";
 import { api, ApiError } from "../lib-client";
 
 export default function Account() {
@@ -10,10 +10,9 @@ export default function Account() {
   const [nameEdit, setName] = useState<string | null>(null);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved">("idle");
   const [busy, setBusy] = useState<string | null>(null);
-  const [pw, setPw] = useState("");
   const [delErr, setDelErr] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
-  if (!me || !live) return <AppShell me={me} active="account"><Spinner label="Loading your account" /></AppShell>;
+  if (!me || !live) return <AppShell me={me} active="account"><Spinner label="Loading settings" /></AppShell>;
   const c = live.connections;
   const name = nameEdit ?? me.name;
 
@@ -31,14 +30,13 @@ export default function Account() {
       await reload();
     } finally { setBusy(null); }
   };
-  const del = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const del = async () => {
     setBusy("delete"); setDelErr(null);
     try {
-      await api("/api/me", { method: "DELETE", body: { password: pw } });
-      location.assign("/?deleted=1");
+      await api("/api/me", { method: "DELETE", body: { confirm: "delete" } });
+      location.replace("/");
     } catch (err) {
-      setDelErr(err instanceof ApiError && err.status === 401 ? "That password isn’t right." : "Couldn’t delete right now. Try again.");
+      setDelErr(err instanceof ApiError && err.status === 429 ? "Too many tries. Wait a little and try again." : "Couldn’t delete right now. Try again.");
       setBusy(null);
     }
   };
@@ -46,14 +44,14 @@ export default function Account() {
   return (
     <AppShell me={me} active="account">
       <div className="account">
-        <div><h1>Account & devices</h1><p className="start-hint">Signed in as {me.email} · member since {since}</p></div>
+        <div><h1>Settings & devices</h1><p className="start-hint">Your Bodi is saved in this browser · using Bodi since {since}</p></div>
 
         <section className="panel">
           <div className="panel-head"><h2>Profile</h2></div>
           <form onSubmit={saveName}>
-            <div className="field"><label htmlFor="acc-name">Name</label>
-              <input id="acc-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoComplete="name" /></div>
-            <div><button className="btn-main" disabled={saved === "saving" || !name.trim() || name.trim() === me.name}>{saved === "saved" ? "Saved ✓" : saved === "saving" ? "Saving…" : "Save"}</button></div>
+            <div className="field"><label htmlFor="acc-name">What Bodi calls you</label>
+              <input id="acc-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="given-name" placeholder="Optional" /></div>
+            <div><button className="btn-main" disabled={saved === "saving" || name.trim() === me.name}>{saved === "saved" ? "Saved ✓" : saved === "saving" ? "Saving…" : "Save"}</button></div>
           </form>
         </section>
 
@@ -76,26 +74,24 @@ export default function Account() {
         </section>
 
         <section className="panel">
-          <div className="panel-head"><h2>Legal</h2></div>
-          <p className="start-hint">You agreed to the <Link className="link" href="/terms">Terms of Service</Link> and <Link className="link" href="/privacy">Privacy Policy</Link> when you signed up.</p>
-          <div style={{ marginTop: 14 }}><button className="btn-quiet" onClick={() => void logOut()}>Log out</button></div>
+          <div className="panel-head"><h2>Your data</h2></div>
+          <p className="start-hint">There’s no account or password. Your sessions are linked to this browser by a private cookie, so clearing this site’s cookies starts you fresh. You agreed to the <Link className="link" href="/terms">Terms of Service</Link> and <Link className="link" href="/privacy">Privacy Policy</Link> when you started.</p>
         </section>
 
         <section className="panel danger-zone">
-          <div className="panel-head"><h2>Delete account</h2></div>
-          <p className="start-hint">This permanently deletes your account, your session history, and any connected devices. It can’t be undone.</p>
+          <div className="panel-head"><h2>Delete my data</h2></div>
+          <p className="start-hint">This permanently deletes your session history and settings, and disconnects Chrome and your phone. It can’t be undone.</p>
           {!confirmDel ? (
-            <div style={{ marginTop: 14 }}><button className="btn-quiet btn-danger" onClick={() => setConfirmDel(true)}>Delete my account</button></div>
+            <div style={{ marginTop: 14 }}><button className="btn-quiet btn-danger" onClick={() => setConfirmDel(true)}>Delete my data</button></div>
           ) : (
-            <form onSubmit={del} style={{ marginTop: 14 }}>
-              <div className="field"><label htmlFor="del-pw">Enter your password to confirm</label>
-                <input id="del-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required autoFocus /></div>
+            <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
+              <p className="start-hint" style={{ color: "var(--bad)", fontWeight: 600 }}>Are you sure? Everything goes, straight away.</p>
               {delErr && <p className="form-error" role="alert">{delErr}</p>}
               <div style={{ display: "flex", gap: 10 }}>
-                <button className="btn-main" style={{ background: "var(--bad)" }} disabled={busy === "delete" || !pw}>{busy === "delete" ? "Deleting…" : "Delete forever"}</button>
-                <button type="button" className="btn-quiet" onClick={() => { setConfirmDel(false); setPw(""); setDelErr(null); }}>Cancel</button>
+                <button className="btn-main" style={{ background: "var(--bad)" }} disabled={busy === "delete"} onClick={() => void del()}>{busy === "delete" ? "Deleting…" : "Yes, delete everything"}</button>
+                <button type="button" className="btn-quiet" onClick={() => { setConfirmDel(false); setDelErr(null); }}>Cancel</button>
               </div>
-            </form>
+            </div>
           )}
         </section>
       </div>

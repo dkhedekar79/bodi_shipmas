@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell, Spinner } from "../app-shell";
-import { clock, greeting, minutesLabel, signedOut, useLive, useNow, type FocusBlock, type Stats } from "../app-client";
+import { clock, greeting, minutesLabel, noWorkspace, useLive, useNow, type FocusBlock, type Stats } from "../app-client";
 import { api, ApiError, type Conns } from "../lib-client";
 import StartForm from "../start-form";
 
@@ -19,7 +19,7 @@ export default function Dashboard() {
     let stop = false;
     const load = () => api<{ blocks: FocusBlock[]; stats: Stats }>(`/api/history?tz=${new Date().getTimezoneOffset()}`)
       .then((h) => { if (!stop) setHistory(h); })
-      .catch((e) => { if (e instanceof ApiError && e.status === 401) void signedOut(); });
+      .catch((e) => { if (e instanceof ApiError && e.status === 401) noWorkspace(); });
     void load();
     const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000);
     return () => { stop = true; clearInterval(id); };
@@ -33,7 +33,7 @@ export default function Dashboard() {
       {offline && <p className="offline-note" role="status">Can’t reach Bodi right now. Retrying…</p>}
       <div className="dash-head">
         <div>
-          <h1>{greeting()}, {me.firstName}.</h1>
+          <h1>{greeting()}{me.firstName ? `, ${me.firstName}` : ""}.</h1>
           <p>{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}{history?.stats.streakDays ? ` · ${history.stats.streakDays}-day streak 🔥` : ""}</p>
         </div>
       </div>

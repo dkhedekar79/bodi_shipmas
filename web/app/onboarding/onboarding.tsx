@@ -19,7 +19,7 @@ const STEPS: { id: Step; title: string; sub: string }[] = [
 const SKIPPED = "bodi.onboarding.skipped";
 
 export default function Onboarding() {
-  const { me, live } = useLive(2500);
+  const { me, live, missing, reload } = useLive(2500, { allowMissing: true });
   const conns = live?.connections ?? null;
   const [chosen, setStep] = useState<Step | null>(null);
   const [skipped, setSkipped] = useState<Step[]>(() => {
@@ -34,7 +34,7 @@ export default function Onboarding() {
   // Start at the first thing that still needs doing (returning users skip what's already working).
   // The first step is fixed once data arrives so it doesn't jump while the user reads it.
   const [first, setFirst] = useState<Step | null>(null);
-  const start: Step | null = first ?? (!conns || !me ? null
+  const start: Step | null = first ?? (missing ? "welcome" : !conns || !me ? null
     : !chromeDone && !me.onboarded ? "welcome" : !chromeDone ? "chrome" : !visionDone ? "vision" : !phoneDone ? "phone" : "done");
   if (start && !first) setFirst(start);
   const step = chosen ?? start;
@@ -70,7 +70,9 @@ export default function Onboarding() {
           <Image src="/bodi/brand/brand-mark-small-256.webp" width={30} height={30} alt="" />
           <span>bodi<i>.</i></span>
         </Link>
-        {me?.onboarded ? <Link className="skip" href="/dashboard">Back to dashboard</Link> : <button type="button" className="skip" onClick={finish}>Finish later</button>}
+        {missing ? <Link className="skip" href="/">Back to home</Link>
+          : me?.onboarded ? <Link className="skip" href="/dashboard">Back to dashboard</Link>
+          : <button type="button" className="skip" onClick={finish}>Finish later</button>}
       </div>
       <div className="onb-wrap">
         <ol className="onb-rail" aria-label="Setup steps">
@@ -79,12 +81,13 @@ export default function Onboarding() {
             return (
               <li key={s.id} data-state={state} aria-current={state === "current" ? "step" : undefined}>
                 <span>{done[s.id] && s.id !== step ? "✓" : skipped.includes(s.id) && s.id !== step ? "–" : i + 1}</span>
-                <button type="button" onClick={() => setStep(s.id)} style={{ textAlign: "left" }}>{s.title}<small>{s.sub}</small></button>
+                <button type="button" disabled={missing} onClick={() => setStep(s.id)} style={{ textAlign: "left" }}>{s.title}<small>{s.sub}</small></button>
               </li>
             );
           })}
         </ol>
-        {!step || !me ? <div className="onb-card"><div className="app-loading" style={{ minHeight: 240 }}><i /><span>Loading your setup…</span></div></div> : (
+        {missing ? <div className="onb-card"><Welcome name="" fresh onNext={async () => { await reload(); next("welcome"); }} /></div>
+          : !step || !me ? <div className="onb-card"><div className="app-loading" style={{ minHeight: 240 }}><i /><span>Loading your setup…</span></div></div> : (
           <div className="onb-card" key={step}>
             {step === "welcome" && <Welcome name={me.firstName} onNext={() => next("welcome")} />}
             {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
@@ -98,14 +101,31 @@ export default function Onboarding() {
   );
 }
 
-function Welcome({ name, onNext }: { name: string; onNext: () => void }) {
+function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolean; onNext: () => void | Promise<void> }) {
+  const [nick, setNick] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // First visit: no sign-up, just an optional name and agreeing to the Terms.
+  const begin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!agree) return;
+    setBusy(true); setError(null);
+    try {
+      await api("/api/start", { method: "POST", body: { name: nick, acceptTerms: true } });
+      await onNext();
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 429 ? "Too many tries from here. Wait a little and try again." : "Couldn’t start Bodi. Check your connection and try again.");
+      setBusy(false);
+    }
+  };
   return (
     <>
       <div className="onb-hero">
         <div>
           <p className="eyebrow">Welcome to Bodi</p>
-          <h1>Hi {name}, let’s get you locked in.</h1>
-          <p className="lede" style={{ marginTop: 10 }}>Three quick steps, about five minutes. You can skip anything and come back later from the account menu.</p>
+          <h1>{name ? `Hi ${name}, let’s get you locked in.` : "Let’s get you locked in."}</h1>
+          <p className="lede" style={{ marginTop: 10 }}>Three quick steps, about five minutes. No account needed: your sessions are saved in this browser. You can skip anything and come back later from the menu.</p>
         </div>
         <Image src="/bodi/mood/mood-encourage.webp" width={340} height={340} alt="" priority />
       </div>
@@ -114,7 +134,20 @@ function Welcome({ name, onNext }: { name: string; onNext: () => void }) {
         <li><b>◎</b><div><strong>Calibrate Bodi Vision</strong><span>Notices when your phone comes out or your head drops. Runs on your laptop; video never leaves it.</span></div></li>
         <li><b>✆</b><div><strong>Connect your phone</strong><span>Text Bodi from anywhere, and get a nudge when you drift.</span></div></li>
       </ul>
-      <div className="onb-actions"><button type="button" className="btn-main" onClick={onNext}>Let’s go</button></div>
+      {fresh ? (
+        <form className="onb-start" onSubmit={begin}>
+          <div className="field">
+            <label htmlFor="onb-name">What should Bodi call you? <span style={{ fontWeight: 500, color: "var(--mut)" }}>(optional)</span></label>
+            <input id="onb-name" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={80} autoComplete="given-name" placeholder="Your first name" />
+          </div>
+          <label className="agree">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
+            <span>I agree to Bodi’s <Link href="/terms" target="_blank">Terms of Service</Link> and <Link href="/privacy" target="_blank">Privacy Policy</Link>, and I’m 13 or older (or have a parent or guardian’s permission).</span>
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="onb-actions"><button className="btn-main" disabled={!agree || busy}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : "Agree and get started"}</button></div>
+        </form>
+      ) : <div className="onb-actions"><button type="button" className="btn-main" onClick={() => void onNext()}>Let’s go</button></div>}
     </>
   );
 }

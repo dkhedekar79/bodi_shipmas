@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { logOut, type Me } from "./app-client";
+import { type Me } from "./app-client";
 import "./app.css";
 
 export function AppShell({ me, active, children, wide }: { me: Me | null; active?: "dashboard" | "lockin" | "account"; children: ReactNode; wide?: boolean }) {
@@ -16,7 +16,7 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
     addEventListener("mousedown", close); addEventListener("keydown", close);
     return () => { removeEventListener("mousedown", close); removeEventListener("keydown", close); };
   }, [open]);
-  const initials = me?.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase() ?? "";
+  const initials = me?.name ? me.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase() : "";
   return (
     <div className="app">
       <header className="app-bar">
@@ -30,17 +30,16 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
             <Link href="/lockin" aria-current={active === "lockin" ? "page" : undefined}>Lock in</Link>
           </nav>
           <div className="app-account" ref={menu}>
-            <button type="button" className="app-avatar" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label="Account menu">
-              {initials || <span className="app-avatar-blank" />}
+            <button type="button" className="app-avatar" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label="Menu">
+              {initials || <Image className="app-avatar-blank" src="/bodi/mood/mood-watch-256.webp" width={40} height={40} alt="" />}
             </button>
             {open && (
               <div className="app-menu" role="menu">
-                {me && <div className="app-menu-who"><strong>{me.name}</strong><span>{me.email}</span></div>}
-                <Link role="menuitem" href="/account" onClick={() => setOpen(false)}>Account & devices</Link>
+                {me && <div className="app-menu-who"><strong>{me.name || "Your Bodi"}</strong><span>Saved in this browser</span></div>}
+                <Link role="menuitem" href="/account" onClick={() => setOpen(false)}>Settings & devices</Link>
                 <Link role="menuitem" href="/onboarding" onClick={() => setOpen(false)}>Setup checklist</Link>
                 <Link role="menuitem" href="/terms" onClick={() => setOpen(false)}>Terms</Link>
                 <Link role="menuitem" href="/privacy" onClick={() => setOpen(false)}>Privacy</Link>
-                <button role="menuitem" type="button" onClick={() => void logOut()}>Log out</button>
               </div>
             )}
           </div>

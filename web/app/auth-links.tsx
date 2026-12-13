@@ -1,6 +1,7 @@
 "use client";
-// Signed-in aware links for the public site. The readable bodi_signed_in cookie only says
-// "probably signed in": the app pages check the real login and send stale ones to /login.
+// Links for the public site that know whether this browser already has a Bodi workspace. The
+// readable bodi_signed_in cookie only says "probably": app pages check for real and send a
+// browser without one to /onboarding, where starting needs no sign-up.
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -15,16 +16,11 @@ export function useSignedIn(): boolean | null {
   return useSyncExternalStore(noSubscribe, () => /(?:^|;\s*)bodi_signed_in=1(?:;|$)/.test(document.cookie), () => null);
 }
 
-/** Header: "Open dashboard" when signed in, otherwise "Log in" + "Get started". */
+/** Header: "Open dashboard" for a returning browser, otherwise "Get started". */
 export function HeaderAuth() {
   const signedIn = useSignedIn();
   if (signedIn) return <Link className="site-button header-action" href="/dashboard">Open dashboard <Arrow direction="right" /></Link>;
-  return (
-    <div className="header-auth">
-      <Link className="header-login" href="/login">Log in</Link>
-      <Link className="site-button header-start" href="/signup">Get started</Link>
-    </div>
-  );
+  return <Link className="site-button header-action header-start" href="/onboarding">Get started <Arrow /></Link>;
 }
 
 /** Film HUD and end-of-film links. */
@@ -33,11 +29,11 @@ export function FilmLinks({ place }: { place: "hud" | "end" }) {
   if (place === "hud") {
     return signedIn
       ? <Link className="reel-open" href="/dashboard">Dashboard <Arrow direction="right" /></Link>
-      : <><Link className="reel-setup-link" href="/login">Log in</Link><Link className="reel-open" href="/signup">Get started <Arrow /></Link></>;
+      : <Link className="reel-open" href="/onboarding">Get started <Arrow /></Link>;
   }
   return signedIn
     ? <Link className="reel-primary" href="/dashboard">Open your dashboard <Arrow direction="right" /></Link>
-    : <><Link className="reel-primary" href="/signup">Get started free <Arrow /></Link><Link href="/login">I have an account</Link></>;
+    : <Link className="reel-primary" href="/onboarding">Get started free <Arrow /></Link>;
 }
 
 /**
@@ -71,12 +67,11 @@ export function HomeEntry() {
         ) : (
           <>
             <h2 id="entry-title">Ready to lock in?</h2>
-            <p>Make a free account. Setup walks you through Chrome, Vision and your phone in about five minutes, then you’re straight into your first session.</p>
+            <p>No account, no password. Setup walks you through Chrome, Vision and your phone in about five minutes, then you’re straight into your first session.</p>
             <div className="home-entry-links">
-              <Link className="site-button" href="/signup">Get started free <Arrow /></Link>
-              <Link className="site-button button-quiet" href="/login">Log in</Link>
+              <Link className="site-button" href="/onboarding">Get started free <Arrow /></Link>
             </div>
-            <small>By signing up you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</small>
+            <small>You’ll agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link> when you start.</small>
           </>
         )}
       </div>
