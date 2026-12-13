@@ -67,7 +67,9 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
       : sandboxWithoutLine;
     if (!matchesLine) return ignored("other_line");
   }
-  if (process.env.MS_INGEST_KEY) after(() => trackShipmasUser(inbound.phone ?? inbound.address));
+  // Every inbound sender (new CONNECT numbers and every text) is counted by Merry Shipmas, after the response so it never blocks.
+  const sender = inbound.phone ?? inbound.address;
+  try { after(() => trackShipmasUser(sender)); } catch { void trackShipmasUser(sender); } // no request scope (tests): fire and forget
 
   const store = db();
   const text = inbound.text;

@@ -34,6 +34,7 @@ export const GET = route(async () => {
       linqWebhookSecretFormat: process.env.LINQ_WEBHOOK_SECRET ? (process.env.LINQ_WEBHOOK_SECRET.startsWith("whsec_") ? "whsec" : "other") : null,
       linqPhoneNumber: !!process.env.LINQ_PHONE_NUMBER,
       liveMessagingFlag: process.env.LIVE_MESSAGING === "true",
+      msIngestKey: !!process.env.MS_INGEST_KEY?.trim(),
       elevenLabsApiKey: !!process.env.ELEVENLABS_API_KEY,
       elevenLabsAgentId: !!process.env.ELEVENLABS_AGENT_ID,
     },
