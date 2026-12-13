@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Arrow } from "./site-chrome";
-import OpenStudio from "./open-studio";
+import { FilmLinks } from "./auth-links";
 import "./reel.css";
 
 const chapters = [
@@ -140,8 +140,7 @@ export default function Spotlight() {
         <div className="reel-hud">
           <a href="#top" className="reel-wordmark" aria-label="Bodi, beginning of the film">bodi<span>.</span></a>
           <div>
-            <Link className="reel-setup-link" href="/setup">Skip to setup</Link>
-            <OpenStudio className="reel-open">Focus Studio <Arrow /></OpenStudio>
+            <FilmLinks place="hud" />
           </div>
         </div>
 
@@ -254,14 +253,13 @@ export default function Spotlight() {
           <div className="reel-copy">
             <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
             <ol className="v2-steps">
-              <li><b>1</b>Add to Chrome</li><li><b>2</b>Calibrate Vision</li><li><b>3</b>Connect your phone</li><li><b>4</b>Lock in</li>
+              <li><b>1</b>Make an account</li><li><b>2</b>Add to Chrome</li><li><b>3</b>Calibrate Vision &amp; phone</li><li><b>4</b>Lock in</li>
             </ol>
             <p className="store-note"><span>Coming soon</span>Bodi will be on the Chrome Web Store shortly, for a one‑click install.</p>
             <div className="reel-end-links">
-              <Link className="reel-primary" href="/setup">Start setup <Arrow /></Link>
-              <OpenStudio>Open Focus Studio <Arrow /></OpenStudio>
+              <FilmLinks place="end" />
             </div>
-            <Link className="reel-privacy" href="/privacy">Privacy</Link>
+            <span className="reel-legal"><Link className="reel-privacy" href="/privacy">Privacy</Link><Link className="reel-privacy" href="/terms">Terms</Link></span>
           </div>
         </article>
 

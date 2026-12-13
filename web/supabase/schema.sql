@@ -149,3 +149,41 @@ create table if not exists webhook_hits (
 );
 alter table webhook_hits enable row level security;
 grant all on table webhook_hits to service_role;
+
+-- Accounts. A user owns one long-lived "workspace" session that their extension and phone pair to;
+-- each focus block is a run of events inside it, so history survives across many lock-ins.
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  name text not null check (char_length(name) between 1 and 80),
+  password_hash text not null,
+  terms_version text not null,
+  terms_accepted_at timestamptz not null,
+  onboarded_at timestamptz,
+  current_session_id uuid references sessions(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists users_email on users(lower(email));
+
+alter table sessions add column if not exists user_id uuid references users(id) on delete cascade;
+create index if not exists sessions_user on sessions(user_id) where user_id is not null;
+create index if not exists events_session_occurred on events(session_id, occurred_at desc);
+
+create table if not exists user_logins (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists user_logins_user on user_logins(user_id);
+
+alter table users enable row level security;
+alter table user_logins enable row level security;
+grant select, insert, update, delete on public.users, public.user_logins to service_role;
+grant delete on public.sessions to service_role;
+
+-- Guest sessions expire; account workspaces are kept until the account is deleted.
+create or replace function cleanup_expired_guests() returns void language sql as $$
+  delete from sessions where expires_at < now() and user_id is null;
+  delete from user_logins where expires_at < now();
+$$;

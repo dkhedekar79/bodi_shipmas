@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import OpenStudio from "./open-studio";
+import { HeaderAuth } from "./auth-links";
 
 export function Arrow({ direction = "up" }: { direction?: "up" | "down" | "left" | "right" }) {
   return <span className={`arrow-icon arrow-${direction}`} aria-hidden="true" />;
@@ -22,10 +22,10 @@ export function SiteHeader() {
         <Wordmark />
         <nav className="site-nav" aria-label="Main navigation">
           <Link href="/">Watch the film</Link>
-          <Link href="/setup">Setup</Link>
           <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
         </nav>
-        <OpenStudio className="site-button header-action">Open Focus Studio <Arrow /></OpenStudio>
+        <HeaderAuth />
       </div>
     </header>
   );
@@ -39,6 +39,7 @@ export function SiteFooter() {
         <p>Built for Merry Shipmas 2026.</p>
         <nav aria-label="Footer navigation">
           <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
           <a href="/downloads/bodi-extension.zip" download>Get the extension <Arrow /></a>
         </nav>
       </div>
