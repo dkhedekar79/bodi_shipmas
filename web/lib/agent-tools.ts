@@ -3,7 +3,7 @@
 // The extension (extension/lib/tools.js) implements the same names and re-validates everything.
 import { rulePlan } from "./planner";
 
-export const MAX_AGENT_STEPS = 12;          // tool calls executed per request, all turns together
+export const MAX_AGENT_STEPS = 30;          // tool calls executed per request, all turns together
 export const MAX_ACTIONS_PER_TURN = 6;
 
 export interface AgentAction { id: string; name: string; args: Record<string, unknown>; confirm: boolean; rejected?: string; }
@@ -19,7 +19,7 @@ const S = (type: string, description: string, extra: Record<string, unknown> = {
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []): Schema => ({ type: "object", properties, ...(required.length ? { required } : {}) });
 const tabIds = S("array", "Tab ids from list_tabs", { items: { type: "integer" }, maxItems: 30 });
 const background = S("boolean", "Open without switching to the new tab");
-const targetTab = S("integer", "Tab id from a browser tool result");
+const pageTab = S("integer", "Tab id from a tool result; omit for the tab the user is looking at");
 const COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
 const SEARCH_SITES = ["google", "youtube", "scholar", "wikipedia", "maps", "images", "news", "github", "stackoverflow", "amazon"];
 /** Things new_document can create, each opened via its official ".new" shortcut or create URL. */
@@ -31,8 +31,15 @@ export const TOOLS: ToolDef[] = [
   { name: "get_current_tab", description: "Get the id, title and URL of the tab the user is looking at.", parameters: obj() },
   { name: "list_tabs", description: "List open tabs (id, title, host, active, audible, pinned, group). Optionally filter by text in the title or URL.", parameters: obj({ query: S("string", "Optional filter text") }) },
   { name: "read_page", description: "Read what a tab is about: title, URL, main heading, description, search query, video channel. Defaults to the current tab.", parameters: obj({ tabId: S("integer", "Tab id; omit for the current tab") }) },
-  { name: "inspect_page", description: "Inspect headings and visible links, disclosures and buttons in a web tab, including background tabs. Returns control refs and link addresses without query strings. Filter a busy search results page by keywords or destination domain before selecting a result.", parameters: obj({ tabId: targetTab, query: S("string", "Optional keywords to match in the control name or link address"), linkHost: S("string", "Optional destination domain for links only, including subdomains") }, ["tabId"]) },
-  { name: "click_control", description: "Activate one control from the latest inspect_page result for this tab. Links navigate in the same tab. Buttons can be clicked in background tabs. Inspect again after the page changes.", parameters: obj({ tabId: targetTab, ref: S("string", "Control ref from inspect_page") }, ["tabId", "ref"]) },
+  { name: "inspect_page", description: "See a web page like a user does: lists its links, buttons, inputs, search boxes, editors, dropdowns, tabs and menu items with refs (e.g. e12), plus headings and scroll position. Works on background tabs. Long pages: use query to filter by words, linkHost to keep links to one site, offset/nextOffset to page through, viewportOnly for just what's on screen. Refs stay valid while the element exists.", parameters: obj({ tabId: pageTab, query: S("string", "Optional words that must all appear in the element's name or link"), linkHost: S("string", "Optional: only links to this domain (and its subdomains)"), offset: S("integer", "Skip this many matching elements (use nextOffset from the last result)"), viewportOnly: S("boolean", "Only elements currently on screen") }) },
+  { name: "click_control", description: "Click an element from inspect_page: follow a link, press a button, open a menu, tick a box, open a file or video. Reports where the tab ended up and any new tab it opened. double:true for things that open on double-click (e.g. Google Drive files). trusted:true sends a real mouse click if a normal click did nothing.", parameters: obj({ tabId: pageTab, ref: S("string", "Element ref from inspect_page, e.g. e12"), double: S("boolean", "Double-click"), trusted: S("boolean", "Use a real mouse click") }, ["ref"]) },
+  { name: "type_text", description: "Type into a search box, input, text area or editor (ref from inspect_page). Without ref, types wherever the cursor is (e.g. the body of an open Google Doc). clear:true replaces what's there. submit:true presses Enter afterwards (searches, sends forms). Never for passwords or payment details.", parameters: obj({ tabId: pageTab, ref: S("string", "Field ref from inspect_page; omit to type at the cursor"), text: S("string", "Text to type; \\n for new lines"), clear: S("boolean", "Replace existing text"), submit: S("boolean", "Press Enter after typing") }, ["text"]) },
+  { name: "press_key", description: "Press a key or shortcut in the page: Enter, Escape, Tab, ArrowDown, PageDown, Space, a letter (site shortcuts like YouTube's k to pause), or combos like Ctrl+A / Shift+Tab. ref focuses an element first.", parameters: obj({ tabId: pageTab, key: S("string", "Key or combo"), ref: S("string", "Optional element to focus first") }, ["key"]) },
+  { name: "scroll_page", description: "Scroll a page (or its main inner pane in apps like Gmail, Drive or Docs) and return the words now on screen. Scrolling to the bottom of feeds and result lists (YouTube, Reddit, search results) loads more; inspect_page again afterwards to see the new items. ref: scroll that element into view, or scroll inside that pane.", parameters: obj({ tabId: pageTab, direction: S("string", "up or down", { enum: ["down", "up"] }), amount: S("number", "Screens to scroll, 0.25-10 (default 1)"), to: S("string", "Jump to the top or bottom", { enum: ["top", "bottom"] }), ref: S("string", "Optional element or pane ref") }) },
+  { name: "get_page_text", description: "Read the actual words of a page (article, notes, doc, video description, search results) in chunks. find: jump to a phrase and get snippets around each match. viewportOnly: just what's on screen. Use nextOffset to keep reading.", parameters: obj({ tabId: pageTab, offset: S("integer", "Character offset (nextOffset from the last result)"), find: S("string", "Phrase to find and scroll to"), viewportOnly: S("boolean", "Only the text on screen") }) },
+  { name: "select_option", description: "Choose an option in a dropdown (<select>) from inspect_page, by its visible text.", parameters: obj({ tabId: pageTab, ref: S("string", "Dropdown ref"), option: S("string", "Option text") }, ["ref", "option"]) },
+  { name: "navigate_tab", description: "Go to a URL in an existing tab, or go back / forward / reload it.", parameters: obj({ tabId: pageTab, url: S("string", "https:// URL to open in this tab"), action: S("string", "Instead of url", { enum: ["back", "forward", "reload"] }) }) },
+  { name: "wait", description: "Wait for a slow page: a few seconds, or until some text appears.", parameters: obj({ tabId: pageTab, ms: S("integer", "Milliseconds, 200-10000"), text: S("string", "Wait until this text is on the page") }) },
   { name: "open_blank_tab", description: "Open a blank Chrome tab when the user requests a new tab without a destination.", parameters: obj({ background }) },
   { name: "get_focus_status", description: "Get the user's current Bodi focus session: task, status, minutes left, block and allow lists.", parameters: obj() },
   { name: "open_url", description: "Open a web page in a new tab.", parameters: obj({ url: S("string", "Full https:// URL"), background }, ["url"]) },
@@ -103,6 +110,14 @@ const ids = (v: unknown) => {
   return v.slice(0, 30).map((x) => int(x, 0, 2 ** 31, "tab id"));
 };
 
+/** Element refs from content/browser.js ("e12"); older extensions used 32 hex characters. */
+const ref = (v: unknown) => {
+  if (typeof v !== "string" || !/^(e\d{1,7}|[0-9a-f]{32})$/.test(v)) throw "ref must be an element ref from inspect_page, like e12";
+  return v;
+};
+/** Optional tab id: omitted means the tab the user is looking at. */
+const tab = (a: Record<string, unknown>) => (a.tabId === undefined || a.tabId === null ? {} : { tabId: int(a.tabId, 0, 2 ** 31, "tabId") });
+
 /** Validate and normalise one tool call. Throws a string on failure. */
 export function validateToolArgs(name: string, raw: unknown): Record<string, unknown> {
   if (!TOOL_NAMES.has(name)) throw `unknown tool ${name}`;
@@ -115,11 +130,39 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
       const query = clean(a.query, 120);
       const linkHost = cleanDomain(a.linkHost);
       if (a.linkHost && !linkHost) throw "linkHost must be a web domain";
-      return { tabId: int(a.tabId, 0, 2 ** 31, "tabId"), ...(query && { query }), ...(linkHost && { linkHost }) };
+      return { ...tab(a), ...(query && { query }), ...(linkHost && { linkHost }),
+        ...(a.offset !== undefined && a.offset !== null && { offset: int(a.offset, 0, 5000, "offset") }), ...(a.viewportOnly === true && { viewportOnly: true }) };
     }
-    case "click_control": {
-      if (typeof a.ref !== "string" || !/^[0-9a-f]{32}$/.test(a.ref)) throw "ref must come from inspect_page";
-      return { tabId: int(a.tabId, 0, 2 ** 31, "tabId"), ref: a.ref };
+    case "click_control": return { ...tab(a), ref: ref(a.ref), ...(a.double === true && { double: true }), ...(a.trusted === true && { trusted: true }) };
+    case "type_text": {
+      if (typeof a.text !== "string" || !a.text.length) throw "text required";
+      const text = a.text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").slice(0, 4000);
+      return { ...tab(a), ...(a.ref !== undefined && a.ref !== null && a.ref !== "" && { ref: ref(a.ref) }), text, ...(a.clear === true && { clear: true }), ...(a.submit === true && { submit: true }) };
+    }
+    case "press_key": {
+      const key = clean(a.key, 30);
+      if (!/^((ctrl|control|shift|alt|option|meta|cmd|command)\+)*([\x21-\x7e]|enter|tab|escape|backspace|delete|arrowup|arrowdown|arrowleft|arrowright|pageup|pagedown|home|end|space|f5|f11)$/i.test(key)) throw "key must be a key name like Enter, Escape, ArrowDown, PageDown, Space, a single character or a combo like Ctrl+A";
+      return { ...tab(a), key, ...(a.ref !== undefined && a.ref !== null && a.ref !== "" && { ref: ref(a.ref) }) };
+    }
+    case "scroll_page": {
+      const out: Record<string, unknown> = { ...tab(a), direction: a.direction === "up" ? "up" : "down" };
+      if (a.amount !== undefined && a.amount !== null) { const n = Number(a.amount); if (!Number.isFinite(n) || n < 0.25 || n > 10) throw "amount must be 0.25-10 screens"; out.amount = n; }
+      if (a.to === "top" || a.to === "bottom") out.to = a.to;
+      if (a.ref !== undefined && a.ref !== null && a.ref !== "") out.ref = ref(a.ref);
+      return out;
+    }
+    case "get_page_text": {
+      const find = clean(a.find, 120);
+      return { ...tab(a), ...(a.offset !== undefined && a.offset !== null && { offset: int(a.offset, 0, 2_000_000, "offset") }), ...(find && { find }), ...(a.viewportOnly === true && { viewportOnly: true }) };
+    }
+    case "select_option": { const option = clean(a.option, 120); if (!option) throw "option required"; return { ...tab(a), ref: ref(a.ref), option }; }
+    case "navigate_tab": {
+      if (a.url !== undefined && a.url !== null && a.url !== "") { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { ...tab(a), url }; }
+      return { ...tab(a), action: a.action === "forward" || a.action === "reload" ? a.action : "back" };
+    }
+    case "wait": {
+      const text = clean(a.text, 120);
+      return { ...tab(a), ms: int(a.ms ?? 1500, 200, 10_000, "ms"), ...(text && { text }) };
     }
     case "open_blank_tab": return { background: a.background === true };
     case "open_url": { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { url, background: a.background === true }; }
@@ -213,11 +256,19 @@ export function parseSteps(v: unknown): AgentStep[] {
   });
 }
 
+/** Long browsing runs: keep recent results in full and older ones short so the prompt stays small. */
+export const stepBudget = (index: number, count: number) => (index >= count - 3 ? 8000 : index >= count - 8 ? 1500 : 400);
+
 export function resultText(r: unknown, max = 1500): string {
   let s: string;
   try { s = typeof r === "string" ? r : JSON.stringify(r ?? null); } catch { s = String(r); }
   return s.length > max ? s.slice(0, max) + "…" : s;
 }
+
+/** Look-ups and page navigation steps that don't belong in a recap of what was done. */
+export const QUIET_TOOLS = /^(get_|list_|read_|inspect_|scroll_|wait$)/;
+/** Page interactions that can legitimately repeat with the same arguments (scrolling, Enter, back). */
+export const REPEATABLE_TOOLS = /^(get_|list_|read_|inspect_|scroll_page|press_key|click_control|type_text|navigate_tab|wait|select_option)/;
 
 /** Plain-language recap of what was done, from the extension's per-step summaries. */
 export function summarise(steps: AgentStep[]): string {
@@ -225,7 +276,7 @@ export function summarise(steps: AgentStep[]): string {
   const lines = steps.flatMap((s) => {
     if (s.name === "block_site" && blocked.length > 1 && (s.result as { ok?: boolean })?.ok !== false) return s === steps.find((x) => x.name === "block_site" && (x.result as { ok?: boolean })?.ok !== false) ? [`Blocked ${blocked.join(", ")} during focus.`] : [];
     const r = (s.result && typeof s.result === "object" ? s.result : {}) as { ok?: boolean; summary?: string; error?: string };
-    if (/^(get_|list_|read_)/.test(s.name)) return [];
+    if (QUIET_TOOLS.test(s.name)) return [];
     if (r.ok === false) return [`Couldn't ${s.name.replace(/_/g, " ")}: ${r.error || "failed"}.`];
     return r.summary ? [r.summary] : [];
   });

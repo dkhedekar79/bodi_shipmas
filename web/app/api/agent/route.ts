@@ -30,7 +30,8 @@ export const POST = route(async (req) => {
     useInteractive = command?.type === "agent_task" && (command.source === "web" || command.source === "sms") && text === goal;
     if (useInteractive && command?.source === "sms") {
       const { firstActions, engine, replyConnectionId } = command.payload;
-      if (command.status !== "pending" || Date.parse(command.expires_at) <= Date.now()) throw new HttpError(409, "command_expired");
+      // The five-minute window is for picking a text up; a browsing run already under way may take longer.
+      if (command.status !== "pending" || (!steps.length && Date.parse(command.expires_at) <= Date.now())) throw new HttpError(409, "command_expired");
       if (typeof replyConnectionId === "string") {
         const phone = (await db().listConnections(a.session.id)).find(c => c.id === replyConnectionId);
         if (!phone?.verified_at || !phone.consent_at || phone.revoked_at) throw new HttpError(409, "phone_disconnected");
