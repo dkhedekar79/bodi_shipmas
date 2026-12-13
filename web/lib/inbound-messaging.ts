@@ -1,9 +1,9 @@
 import "server-only";
 import { after } from "next/server";
-import { db, type CommandRow, type MessagingChannel } from "@/lib/db";
+import { db, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
 import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
-import { activeExtension, feed, uuidFrom } from "@/lib/core";
+import { activeExtension, feed, uuidFrom, HEARTBEAT_TIMEOUT_MS } from "@/lib/core";
 import { triageText } from "@/lib/chat-triage";
 import { buildChatContext } from "@/lib/chat-context";
 import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
@@ -13,22 +13,7 @@ const optOut = /^(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout)$/i;
 const ready = /^ready[.!]?$/i;
 const unpaired = "Pair your Chrome extension on the Bodi website, then text READY when you want to queue the workspace.";
 
-/** Welcome series sent when a phone first connects. */
-export const ONBOARDING = [
-  "You’re connected to Bodi 🎉 I’m your focus buddy: I live on your laptop (the Chrome extension) and in your texts.",
-  "Text me like a friend. Things like:\n• \"set me up for my history essay for 45 min\"\n• \"open a powerpoint\" or \"email my teacher\"\n• \"block youtube\"\n• \"how long left?\" or \"how did I do today?\"\nOr ask me anything, I’ll just answer.",
-  "While you focus, Bodi Vision watches on-device (nothing leaves your laptop). I only text you if you’re on your phone or your head’s down for a while. Looking to the side is fine.",
-  "Need a pause? Text \"give me 5\" and I’ll pause your timer and camera, then bring both back. \"add 10 min\" extends, \"I’m back\" resumes, \"I’m done\" ends the session. Text STOP any time to disconnect this phone.",
-];
-
-function commandReply(command: CommandRow): string {
-  if (command.type === "agent_task") return "I’ve sent that to your paired Chrome extension. I’ll text you when it replies.";
-  if (command.status !== "draft") return "got it, that's already on its way to your laptop 👍";
-  if (command.type !== "setup_workspace" && command.type !== "start_focus") return "I’ve queued that request for Chrome.";
-  const { task, duration, outline } = command.payload;
-  const steps = Array.isArray(outline) ? outline.map((step, index) => `${index + 1}. ${step}`) : [];
-  return [`${task} · ${duration} min`, ...steps, "", "Reply READY to queue this in Chrome, or text what you want to change."].join("\n");
-}
+export const WELCOME = "You’re connected to Bodi. Try “open a Google Doc and start a 25 minute focus timer” or “what tabs are open?” Text STOP to disconnect.";
 
 export const channelWebhook = (channel: MessagingChannel) => route(async (req) => {
   // Record every hit (result only, no content) so /api/status shows whether the provider reaches us.
@@ -100,15 +85,10 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
       return ignored("invalid_invite");
     }
     if (!(await store.hasEvent(linked.session_id, receivedId))) {
-      await sendReply(ONBOARDING[0]);
+      await sendReply(WELCOME);
       await store.insertEvent({
         session_id: linked.session_id, event_id: receivedId, type: "phone_verified", data: { channel }, occurred_at: now,
       });
-      // The rest of the welcome, one short text each, in order. Each has its own idempotency key; a failure just stops the series.
-      for (const [i, line] of ONBOARDING.slice(1).entries()) {
-        const sent = await replyInChat(channel, inbound.chatId, line, `${inbound.eventId ?? receivedId}-welcome-${i + 1}`).catch(() => ({ ok: false }));
-        if (!sent.ok) break;
-      }
     }
     return json({ ok: true, connected: true });
   }
@@ -122,16 +102,22 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     await sendReply("Hi, I’m Bodi! This phone isn’t linked to a Bodi session yet. Open Bodi on your laptop, choose Connect phone, and send me the CONNECT message it shows.");
     return ignored("unverified_sender");
   }
-  const session = await store.sessionById(phone.session_id);
+  const [session, duplicate, events, connections, existing] = await Promise.all([
+    store.sessionById(phone.session_id),
+    store.hasEvent(phone.session_id, receivedId),
+    store.listEvents(phone.session_id, 500),
+    store.listConnections(phone.session_id),
+    store.smsCommand(phone.session_id, providerMessageId),
+  ]);
   if (!session || session.expires_at <= now) {
     await sendReply("This Bodi session has ended. Open Bodi in Chrome and connect your phone again to keep texting me.");
     return ignored("expired");
   }
   sessionId = session.id;
-  if (await store.hasEvent(session.id, receivedId)) return json({ ok: true, duplicate: true });
+  if (duplicate) return json({ ok: true, duplicate: true });
   // Abuse guard: at most 200 texts per session per day, counted from the event feed.
   const since = Date.now() - 24 * 3600_000;
-  const recent = (await store.listEvents(session.id, 500)).filter(e => e.type === "sms_received" && Date.parse(e.occurred_at) >= since).length;
+  const recent = events.filter(e => e.type === "sms_received" && Date.parse(e.occurred_at) >= since).length;
   if (!optOut.test(text) && recent >= 200) {
     await sendReply("You’ve hit today’s limit of texts for this Bodi session. Try again tomorrow, or open Bodi on your laptop.");
     return json({ ok: true, ignored: "daily_limit" });
@@ -142,60 +128,55 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     return json({ ok: true });
   }
 
-  const previous = await store.latestSmsPlan(session.id, phone.verified_at);
-  let response: string;
-  if (ready.test(text)) {
-    if (!previous || previous.expires_at <= now) {
-      response = "Text what you want to revise or work on and I’ll draft a focus block.";
-    } else if (previous.status === "executed" || previous.status === "failed") {
-      response = "Text what you want to work on next and I’ll draft a new focus block.";
-    } else if (!activeExtension(await store.listConnections(session.id))) {
-      response = unpaired;
-    } else {
-      const queued = await store.queueSmsDraft(session.id, previous.id, now, session.expires_at);
-      if (queued) await feed(session.id, "command_queued", { id: previous.id, type: previous.type, source: "sms" });
-      response = "Your workspace is queued. Bodi will open it when your paired Chrome extension receives it.";
+  const extension = activeExtension(connections);
+  const online = extension?.last_seen_at && Date.now() - Date.parse(extension.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
+  const previous = ready.test(text) ? await store.latestSmsPlan(session.id, phone.verified_at) : null;
+  let response = "";
+  let engine = "system";
+  if (previous?.status === "draft" && previous.expires_at > now) {
+    if (!extension) response = unpaired;
+    else if (await store.queueSmsDraft(session.id, previous.id, now, session.expires_at)) {
+      await feed(session.id, "command_queued", { id: previous.id, type: previous.type, source: "sms" });
     }
+  } else if (existing) {
+    // Provider retry after a queue insert. Never run or announce the same work twice.
+    response = String(existing.payload.receipt ?? "");
   } else {
-    const existing = await store.smsCommand(session.id, providerMessageId);
-    if (existing) {
-      response = commandReply(existing);
+    const context = buildChatContext(session, events, !!extension, Date.now(), phone.id);
+    const turn = await triageText(text, context);
+    engine = turn.engine;
+    if (!turn.act) {
+      response = turn.reply;
+    } else if (!extension) {
+      response = "Pair Chrome in Bodi on your laptop so I can do that.";
     } else {
-      // Talk like a friend who knows how the session is going; only send work to the laptop when the text asks for it.
-      const paired = !!activeExtension(await store.listConnections(session.id));
-      const context = buildChatContext(session, await store.listEvents(session.id, 300), paired);
-      const triage = await triageText(text, context);
+      // Online users get one reply with the actual result. Warn if Chrome has stopped checking in.
+      if (!online) response = "Chrome isn’t checking in. Open it within five minutes to run this request.";
       const queue = async (type: string, payload: Record<string, unknown>) => {
         const command = await store.insertCommand({
-          session_id: session.id, type, payload, source: "sms",
+          session_id: session.id, type, source: "sms",
+          payload: { ...payload, replyConnectionId: phone.id, receipt: response, engine },
           expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), provider_message_id: providerMessageId,
         });
-        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine: type === "agent_task" ? "agent" : triage.engine });
-        return command;
+        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine });
       };
-      if (!triage.act) {
-        response = triage.reply;
-      } else if (!paired) {
-        response = `${triage.reply} …actually your laptop isn't paired yet. Open Bodi on it and connect the Chrome extension, then text me again.`;
-      } else if (triage.control) {
-        const c = triage.control;
-        if (c.type === "extend") await queue("start_focus", { task: session.task, duration: Math.min(90, (context.minutesLeft ?? 0) + c.minutes) });
-        else if (c.type === "break") await queue("start_break", { duration: session.status === "break" ? Math.min(30, (context.minutesLeft ?? 0) + c.minutes) : c.minutes });
-        else if (c.type === "resume") await queue("start_focus", { task: session.task, duration: Math.max(1, Math.min(90, session.duration || 25)), resume: true });
-        else await queue("stop_focus", {});
-        response = triage.reply;
+      const c = turn.control;
+      if (!c) {
+        await queue("agent_task", { text, ...(turn.actions && { firstActions: turn.actions }) });
       } else {
-        const command = await queue("agent_task", { text, replyConnectionId: phone.id });
-        response = triage.reply || commandReply(command);
+        const result = { successReply: turn.reply };
+        if (c.type === "extend") await queue("start_focus", { ...result, task: session.task, duration: Math.min(90, (context.minutesLeft ?? 0) + c.minutes) });
+        else if (c.type === "break") await queue("start_break", { ...result, duration: session.status === "break" ? Math.min(30, (context.minutesLeft ?? 0) + c.minutes) : c.minutes });
+        else if (c.type === "resume") await queue("start_focus", { ...result, task: session.task, duration: Math.max(1, Math.min(90, session.duration || 25)), resume: true });
+        else await queue("stop_focus", result);
       }
     }
   }
 
-  await sendReply(response);
+  if (response) await sendReply(response);
   await store.insertEvent({
     session_id: session.id, event_id: receivedId, type: "sms_received",
-    // Keep a short copy of the exchange so Bodi remembers the conversation and doesn't repeat itself.
-    data: { length: text.length, said: text.slice(0, 200), reply: response.slice(0, 200) }, occurred_at: now,
+    data: { length: text.length, said: text.slice(0, 200), ...(response && { reply: response.slice(0, 200) }), connectionId: phone.id, engine }, occurred_at: now,
   });
   return json({ ok: true });
   } catch (error) {

@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { ruleTriage } from "@/lib/chat-triage";
 
 describe("text triage without an AI provider", () => {
-  it.each(["hi", "hey!", "thanks", "how are you?", "yo"])("%s gets a friendly reply and no action", (t) => {
+  it.each(["hi", "hey!", "thanks", "how are you?", "yo"])("%s reports AI downtime without an action", (t) => {
     const r = ruleTriage(t, "History essay");
     expect(r.act).toBe(false);
-    expect(r.reply).not.toMatch(/extension|queued/i);
+    expect(r.reply).toMatch(/couldn’t reach my AI/);
   });
   it.each(["open a powerpoint", "give me a 5 minute break", "set me up for my history essay"])("%s goes to the laptop", (t) => {
     expect(ruleTriage(t).act).toBe(true);
@@ -35,19 +35,8 @@ describe("texting knows the session", () => {
     expect(ruleTriage("im back", ctx({ status: "break" })).control).toEqual({ type: "resume" });
     expect(ruleTriage("i'm done for today", ctx()).control).toEqual({ type: "stop" });
   });
-  it("gives a concrete next step when stuck", () => {
-    const r = ruleTriage("i'm stuck", ctx());
-    expect(r.act).toBe(false);
-    expect(r.reply).toMatch(/History essay/);
-  });
-  it("doesn't repeat what it just said", () => {
-    const seen = new Set<string>();
-    let recent: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      const r = ruleTriage("thanks", { ...ctx(), recentMessages: recent }, () => 0);
-      expect(seen.has(r.reply)).toBe(false);
-      seen.add(r.reply); recent = [...recent, r.reply];
-    }
+  it.each(["i'm stuck", "thanks", "what is photosynthesis?", "don't open gmail"])("doesn't fake a conversation or change Chrome for %s", (text) => {
+    expect(ruleTriage(text, ctx())).toMatchObject({ act: false, reply: expect.stringContaining("couldn’t reach my AI") });
   });
 });
 
@@ -70,7 +59,8 @@ describe("reading the model's answer", () => {
 
 describe("voice tags", () => {
   it("removes ElevenLabs expression tags from replies", async () => {
-    const { stripVoiceTags, parseTriage } = await import("@/lib/chat-triage");
+    const { parseTriage } = await import("@/lib/chat-triage");
+    const { stripVoiceTags } = await import("@/lib/interactive-providers");
     expect(stripVoiceTags("[happy] Yo! Good to see you [laughs] back.")).toBe("Yo! Good to see you back.");
     expect(parseTriage('{"act":false,"reply":"[happy] Yo!"}')?.reply).toBe("Yo!");
     expect(stripVoiceTags("keep [1] this")).toBe("keep [1] this");

@@ -1,7 +1,10 @@
 // Bodi Focus Studio: the full-tab home for a focus session. State lives in the service worker;
 // this page reads it, renders it, and sends the same messages the popup does.
+import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
+
 const $ = (id) => document.getElementById(id);
 const bg = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
+const updatePhoneConnection = bindPhoneConnection($("phoneBtn"), $("phoneConnection"), bg);
 const BREAK_MIN = 5;
 const RING = 2 * Math.PI * 98;
 
@@ -29,6 +32,7 @@ async function render() {
   if (!s) return;
   const p = s.pairing;
   $("unpair").hidden = !p;
+  updatePhoneConnection(p?.connections);
   if (!p) { ses = null; show("setup"); return; }
   ses = p.session || {};
   conns = p.connections || {};
@@ -93,9 +97,9 @@ function renderTab(why) {
 function renderRows(s) {
   const verified = !!conns.phoneVerified;
   tone($("phoneIcon"), verified ? "good" : conns.phonePending ? "warn" : "muted");
-  $("phoneText").textContent = verified ? `Connected${conns.phoneLast4 ? ` · ••${conns.phoneLast4}` : ""}. Bodi texts you if you drift.`
+  $("phoneText").textContent = verified ? `Connected via ${phoneChannelLabel(conns.phoneChannel)}${conns.phoneLast4 ? ` · ••${conns.phoneLast4}` : ""}. Bodi texts you if you drift.`
     : conns.phonePending ? "Waiting for you to finish connecting." : "Not connected. Get check-in texts on your phone.";
-  $("phoneBtn").textContent = verified ? "Manage" : conns.phonePending ? "Continue" : "Connect";
+  $("phoneBtn").textContent = verified ? "Manage" : "Connect";
   $("phoneBtn").className = verified ? "btn sm" : "btn sm pri";
 
   const vs = s.visionState || "inactive", on = !!s.visionActive;
@@ -171,19 +175,6 @@ $("endBtn").addEventListener("click", async () => {
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 
 // ---------- status rows ----------
-$("phoneBtn").addEventListener("click", async () => {
-  const b = $("phoneBtn"), note = $("phoneErr");
-  b.disabled = true; note.hidden = true;
-  try {
-    const r = await bg({ type: "connect-phone" });
-    if (!r?.ok) {
-      note.textContent = r?.error === "messaging_unavailable"
-        ? "Phone messaging isn’t enabled on this deployment yet."
-        : r?.message || "Couldn’t open phone setup. Try again.";
-      note.hidden = false;
-    }
-  } finally { b.disabled = false; }
-});
 $("visionBtn").addEventListener("click", async () => {
   const resume = $("visionBtn").textContent === "Resume";
   await bg({ type: "open-vision" });

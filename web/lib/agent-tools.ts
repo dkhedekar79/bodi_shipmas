@@ -322,6 +322,8 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
   const host = (tab: TabInfo) => (tab.host || "").toLowerCase();
   const matchHost = (d: string) => (tab: TabInfo) => host(tab) === d || host(tab).endsWith("." + d);
 
+  if (/^(?:what|which|list|show)\b.*\btabs\b/.test(t)) return [{ name: "list_tabs", args: {} }];
+  if (/^(?:what|which)\b.*\b(tab|page)\b/.test(t)) return [{ name: "get_current_tab", args: {} }];
   // Set up a whole work session: create, research, group, block, time.
   if ((m = /^(?:set (?:me )?up|get (?:me )?(?:ready|set up)|prep(?:are)?(?: me)?|workspace|lock (?:me )?in|let'?s (?:start|work on|do)|start (?:working on|on)|time to (?:work on|study|do)|start my|begin my)\b\s*(?:a |my |the )?(?:workspace |session |everything )?(?:for |to |on )?(?:my |the |a )?(.*)$/.exec(t))) {
     const p = rulePlan(`start ${m[1]}`, ctxTask);
@@ -449,6 +451,14 @@ export function ruleAgentTurn(goal: string, steps: AgentStep[], ctxTask?: string
     } else next.push(p);
   }
   const todo = next.filter((a, i) => !done.has(key(a.name, a.args)) && next.findIndex((b) => key(b.name, b.args) === key(a.name, a.args)) === i);
+  if (!todo.length && planned.length === 1 && !planned[0].needsTabs) {
+    const label = (tab: TabInfo) => tab.title || tab.host || "Untitled";
+    if (planned[0].name === "list_tabs" && tabsStep) {
+      const names = tabs.slice(0, 8).map(label);
+      return { done: true, reply: names.length ? `Open tabs include ${names.join(", ")}.`.slice(0, 600) : "I couldn’t find any open tabs." };
+    }
+    if (planned[0].name === "get_current_tab" && cur) return { done: true, reply: `You’re on ${label(cur)}.` };
+  }
   if (!todo.length || steps.length >= MAX_AGENT_STEPS) return { done: true, reply: summarise(steps) };
   const lookups = todo.filter((a) => a.name === "list_tabs" || a.name === "get_current_tab");
   const batch = (lookups.length ? lookups : todo).slice(0, MAX_ACTIONS_PER_TURN);

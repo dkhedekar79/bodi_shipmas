@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
-import { authenticate, feed, notify } from "@/lib/core";
+import { authenticate, feed, notify, uuidFrom } from "@/lib/core";
 import { isInteractiveEngine } from "@/lib/interactive-providers";
 
 export const OPTIONS = options;
@@ -25,7 +25,16 @@ export const POST = route(async (req) => {
     source = c.source;
     if (typeof c.payload.replyConnectionId === "string") replyConnectionId = c.payload.replyConnectionId;
   }
-  await feed(a.session.id, "agent_reply", { reply, goal, steps, engine, source, commandId });
-  if (source === "sms") await notify(a.session.id, "agent_reply", reply, replyConnectionId);
+  if (source === "sms" && (!commandId || !replyConnectionId)) throw new HttpError(400, "missing_phone_command");
+  const data = { reply, goal, steps, engine, source, commandId, connectionId: replyConnectionId };
+  if (source === "sms" && commandId) {
+    const eventId = uuidFrom("agent_reply:" + commandId);
+    if (await db().hasEvent(a.session.id, eventId)) return json({ ok: true, duplicate: true });
+    const delivery = await notify(a.session.id, "agent_reply", reply, replyConnectionId, commandId);
+    if (delivery && !delivery.ok) throw new HttpError(502, "reply_failed");
+    await db().insertEvent({ session_id: a.session.id, event_id: eventId, type: "agent_reply", data, occurred_at: new Date().toISOString() });
+  } else {
+    await feed(a.session.id, "agent_reply", data);
+  }
   return json({ ok: true });
 });

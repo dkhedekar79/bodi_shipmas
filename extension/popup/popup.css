@@ -34,7 +34,7 @@ body{width:360px;padding:18px 18px 14px;display:flex;flex-direction:column;gap:1
 
 /* connect + ask */
 #connectPhone{height:40px}
-#phoneNote{margin-top:-4px}
+#phoneConnection{margin:8px 0 12px}
 .ask{margin-top:4px}
 .ask .label{margin-bottom:6px}
 .askrow{display:flex;gap:8px}

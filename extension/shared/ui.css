@@ -58,6 +58,10 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255
 .btn.wide{width:100%}
 .btn svg{width:16px;height:16px;flex:none}
 
+.phone-connection{display:grid;gap:8px;padding:10px;border-radius:12px;background:var(--well)}
+.phone-connection [data-phone-choices]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.phone-connection p:empty{display:none}
+
 /* surfaces */
 .card{position:relative;border-radius:var(--r);background:var(--card);box-shadow:inset 0 0 0 1px var(--line);padding:20px}
 .well{border-radius:12px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);padding:12px 14px}

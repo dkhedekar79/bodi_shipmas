@@ -30,15 +30,20 @@ export function interactiveProviders(previousEngine?: InteractiveEngine) {
   return preferred === "groq" ? providers.reverse() : providers;
 }
 
+/** ElevenLabs agents add voice/expression tags like "[happy]" or "[laughs]". Remove them before delivering a text reply. */
+export function stripVoiceTags(text: string) {
+  return text.replace(/\[(?:[a-z][a-z' -]{1,24})\]\s*/gi, "").replace(/\s+/g, " ").trim();
+}
+
 function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-export async function interactiveReply(provider: InteractiveProvider, instructions: string, input: unknown, flow: "plan" | "agent") {
+export async function interactiveReply(provider: InteractiveProvider, instructions: string, input: unknown, flow: "plan" | "agent" | "text") {
   const started = performance.now();
   const elapsed = () => Math.max(1, Math.round(performance.now() - started));
   if (provider.name === "elevenlabs") {
-    const content = await elevenLabsReply(provider.config, instructions, input, flow === "agent" ? 15_000 : 14_000);
+    const content = await elevenLabsReply(provider.config, instructions, input, flow === "text" ? 6000 : flow === "agent" ? 15_000 : 14_000);
     const telemetry: InteractiveTelemetry = {
       provider: "elevenlabs", model: null, latencyMs: elapsed(),
       promptTokens: null, completionTokens: null, totalTokens: null, tokensPerSec: null,

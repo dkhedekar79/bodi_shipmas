@@ -5,10 +5,11 @@ import { POST as whatsappWebhook } from "@/app/api/webhooks/whatsapp/route";
 import { POST as createInvite } from "@/app/api/phone/invite/route";
 import { POST as agentStep } from "@/app/api/agent/route";
 import { POST as agentReply } from "@/app/api/agent/reply/route";
+import { POST as acknowledge } from "@/app/api/commands/ack/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
 import { POST as postEvent } from "@/app/api/events/route";
 import { sha256 } from "@/lib/auth";
-import { ONBOARDING } from "@/lib/inbound-messaging";
+import { WELCOME } from "@/lib/inbound-messaging";
 import { db } from "@/lib/db";
 
 const signingKey = Buffer.alloc(32, 1);
@@ -19,6 +20,7 @@ const transcript: { url: string; text: string; key: string }[] = [];
 const prompts: Record<string, unknown>[] = [];
 let providerStatus: number;
 let chatLine: string;
+let aiAnswer: unknown;
 
 function inbound(text: string) {
   return {
@@ -45,7 +47,7 @@ function deliver(handler: typeof webhook, event: unknown, id: string, key = sign
   }));
 }
 
-async function pairFixture(linked = true) {
+async function pairFixture(linked = true, online = true) {
   const webToken = `bw_${randomUUID()}`;
   const s = await db().createSession({
     web_token_hash: sha256(webToken), task: "Current task", duration: 25, status: "active",
@@ -57,7 +59,7 @@ async function pairFixture(linked = true) {
   const linkedAt = new Date(Date.now() - 1000).toISOString();
   if (linked) await db().insertConnection({ session_id: s.id, device: "phone", phone_e164: phone, verified_at: linkedAt, consent_at: linkedAt });
   const token = `be_${randomUUID()}`;
-  await db().insertConnection({ session_id: s.id, device: "extension", token_hash: sha256(token) });
+  await db().insertConnection({ session_id: s.id, device: "extension", token_hash: sha256(token), last_seen_at: online ? linkedAt : null });
   const poll = async () => {
     const response = await pollCommands(new Request("https://bodi-shipmas.vercel.app/api/commands", {
       headers: { authorization: `Bearer ${token}` },
@@ -71,8 +73,11 @@ async function pairFixture(linked = true) {
       method: "POST", headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ eventId: randomUUID(), type, occurredAt: new Date().toISOString(), data: { confidence: 0.75, duration: 8 } }),
     })),
-    askAgent: (goal: string) => agentStep(new Request("https://bodi-shipmas.vercel.app/api/agent", {
-      method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ goal, steps: [] }),
+    ack: (id: string) => acknowledge(new Request("https://bodi-shipmas.vercel.app/api/commands/ack", {
+      method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ id, status: "executed" }),
+    })),
+    askAgent: (goal: string, commandId: string, steps: unknown[] = []) => agentStep(new Request("https://bodi-shipmas.vercel.app/api/agent", {
+      method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ goal, commandId, source: "sms", steps, previousEngine: steps.length ? "groq" : "rules" }),
     })),
     reportReply: (commandId: string, reply: string) => agentReply(new Request("https://bodi-shipmas.vercel.app/api/agent/reply", {
       method: "POST", headers: { authorization: `Bearer ${token}` },
@@ -95,11 +100,13 @@ beforeEach(() => {
   vi.stubEnv("LINQ_PHONE_NUMBER", "");
   vi.stubEnv("PREVERIFIED_PHONES", "");
   vi.stubEnv("GROQ_API_KEY", "fixture-groq");
+  vi.stubEnv("ELEVENLABS_API_KEY", "");
   vi.stubEnv("NEBIUS_API_KEY", "");
   vi.stubEnv("NEBIUS_MODEL_ID", "");
   vi.stubEnv("MS_INGEST_KEY", "");
   vi.stubEnv("SUPABASE_URL", "");
   providerStatus = 201;
+  aiAnswer = null;
   chatLine = bodiLine;
   transcript.length = 0;
   prompts.length = 0;
@@ -107,27 +114,17 @@ beforeEach(() => {
     if (url === `https://api.linqapp.com/api/partner/v3/chats/${chatId}`) {
       return Response.json({ is_group: false, handles: [{ handle: chatLine, is_me: true }, { handle: phone, is_me: false }] });
     }
+    if (String(url).startsWith("https://api.elevenlabs.io/")) return new Response(null, { status: 401 });
     const body = JSON.parse(opts.body);
     if (url === "https://api.groq.com/openai/v1/chat/completions") {
       expect(body.model).toBe("openai/gpt-oss-20b");
-      if (body.tools) {
-        expect(body.parallel_tool_calls).toBeUndefined();
-        return Response.json({ model: body.model, choices: [{ message: { content: "I opened a new document." } }] });
-      }
       const prompt = JSON.parse(body.messages[1].content);
       prompts.push(prompt);
-      if (String(body.messages[0].content).startsWith("You are Bodi, texting")) {
-        const casual = /^(hi|hey|thanks)/i.test(prompt.message);
-        return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify(casual
-          ? { act: false, reply: "hey! how's the revision going?" }
-          : { act: true, reply: "on it, setting up cell bio for you 🧬" }) } }] });
-      }
-      return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify({
-        type: "setup_workspace", payload: {
-          task: "Cell biology revision", duration: prompt.message.includes("20") ? 20 : 30,
-          urls: ["https://docs.new"], outline: ["Draw and label a cell", "Test yourself on organelles"],
-        },
-      }) } }] });
+      const answer = aiAnswer ?? (prompt.previousActions
+        ? { reply: "I opened a new document." }
+        : prompt.message === "hi" ? { reply: "hey! how's the revision going?" }
+        : { actions: [{ name: "new_document", args: { kind: "doc" } }] });
+      return Response.json({ model: body.model, choices: [{ message: { content: JSON.stringify(answer) } }] });
     }
     if (String(url).startsWith("https://whatsapp.messages.api.linqapp.com/")) {
       expect(url).toBe("https://whatsapp.messages.api.linqapp.com/v1/chats/chat_test/messages");
@@ -142,7 +139,7 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-describe("Linq to Nebius to Chrome", () => {
+describe("Linq to the Bodi Chrome agent", () => {
   it.each([
     ["attention_drift", /Current task/],
     ["phone_detected", /Current task/],
@@ -164,13 +161,13 @@ describe("Linq to Nebius to Chrome", () => {
     expect(transcript[0].text).toBe("hey! how's the revision going?");
     expect(await commands()).toEqual([]);
     expect((await receive(inbound("Help me revise cell biology"))).status).toBe(200);
-    expect(transcript[1].text).toBe("on it, setting up cell bio for you 🧬");
+    expect(transcript).toHaveLength(1); // No provisional reply for a browser action.
     expect(await commands()).toMatchObject([{ type: "agent_task", source: "sms", payload: { text: "Help me revise cell biology" } }]);
     expect(prompts[1]).toMatchObject({ message: "Help me revise cell biology", task: "Current task" });
   });
 
   it("retries a failed reply with the same idempotency key without queuing twice", async () => {
-    const commands = await pairFixture();
+    const commands = await pairFixture(true, false);
     const event = inbound("Plan a block to revise cell biology");
     providerStatus = 503;
     expect((await receive(event)).status).toBe(502);
@@ -178,6 +175,64 @@ describe("Linq to Nebius to Chrome", () => {
     expect((await receive(event)).status).toBe(200);
     expect(transcript[0].key).toBe(transcript[1].key);
     expect(await commands()).toHaveLength(1);
+  });
+
+  it("uses Groq for a natural reply when ElevenLabs rejects its key, even if the text contains a timer keyword", async () => {
+    vi.stubEnv("ELEVENLABS_API_KEY", "fixture");
+    vi.stubEnv("ELEVENLABS_AGENT_ID", "agent_fixture");
+    vi.stubEnv("BODI_AI_PROVIDER", "elevenlabs");
+    const session = await pairFixture();
+    const reply = "A break in a sentence can be marked with a dash.";
+    aiAnswer = { reply };
+    await receive(inbound("Please explain a break in a sentence"));
+    expect(transcript.map(m => m.text)).toEqual([reply]);
+    expect(await session()).toEqual([]);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).hostname))
+      .toEqual(["api.elevenlabs.io", "api.groq.com", "api.linqapp.com"]);
+  });
+
+  it("reports a model outage for chat and still handles a direct Chrome command", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const session = await pairFixture();
+    await receive(inbound("How do I plan my week?"));
+    expect(transcript[0].text).toContain("couldn’t reach my AI");
+    expect(await session()).toEqual([]);
+    const goal = "What tabs are open?";
+    await receive(inbound(goal));
+    const [cmd] = await session();
+    const first = await (await session.askAgent(goal, cmd.id)).json();
+    expect(first).toMatchObject({ engine: "rules", actions: [{ name: "list_tabs" }] });
+    const result = await session.askAgent(goal, cmd.id, [
+      { ...first.actions[0], result: { ok: true, tabs: [{ id: 8, title: "Essay notes" }] } },
+    ]);
+    expect((await result.json()).reply).toContain("Essay notes");
+  });
+
+  it("sends the model's timer response once and only after Chrome acknowledges it", async () => {
+    vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    await receive(inbound("CONNECT " + await session.invite()));
+    const reply = "Take five. I'll keep your place.";
+    aiAnswer = { reply, control: { type: "break", minutes: 5 } };
+    const msg = inbound("Can I pause for five?");
+    await receive(msg);
+    await receive(msg);
+    const commands = await session();
+    expect(commands).toMatchObject([{ type: "start_break", payload: { duration: 5 } }]);
+    expect(transcript).toHaveLength(1);
+    await session.ack(commands[0].id);
+    await session.ack(commands[0].id);
+    expect(transcript.map(m => m.text)).toEqual([WELCOME, reply]);
+  });
+
+  it("prevents pending commands from running after the phone disconnects", async () => {
+    const session = await pairFixture();
+    const goal = "Open Docs";
+    await receive(inbound(goal));
+    const [cmd] = await session();
+    await receive(inbound("STOP"));
+    expect(await session()).toEqual([]);
+    expect((await session.askAgent(goal, cmd.id)).status).toBe(409);
   });
 
   it("leaves invalid signatures, groups and unknown senders outside the planner", async () => {
@@ -265,8 +320,7 @@ describe("Linq to Nebius to Chrome", () => {
     expect((await db().activePhoneByAddress("whatsapp", "user_opaque"))?.session_id).toBe(session.sessionId);
     expect((await send("Help me revise cell biology")).status).toBe(200);
     // CONNECT gets the welcome series (4 texts), then the request is answered.
-    expect(transcript.slice(0, 4).map(m => m.text)).toEqual(ONBOARDING);
-    expect(transcript[4]).toMatchObject({ text: "on it, setting up cell bio for you 🧬", key: expect.stringMatching(/^bodi-/) });
+    expect(transcript.map(m => m.text)).toEqual([WELCOME]);
     expect(await session()).toMatchObject([{ type: "agent_task", source: "sms" }]);
   });
 
@@ -279,11 +333,23 @@ describe("Linq to Nebius to Chrome", () => {
     expect((await receive(inbound(goal))).status).toBe(200);
     const [command] = await session();
     expect(command).toMatchObject({ type: "agent_task", payload: { text: goal }, source: "sms" });
-    const result = await session.askAgent(goal);
+    const first = await (await session.askAgent(goal, command.id)).json();
+    expect(first).toMatchObject({ engine: "groq", actions: [{ name: "new_document", args: { kind: "doc" } }] });
+    expect(prompts).toHaveLength(1);
+    expect(transcript.map(m => m.text)).toEqual([WELCOME]);
+    const result = await session.askAgent(goal, command.id, [
+      { ...first.actions[0], result: { ok: true, summary: "Opened Google Docs." } },
+    ]);
     expect(result.status).toBe(200);
     const turn = await result.json();
     expect(turn).toMatchObject({ done: true, reply: "I opened a new document.", engine: "groq", simulated: false });
     expect((await session.reportReply(command.id, turn.reply)).status).toBe(200);
-    expect(transcript.at(-1)?.text).toBe(turn.reply);
+    expect(await (await session.reportReply(command.id, turn.reply)).json()).toMatchObject({ duplicate: true });
+    expect((await session.ack(command.id)).status).toBe(200);
+    expect(transcript.map(m => m.text)).toEqual([WELCOME, turn.reply]);
+    expect(await session()).toEqual([]);
+    aiAnswer = { actions: [{ name: "list_tabs", args: {} }] };
+    await receive(inbound("Pin that one"));
+    expect(prompts.at(-1)?.conversation).toEqual([{ from: "them", text: goal }, { from: "bodi", text: turn.reply }]);
   });
 });
