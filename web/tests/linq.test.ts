@@ -324,6 +324,34 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect(await session()).toMatchObject([{ type: "agent_task", source: "sms" }]);
   });
 
+  it("pairs a signed Linq sandbox CONNECT without a destination line", async () => {
+    vi.stubEnv("LINQ_WHATSAPP_API_KEY", "fixture-wa-key");
+    vi.stubEnv("LINQ_WHATSAPP_WEBHOOK_SECRET", `whsec_${signingKey.toString("base64")}`);
+    vi.stubEnv("LINQ_WHATSAPP_NUMBER", bodiLine);
+    const session = await pairFixture(false);
+    const code = await session.invite();
+    const deliverConnect = (from?: string, key = signingKey) => {
+      const id = `evt_${randomUUID()}`;
+      return deliver(whatsappWebhook, {
+        id, type: "message.received", data: {
+          chat_id: "chat_test", customer: "15550101236", customer_kind: "phone_number",
+          message: {
+            id: `msg_${randomUUID()}`, chat_id: "chat_test", direction: "inbound", from,
+            parts: [{ type: "text", body: `CONNECT ${code}` }],
+          },
+        },
+      }, id, key);
+    };
+
+    expect(await (await deliverConnect()).json()).toMatchObject({ ignored: "other_line" });
+    vi.stubEnv("LINQ_WHATSAPP_API_KEY", "sk_sbx_fixture");
+    expect((await deliverConnect(undefined, Buffer.alloc(32, 3))).status).toBe(401);
+    expect(await (await deliverConnect("+15550101235")).json()).toMatchObject({ ignored: "other_line" });
+    expect(transcript).toEqual([]);
+    expect(await (await deliverConnect()).json()).toMatchObject({ connected: true });
+    expect(transcript.map(message => message.text)).toEqual([WELCOME]);
+  });
+
   it("runs a direct phone request through the Groq agent and texts its reply to the linked chat", async () => {
     vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
     const session = await pairFixture(false);
