@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
+import { Pool } from "pg";
+import { PgStore, pgPoolConfig } from "./db-pg";
 
 export type Status = "active" | "break" | "completed" | "stopped";
 export type MessagingChannel = "messages" | "whatsapp";
@@ -39,7 +41,7 @@ type NewCommand = Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | 
   { status?: "draft" | "pending" };
 
 export interface Store {
-  kind: "supabase" | "memory";
+  kind: "postgres" | "supabase" | "memory";
   createSession(r: Omit<SessionRow, "id" | "created_at" | "last_reminder_at" | "reminder_count">): Promise<SessionRow>;
   sessionByWebHash(h: string): Promise<SessionRow | null>;
   sessionById(id: string): Promise<SessionRow | null>;
@@ -247,7 +249,7 @@ interface Mem {
   cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
   users?: Map<string, UserRow>; logins?: Map<string, { user_id: string; expires_at: string }>;
 }
-class MemStore implements Store {
+export class MemStore implements Store {
   kind = "memory" as const;
   m: Mem = ((globalThis as any).__mem ||= { sessions: new Map(), conns: new Map(), events: [], cmds: new Map() });
   private phoneInvites = (this.m.phoneInvites ??= new Map());
@@ -386,12 +388,21 @@ class MemStore implements Store {
   }
 }
 
+function pgStore(databaseUrl: string): Store {
+  const pool = new Pool(pgPoolConfig(databaseUrl));
+  // An idle connection dropped by the server must not crash the instance; the pool reconnects on next use.
+  pool.on("error", (e) => console.warn("db_pool_error", e.message));
+  return new PgStore(pool);
+}
+
 let store: Store | null = null;
+/** DATABASE_URL (plain Postgres) wins, then Supabase, then the in-memory store. */
 export function db(): Store {
   if (store) return store;
+  const databaseUrl = process.env.DATABASE_URL;
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  store = url && key
-    ? new SupaStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }))
+  store = databaseUrl ? pgStore(databaseUrl)
+    : url && key ? new SupaStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }))
     : new MemStore();
   return store;
 }
