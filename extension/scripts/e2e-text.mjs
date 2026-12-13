@@ -14,9 +14,24 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const origin = "http://127.0.0.1:3048";
 const line = "+15550101234", chat = randomUUID();
 const replies = [], prompts = [];
+const videoRequest = "Find an AQA GCSE Biology video about osmosis on YouTube and leave it open in the background";
+const videoTitle = "AQA GCSE Biology: Osmosis";
+const videoOrigin = "http://videos.localhost:4048";
+const videoUrl = videoOrigin + "/watch?v=fixture";
 const action = (name, args) => ({ tool_calls: [{ id: randomUUID(), type: "function", function: { name, arguments: JSON.stringify(args) } }] });
 const mock = createServer(async (req, res) => {
-  if (req.url === "/notes") return res.end("<title>Test notes</title>");
+  if (req.url === "/notes") return res.end(`<title>Test notes</title><h1>Test notes</h1>
+    <details><summary>Outline</summary><p>Research plan</p></details>
+    <button type="button" onclick="document.querySelector('h1').textContent='Draft ready'">Prepare draft</button>`);
+  if (req.url.startsWith("/results?")) {
+    assert.equal(new URL(req.url, videoOrigin).searchParams.get("search_query"), "AQA GCSE Biology osmosis");
+    const otherLinks = Array.from({ length: 30 }, (_, i) => `<p><a href="/resource/${i}">Unrelated result ${i}</a></p>`).join("");
+    return res.end(`<title>Video search</title><h1>Results</h1>${otherLinks}
+      <a href="https://example.org/video">AQA osmosis</a>
+      <a href="/watch?v=edexcel">Edexcel GCSE Biology: Osmosis</a>
+      <a href="${videoUrl}">${videoTitle}</a>`);
+  }
+  if (req.url === "/watch?v=fixture") return res.end(`<title>${videoTitle}</title><h1>${videoTitle}</h1>`);
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
@@ -32,6 +47,39 @@ const mock = createServer(async (req, res) => {
   let message;
   if (input.request === "Open my notes") {
     message = results.length ? { content: results[0].summary } : action("open_url", { url: "http://127.0.0.1:4048/notes" });
+  } else if (input.request === "Prepare my notes in the background") {
+    const [opened, inspected, disclosed, refreshed, clicked, verified] = results;
+    const tabId = opened?.tabId;
+    if (!opened) message = action("open_url", { url: "http://127.0.0.1:4048/notes", background: true });
+    else if (!inspected) message = action("inspect_page", { tabId });
+    else if (!disclosed) message = action("click_control", { tabId, ref: inspected.controls.find(c => c.name === "Outline").ref });
+    else if (!refreshed) message = action("inspect_page", { tabId });
+    else if (!clicked) message = action("click_control", { tabId, ref: refreshed.controls.find(c => c.name === "Prepare draft").ref });
+    else if (!verified) message = action("inspect_page", { tabId });
+    else message = { content: verified.headings.includes("Draft ready") ? "Draft ready." : "Draft missing." };
+  } else if (input.request === videoRequest) {
+    const [search, inspected, clicked, verified] = results;
+    if (!search) {
+      message = action("web_search", { site: "youtube", query: "AQA GCSE Biology osmosis", background: true });
+    } else if (!inspected) {
+      message = action("inspect_page", { tabId: search.tabId, query: "AQA osmosis", linkHost: "videos.localhost" });
+    } else if (!clicked) {
+      const [match] = inspected.controls || [];
+      message = inspected.controls?.length === 1 && match.name === videoTitle && match.address === videoOrigin + "/watch"
+        ? action("click_control", { tabId: search.tabId, ref: match.ref })
+        : { content: "Could not identify the requested video." };
+    } else if (!verified) {
+      message = action("inspect_page", { tabId: search.tabId });
+    } else {
+      message = { content: verified.headings.includes(videoTitle) ? "The osmosis video is ready." : "Could not verify the video." };
+    }
+  } else if (input.request === "Close the video tab") {
+    const [listed, closed] = results;
+    if (!listed) message = action("list_tabs", {});
+    else if (!closed) {
+      const tab = listed.tabs.find(t => t.url === videoOrigin + "/watch");
+      message = tab ? action("close_tabs", { tabIds: [tab.id] }) : { content: "Video tab missing." };
+    } else message = { content: closed.summary || closed.error };
   } else if (!results.length) {
     message = action("list_tabs", {});
   } else if (results.length === 1) {
@@ -68,6 +116,8 @@ try {
     const path = join(ext, f);
     writeFileSync(path, readFileSync(path, "utf8").replaceAll("https://bodi-shipmas.vercel.app", origin));
   }
+  const chromeTools = join(ext, "lib/tools.js");
+  writeFileSync(chromeTools, readFileSync(chromeTools, "utf8").replace("https://www.youtube.com/results", videoOrigin + "/results"));
   const s = await post("session", { task: "History essay", duration: 25 });
   ctx = await chromium.launchPersistentContext(join(dir, "profile"), {
     headless: true, channel: "chromium", executablePath: process.env.CHROMIUM_PATH,
@@ -126,6 +176,42 @@ try {
   assert.ok(prompts.slice(2).every(p => p.chat.conversation.some(m => m.text === "Opened 127.0.0.1.")));
   const docs = await worker.evaluate(async () => (await chrome.tabs.query({})).filter(t => t.url.startsWith("http://127.0.0.1:4048/notes")).map(t => t.pinned));
   assert.deepEqual(docs, [true]);
+  const count = replies.length;
+  const activeTab = () => worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id);
+  const activeBefore = await activeTab();
+  await text("Prepare my notes in the background");
+  const deadline = Date.now() + 15000;
+  while (replies.length === count && Date.now() < deadline) await wait(50);
+  assert.deepEqual(replies.slice(count), ["Draft ready."]);
+  const notes = ctx.pages().filter(p => p.url() === "http://127.0.0.1:4048/notes").at(-1);
+  assert.ok(notes);
+  assert.ok(await notes.locator("details").evaluate(el => el.open));
+  await notes.getByRole("heading", { name: "Draft ready" }).waitFor();
+  assert.equal(await activeTab(), activeBefore);
+  console.log("Linq fixture clicked a page button in a background tab without confirmation.");
+  const videoReplyCount = replies.length;
+  await text(videoRequest);
+  const videoDeadline = Date.now() + 15000;
+  while (replies.length === videoReplyCount && Date.now() < videoDeadline) await wait(50);
+  assert.deepEqual(replies.slice(videoReplyCount), ["The osmosis video is ready."]);
+  const video = ctx.pages().find(p => p.url() === videoUrl);
+  assert.ok(video);
+  await video.getByRole("heading", { name: videoTitle }).waitFor();
+  assert.equal(await activeTab(), activeBefore);
+  console.log("Linq fixture found a matching link beyond the first page controls, opened it, and verified the destination in the background.");
+  const closeReplyCount = replies.length;
+  const confirmationPromise = ctx.waitForEvent("page", { timeout: 20000 });
+  await text("Close the video tab");
+  const confirmation = await confirmationPromise;
+  await confirmation.waitForURL("**/confirm/confirm.html?*");
+  await confirmation.getByText(/Close 1 tab/).waitFor();
+  assert.equal(video.isClosed(), false);
+  assert.equal(replies.length, closeReplyCount);
+  await Promise.all([video.waitForEvent("close"), confirmation.locator("#yes").click()]);
+  const closeDeadline = Date.now() + 15000;
+  while (replies.length === closeReplyCount && Date.now() < closeDeadline) await wait(50);
+  assert.deepEqual(replies.slice(closeReplyCount), ["Closed 1 tab."]);
+  console.log("Linq fixture kept the video tab open until the user approved closing it.");
   await studio.evaluate(() => chrome.runtime.sendMessage({ type: "refresh" }));
   await studio.getByText(/Connected via iMessage/).waitFor();
   await studio.getByRole("button", { name: "Manage", exact: true }).click();

@@ -18,6 +18,8 @@ interface ToolDef { name: string; description: string; parameters: Schema; confi
 const S = (type: string, description: string, extra: Record<string, unknown> = {}) => ({ type, description, ...extra });
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []): Schema => ({ type: "object", properties, ...(required.length ? { required } : {}) });
 const tabIds = S("array", "Tab ids from list_tabs", { items: { type: "integer" }, maxItems: 30 });
+const background = S("boolean", "Open without switching to the new tab");
+const targetTab = S("integer", "Tab id from a browser tool result");
 const COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
 const SEARCH_SITES = ["google", "youtube", "scholar", "wikipedia", "maps", "images", "news", "github", "stackoverflow", "amazon"];
 /** Things new_document can create, each opened via its official ".new" shortcut or create URL. */
@@ -29,11 +31,14 @@ export const TOOLS: ToolDef[] = [
   { name: "get_current_tab", description: "Get the id, title and URL of the tab the user is looking at.", parameters: obj() },
   { name: "list_tabs", description: "List open tabs (id, title, host, active, audible, pinned, group). Optionally filter by text in the title or URL.", parameters: obj({ query: S("string", "Optional filter text") }) },
   { name: "read_page", description: "Read what a tab is about: title, URL, main heading, description, search query, video channel. Defaults to the current tab.", parameters: obj({ tabId: S("integer", "Tab id; omit for the current tab") }) },
+  { name: "inspect_page", description: "Inspect headings and visible links, disclosures and buttons in a web tab, including background tabs. Returns control refs and link addresses without query strings. Filter a busy search results page by keywords or destination domain before selecting a result.", parameters: obj({ tabId: targetTab, query: S("string", "Optional keywords to match in the control name or link address"), linkHost: S("string", "Optional destination domain for links only, including subdomains") }, ["tabId"]) },
+  { name: "click_control", description: "Activate one control from the latest inspect_page result for this tab. Links navigate in the same tab. Buttons can be clicked in background tabs. Inspect again after the page changes.", parameters: obj({ tabId: targetTab, ref: S("string", "Control ref from inspect_page") }, ["tabId", "ref"]) },
+  { name: "open_blank_tab", description: "Open a blank Chrome tab when the user requests a new tab without a destination.", parameters: obj({ background }) },
   { name: "get_focus_status", description: "Get the user's current Bodi focus session: task, status, minutes left, block and allow lists.", parameters: obj() },
-  { name: "open_url", description: "Open a web page in a new tab.", parameters: obj({ url: S("string", "Full https:// URL"), background: S("boolean", "Open without switching to it") }, ["url"]) },
-  { name: "web_search", description: "Search the web and open the results in a new tab. Only for looking information up: never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }) }, ["query"]) },
-  { name: "new_document", description: `Create something new and open it in a new tab. Use this whenever the user wants to make, start or open a new file, deck, sheet, note, design, meeting or project. ${DOC_GUIDE}.`, parameters: obj({ kind: S("string", "What to create", { enum: DOC_KINDS }) }, ["kind"]) },
-  { name: "open_workspace", description: "Set up a work area in one go: opens new documents, web pages and searches as tabs and puts them all in one named, coloured tab group. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Things to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }) }, ["title"]) },
+  { name: "open_url", description: "Open a web page in a new tab.", parameters: obj({ url: S("string", "Full https:// URL"), background }, ["url"]) },
+  { name: "web_search", description: "Search the web and open the results in a new tab. Only for looking information up: never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }), background }, ["query"]) },
+  { name: "new_document", description: `Create something new and open it in a new tab. Use this whenever the user wants to make, start or open a new file, deck, sheet, note, design, meeting or project. ${DOC_GUIDE}.`, parameters: obj({ kind: S("string", "What to create", { enum: DOC_KINDS }), background }, ["kind"]) },
+  { name: "open_workspace", description: "Set up a work area in one go: opens new documents, web pages and searches as tabs and puts them all in one named, coloured tab group. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Things to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }), background }, ["title"]) },
   { name: "compose_email", description: "Open a new Gmail draft, pre-filled. The user reviews and presses Send themselves.", parameters: obj({ to: S("string", "Email address(es), comma separated"), subject: S("string", "Subject"), body: S("string", "Email text") }) },
   { name: "create_event", description: "Open a pre-filled Google Calendar event for the user to save. Times are the user's local time.", parameters: obj({ title: S("string", "Event title"), start: S("string", "Local start, YYYY-MM-DDTHH:MM (or YYYY-MM-DD for all day)"), end: S("string", "Local end, same format; default 1 hour after start"), details: S("string", "Description"), location: S("string", "Location") }, ["title"]) },
   { name: "focus_tab", description: "Switch to a tab and bring its window to the front.", parameters: obj({ tabId: S("integer", "Tab id") }, ["tabId"]) },
@@ -106,13 +111,24 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
     case "get_current_tab": case "get_focus_status": case "stop_focus": return {};
     case "list_tabs": return a.query ? { query: clean(a.query, 100) } : {};
     case "read_page": return a.tabId === undefined || a.tabId === null ? {} : { tabId: int(a.tabId, 0, 2 ** 31, "tabId") };
+    case "inspect_page": {
+      const query = clean(a.query, 120);
+      const linkHost = cleanDomain(a.linkHost);
+      if (a.linkHost && !linkHost) throw "linkHost must be a web domain";
+      return { tabId: int(a.tabId, 0, 2 ** 31, "tabId"), ...(query && { query }), ...(linkHost && { linkHost }) };
+    }
+    case "click_control": {
+      if (typeof a.ref !== "string" || !/^[0-9a-f]{32}$/.test(a.ref)) throw "ref must come from inspect_page";
+      return { tabId: int(a.tabId, 0, 2 ** 31, "tabId"), ref: a.ref };
+    }
+    case "open_blank_tab": return { background: a.background === true };
     case "open_url": { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { url, background: a.background === true }; }
     case "web_search": {
       const query = clean(a.query, 300); if (!query) throw "query required";
       const site = SEARCH_SITES.includes(String(a.site)) ? String(a.site) : "google";
-      return { query, site };
+      return { query, site, ...(a.background === true && { background: true }) };
     }
-    case "new_document": return { kind: docKind(a.kind) || "doc" };
+    case "new_document": return { kind: docKind(a.kind) || "doc", ...(a.background === true && { background: true }) };
     case "open_workspace": {
       const title = clean(a.title, 40) || "Bodi";
       const documents = (Array.isArray(a.documents) ? a.documents : []).slice(0, 3).map(docKind).filter((k): k is string => !!k);
@@ -123,7 +139,7 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
         return query ? [{ query, site: SEARCH_SITES.includes(String(o.site)) ? String(o.site) : "google" }] : [];
       });
       if (!documents.length && !urls.length && !searches.length) throw "give at least one document, url or search";
-      return { title, color: COLORS.includes(String(a.color)) ? String(a.color) : "blue", documents, urls, searches };
+      return { title, color: COLORS.includes(String(a.color)) ? String(a.color) : "blue", documents, urls, searches, ...(a.background === true && { background: true }) };
     }
     case "compose_email": {
       const to = clean(a.to, 300).split(/[,;\s]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e)).join(",");
@@ -324,6 +340,9 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
 
   if (/^(?:what|which|list|show)\b.*\btabs\b/.test(t)) return [{ name: "list_tabs", args: {} }];
   if (/^(?:what|which)\b.*\b(tab|page)\b/.test(t)) return [{ name: "get_current_tab", args: {} }];
+  if (/^(?:open|create|make) (?:me )?(?:a )?new (?:blank )?tab(?: in the background)?$/.test(t)) {
+    return [{ name: "open_blank_tab", args: { background: t.endsWith("in the background") } }];
+  }
   // Set up a whole work session: create, research, group, block, time.
   if ((m = /^(?:set (?:me )?up|get (?:me )?(?:ready|set up)|prep(?:are)?(?: me)?|workspace|lock (?:me )?in|let'?s (?:start|work on|do)|start (?:working on|on)|time to (?:work on|study|do)|start my|begin my)\b\s*(?:a |my |the )?(?:workspace |session |everything )?(?:for |to |on )?(?:my |the |a )?(.*)$/.exec(t))) {
     const p = rulePlan(`start ${m[1]}`, ctxTask);

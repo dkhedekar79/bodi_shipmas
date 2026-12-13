@@ -1,4 +1,4 @@
-// Confirmation window for agent actions that are hard to undo (closing tabs). No answer in time means no.
+// Confirmation window for agent tab closures. No answer in time means no.
 const q = new URLSearchParams(location.search);
 const id = q.get("id");
 document.getElementById("q").textContent = q.get("text") || "Do this?";

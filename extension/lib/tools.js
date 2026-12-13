@@ -63,7 +63,48 @@ async function setList(key, fn) { await local.set({ [key]: fn((await get(key)) |
  * @param {object} deps { postEvent(type, data), notify(id, title, msg), refreshSession(), pairing(), savePairing(patch), confirm(text) → Promise<boolean> }
  */
 export function makeTools(deps) {
+  const inspected = new Map();
   return {
+    async inspect_page({ tabId, query, linkHost }) {
+      if (!Number.isInteger(tabId)) return { ok: false, error: "A tab ID is required." };
+      inspected.delete(tabId);
+      // Wait for document-idle injection and, on search pages, dynamically rendered results.
+      let inspectedPage = null;
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const tab = await chrome.tabs.get(tabId).catch(() => null);
+        if (!tab || tab.incognito || !webUrl(tab.pendingUrl || tab.url)) return { ok: false, error: "This tab cannot be inspected." };
+        if (tab.pendingUrl) {
+          inspectedPage = null;
+        } else {
+          try {
+            const page = await chrome.tabs.sendMessage(tabId, { type: "bodi:inspect", query, linkHost }, { frameId: 0 });
+            if (page?.ok) {
+              inspectedPage = { ...page, tab: tabInfo(tab) };
+              if (page.controls.length || !(query || linkHost)) break;
+            }
+          } catch { inspectedPage = null; }
+        }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      if (inspectedPage) {
+        inspected.set(tabId, new Set(inspectedPage.controls.map(control => control.ref)));
+        return inspectedPage;
+      }
+      return { ok: false, error: "Chrome could not inspect that page. It may still be loading or restricted." };
+    },
+
+    async click_control({ tabId, ref }) {
+      const controls = inspected.get(tabId);
+      if (!controls?.delete(ref)) return { ok: false, error: "Inspect the tab and use a control from that result." };
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.pendingUrl || !webUrl(tab.url)) return { ok: false, error: "The tab is navigating. Inspect it again once it loads." };
+      try {
+        return await chrome.tabs.sendMessage(tabId, { type: "bodi:activate", ref }, { frameId: 0 });
+      } catch {
+        return { ok: false, error: "Chrome lost contact with that page. Inspect the tab to check what happened." };
+      }
+    },
+
     async get_current_tab() { const t = await currentTab(); return t ? { ok: true, tab: tabInfo(t) } : { ok: false, error: "no active tab" }; },
 
     async list_tabs({ query }) {
@@ -87,25 +128,30 @@ export function makeTools(deps) {
       return { ok: true, session: s.status ? { task: s.task, status: s.status, minutesLeft: left } : null, outline: p?.plan?.outline || [], alwaysBlock: (await get("alwaysBlock")) || [], alwaysAllow: (await get("alwaysAllow")) || [] };
     },
 
+    async open_blank_tab({ background }) {
+      const tab = await chrome.tabs.create({ active: !background });
+      return { ok: true, tabId: tab.id, summary: "Opened a new tab." };
+    },
+
     async open_url({ url, background }) {
       const u = webUrl(url); if (!u) return { ok: false, error: "not a web address" };
       const t = await chrome.tabs.create({ url: u, active: !background });
       return { ok: true, tabId: t.id, summary: `Opened ${hostOf(u)}.` };
     },
 
-    async web_search({ query, site }) {
+    async web_search({ query, site, background }) {
       const make = SEARCH[site] || SEARCH.google;
-      const t = await chrome.tabs.create({ url: make(encodeURIComponent(String(query).slice(0, 300))), active: true });
+      const t = await chrome.tabs.create({ url: make(encodeURIComponent(String(query).slice(0, 300))), active: !background });
       return { ok: true, tabId: t.id, summary: `Searched ${site && site !== "google" ? site + " " : ""}for “${query}”.` };
     },
 
-    async new_document({ kind }) {
+    async new_document({ kind, background }) {
       const [url, label] = DOCS[kind] || DOCS.doc;
-      const t = await chrome.tabs.create({ url, active: true });
+      const t = await chrome.tabs.create({ url, active: !background });
       return { ok: true, tabId: t.id, summary: `Opened a new ${label}.` };
     },
 
-    async open_workspace({ title, color, documents, urls, searches }) {
+    async open_workspace({ title, color, documents, urls, searches, background }) {
       const list = [
         ...(documents || []).filter((k) => DOCS[k]).map((k) => ({ url: DOCS[k][0], label: DOCS[k][1] })),
         ...(urls || []).map(webUrl).filter(Boolean).map((u) => ({ url: u, label: hostOf(u) })),
@@ -113,7 +159,7 @@ export function makeTools(deps) {
       ].slice(0, 10);
       if (!list.length) return { ok: false, error: "nothing to open" };
       const tabs = [];
-      for (const [i, x] of list.entries()) tabs.push(await chrome.tabs.create({ url: x.url, active: i === 0 }));
+      for (const [i, x] of list.entries()) tabs.push(await chrome.tabs.create({ url: x.url, active: !background && i === 0 }));
       let grouped = false;
       try {
         const groupId = await chrome.tabs.group({ tabIds: tabs.map((t) => t.id), createProperties: { windowId: tabs[0].windowId } });
