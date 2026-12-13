@@ -1,3 +1,4 @@
+import { stripVoiceTags } from "./chat-triage";
 import { recordAi, errorReason } from "./ai-health";
 import "server-only";
 import { AGENT_SYSTEM_PROMPT, agentTurn, ruleHint, type AgentContext } from "./agent";
@@ -30,7 +31,7 @@ function parseTurn(text: string, room: number, steps: AgentStep[]): AgentTurn {
       .slice(0, room);
     return actions.length ? { done: false, actions } : { done: true, reply: summarise(steps) };
   }
-  if (typeof output?.reply === "string" && output.reply.trim()) return { done: true, reply: output.reply.trim().slice(0, 600) };
+  if (typeof output?.reply === "string" && output.reply.trim()) return { done: true, reply: stripVoiceTags(output.reply).slice(0, 600) };
   throw new Error("Provider returned neither actions nor a reply");
 }
 

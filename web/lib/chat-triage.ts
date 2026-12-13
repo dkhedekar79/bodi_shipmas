@@ -43,6 +43,7 @@ Decide what this text needs:
   - end focus ("I'm done", "end session", "stop the timer"): {"type":"stop"}
 - Anything else to do, open, make, set up, block, schedule or change on the laptop: act=true, no control, reply with a quick natural heads-up of what you're about to do (don't claim it's done).
 - If they sound stressed, tired or stuck, be kind first, then offer one concrete next step or a break.
+Plain text only: no stage directions, voice or emotion tags like [happy] or [laughs], no markdown.
 Return JSON only: {"act": true|false, "reply": "...", "control": null | {...}}`;
 
 const SMALL_TALK = /^(hi|hey|heyy+|hello|yo|sup|wassup|what'?s up|hiya|gm|good (morning|afternoon|evening|night)|gn|thanks?( you)?|thx|ty|cheers|ok(ay)?|k|cool|nice|lol|lmao|haha+|how are (you|u)|how'?s it going|you there\??|bodi\??|who are you\??|what can you do\??)[!.?\s]*$/i;
@@ -177,10 +178,15 @@ function validControl(c: unknown, ctx: ChatContext): Control | undefined {
   }
 }
 
+/** ElevenLabs agents add voice/expression tags like "[happy]" or "[laughs]". They mean nothing in a text. */
+export function stripVoiceTags(text: string) {
+  return text.replace(/\[(?:[a-z][a-z' -]{1,24})\]\s*/gi, "").replace(/\s+/g, " ").trim();
+}
+
 /** Read the model's answer: JSON (even wrapped in prose or a code fence), or plain text treated as a chat reply. */
 export function parseTriage(content: string): { reply: string; act: boolean; control?: unknown } | null {
   const raw = content.trim();
-  const clean = (r: unknown) => (typeof r === "string" ? r.replace(/\s+/g, " ").trim().slice(0, 600) : "");
+  const clean = (r: unknown) => (typeof r === "string" ? stripVoiceTags(r).slice(0, 600) : "");
   const start = raw.indexOf("{"), end = raw.lastIndexOf("}");
   if (start >= 0 && end > start) {
     try {

@@ -67,3 +67,12 @@ describe("reading the model's answer", () => {
     expect(r.reply).not.toMatch(/set me up|open a powerpoint|I can/i);
   });
 });
+
+describe("voice tags", () => {
+  it("removes ElevenLabs expression tags from replies", async () => {
+    const { stripVoiceTags, parseTriage } = await import("@/lib/chat-triage");
+    expect(stripVoiceTags("[happy] Yo! Good to see you [laughs] back.")).toBe("Yo! Good to see you back.");
+    expect(parseTriage('{"act":false,"reply":"[happy] Yo!"}')?.reply).toBe("Yo!");
+    expect(stripVoiceTags("keep [1] this")).toBe("keep [1] this");
+  });
+});
