@@ -57,9 +57,16 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     return ignored(`event:${type ?? "unknown"}`);
   }
   const recipient = messagingNumbers()[channel];
-  if (recipient === inbound.address) return ignored("own_line");
-  if (recipient && recipient !== inbound.recipient &&
-      (!isMessages || !await isLinqDirectChatFor(inbound.chatId, recipient, inbound.address))) return ignored("other_line");
+  if (recipient === inbound.address || (recipient && recipient === inbound.phone)) return ignored("own_line");
+  if (recipient && recipient !== inbound.recipient) {
+    // Linq signs sandbox events for one linked phone and omits the shared line from the payload.
+    const sandboxWithoutLine = !isMessages && inbound.recipient === null &&
+      process.env.LINQ_WHATSAPP_API_KEY?.startsWith("sk_sbx_");
+    const matchesLine = isMessages
+      ? await isLinqDirectChatFor(inbound.chatId, recipient, inbound.address)
+      : sandboxWithoutLine;
+    if (!matchesLine) return ignored("other_line");
+  }
   if (process.env.MS_INGEST_KEY) after(() => trackShipmasUser(inbound.phone ?? inbound.address));
 
   const store = db();
