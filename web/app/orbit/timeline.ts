@@ -77,7 +77,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     frame = 0;
     const dt = Math.min(.1, Math.max(0, (now - last) * .001));
     last = now;
-    if (!reduced.matches) elapsed += dt;
+    elapsed = reduced.matches ? 0 : elapsed + dt;
     if (playing) {
       playbackY = Math.min(total, playbackY + dt * total / (end * 5.4));
       window.scrollTo({ top: playbackY, behavior: "instant" });

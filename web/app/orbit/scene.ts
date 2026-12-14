@@ -133,7 +133,7 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     new T.PointsMaterial({ size: .021, color: 0xd7efff, transparent: true, opacity: .82, depthWrite: false }));
   scene.add(snow);
 
-  let width = 0, height = 0;
+  let width = 0, height = 0, previousBlend = -1;
   function draw(p: number, t: number, mouseX: number, mouseY: number, mobile: boolean) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -154,15 +154,30 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     const center = mobile ? 0 : W * .211;
     const rise = mobile ? 1.69 : .08;
     const x = mix(center * (1 - drift), center, back);
+    // Hold the original artwork at rest and match its pose before each greeting.
+    // Scrolling takes control immediately, including during the initial hold.
+    const beat = t % 8;
+    const greeting = ease(beat, 2.1, 2.36) * (1 - ease(beat, 5.76, 6.02));
+    const live = Math.max(greeting, ease(p, 0, .075));
+    if (live !== previousBlend) {
+      canvas.parentElement?.style.setProperty("--live", live.toFixed(3));
+      previousBlend = live;
+    }
+    const motion = Math.max(ease(p, .025, .22), ease(beat, 2.36, 2.96) * (1 - ease(beat, 5.18, 5.76)));
     const heroY = mobile ? 1.76 - drift * 1.76 : .13;
-    const y = mix(heroY + fly * .98 + Math.sin(t * 1.4) * .096 - dive * 3.6, rise + Math.sin(t * 1.35) * .135, back);
+    const y = mix(heroY + fly * .98 + Math.sin(t * 1.4) * .096 * motion - dive * 3.6, rise + Math.sin(t * 1.35) * .135, back);
     const z = 2.15 * fly - dive * (1 - back) * 4.3;
-    const size = scale * mix(1 - drift * .34 - dive * .66, .925, back);
-    figure.visible = size > .003;
-    figure.position.set(x + mouseX * .105, y + mouseY * .065, z);
+    const size = scale * mix(1.05 - drift * .39 - dive * .66, .925, back);
+    figure.visible = size > .003 && live > 0;
+    figure.position.set(x + mouseX * .105 * motion, y + mouseY * .065 * motion, z);
     figure.scale.setScalar(Math.max(.001, size));
-    figure.rotation.set(-.095 + mouseY * .074 + fly * .2, -.39 + Math.sin(t * .61) * .081 + mouseX * .19 + drift * .47 + dive * 2.14 + back * 3.57, .095 + .033 * Math.cos(t * 1.2) - drift * .28 + .14 * back - .36 * fly);
-    pose(t, mouseX * .066 - .022, drift - back);
+    const yaw = (mobile ? .34 : .115) * (1 - drift + back);
+    figure.rotation.set(
+      (mobile ? .08 : -.06) + mouseY * .074 * motion + fly * .2,
+      yaw + (Math.sin(t * .61) * .05 + mouseX * .17) * motion + dive * 2.14 + back * (Math.PI * 2 - 2.14),
+      .025 * Math.cos(t * 1.2) * motion - drift * .17 + .17 * back - .36 * fly,
+    );
+    pose(t, mouseX * .066 * motion, drift - back, beat - 2.52);
 
     rings.visible = figure.visible;
     rings.position.copy(figure.position);

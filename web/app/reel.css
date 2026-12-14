@@ -37,6 +37,16 @@
 }
 .space { width: 100%; height: 100%; }
 .space[data-ready] + .poster { display: none; }
+/* The supplied resting pose is also the first paint and reduced-motion hero. */
+.orbit-stage[data-shot="0"] .space { opacity:var(--live,0); }
+.orbit-stage[data-shot="0"] .poster {
+  display:block; inset:auto; top:48.3%; left:71.1%; width:100%; height:min(65dvh,45.3vw);
+  transform:translate(-50%,-50%); background:center / contain no-repeat url(/bodi/scene/reel-bodi.webp);
+}
+.orbit-stage[data-shot="0"] .space[data-ready] + .poster { opacity:calc(1 - var(--live,0)); }
+@media (max-aspect-ratio:1/1) {
+  .orbit-stage[data-shot="0"] .poster { left:50%; top:31%; height:min(43dvh,81vw); }
+}
 .poster { background: url(/orbit/bodi.webp) 98% 48% / min(56vw,90vh) auto no-repeat; }
 .orbit-stage:not(:is([data-shot="0"],[data-shot="1"],[data-shot="6"])) .poster { display:none; }
 .orbit-stage[data-shot="1"] .poster { background-position: 50% 48%; background-size: min(41vw,57vh); }
