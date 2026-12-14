@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bodi",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Bodi keeps you locked in: text it what you need and it sets up your browser, plus focus timers, gentle nudges and on-device phone detection.",
   "icons": {
     "16": "icons/icon16.png",
@@ -34,7 +34,9 @@
     "debugger"
   ],
   "host_permissions": [
-    "https://bodi-shipmas.vercel.app/*"
+    "https://bodi-shipmas.vercel.app/*",
+    "http://*/*",
+    "https://*/*"
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'; connect-src 'self' https://bodi-shipmas.vercel.app"

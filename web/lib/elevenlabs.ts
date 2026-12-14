@@ -11,8 +11,30 @@ export function getElevenLabsConfig() {
 
 type ElevenLabsConfig = NonNullable<ReturnType<typeof getElevenLabsConfig>>;
 
-/** A private, text-only conversation carries one request and returns one final reply. */
-export async function elevenLabsReply(config: ElevenLabsConfig, instructions: string, input: unknown, timeoutMs = 10_000) {
+export interface ElevenLabsImage { mime: string; data: string }
+
+/** Upload an image into a live conversation; ElevenLabs returns the id a multimodal message refers to. */
+async function uploadImage(config: ElevenLabsConfig, conversationId: string, image: ElevenLabsImage, signal: AbortSignal) {
+  if (!/^[\w-]{1,128}$/.test(conversationId)) throw new Error("invalid conversation id");
+  const form = new FormData();
+  const ext = image.mime === "image/png" ? "png" : "jpg";
+  form.append("file", new Blob([Buffer.from(image.data, "base64")], { type: image.mime }), `screenshot.${ext}`);
+  const res = await fetch(`https://${AGENT_HOST}/v1/convai/conversations/${conversationId}/files`, {
+    method: "POST", headers: { "xi-api-key": config.apiKey }, body: form, cache: "no-store", redirect: "error", signal,
+  });
+  if (!res.ok) throw new Error(`file upload HTTP ${res.status}${res.status === 400 || res.status === 422 ? " (is File Input enabled on the agent?)" : ""}`);
+  const body: { file_id?: unknown } | null = await res.json().catch(() => null);
+  if (typeof body?.file_id !== "string" || !body.file_id) throw new Error("file upload returned no file_id");
+  return body.file_id;
+}
+
+/**
+ * A private, text-only conversation carries one request and returns one final reply.
+ * With images (screenshots), they are uploaded into the conversation and sent with the request as a
+ * multimodal message; the agent needs File Input enabled and a vision-capable model. If the upload
+ * fails, the request goes as text with a note so the agent can carry on without the picture.
+ */
+export async function elevenLabsReply(config: ElevenLabsConfig, instructions: string, input: unknown, timeoutMs = 10_000, images: ElevenLabsImage[] = []) {
   const signal = AbortSignal.timeout(timeoutMs);
   const endpoint = new URL(`https://${AGENT_HOST}${CONVERSATION_PATH}/get-signed-url`);
   endpoint.searchParams.set("agent_id", config.agentId);
@@ -69,7 +91,25 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
         const event = JSON.parse(data);
         if (event?.type === "conversation_initiation_metadata" && !sent) {
           sent = true;
-          socket.send(JSON.stringify({ type: "user_message", text: JSON.stringify(input) }));
+          const conversationId = String(event.conversation_initiation_metadata_event?.conversation_id ?? "");
+          if (!images.length) {
+            socket.send(JSON.stringify({ type: "user_message", text: JSON.stringify(input) }));
+            return;
+          }
+          Promise.all(images.map((image) => uploadImage(config, conversationId, image, signal)))
+            .then((fileIds) => {
+              if (settled) return;
+              socket.send(JSON.stringify({
+                type: "multimodal_message",
+                text: { type: "user_message", text: JSON.stringify(input) },
+                files: fileIds.map((file_id) => ({ type: "file_input", file_id })),
+              }));
+            })
+            .catch((error: Error) => {
+              if (settled) return;
+              const note = `The screenshot could not be shown (${error.message.slice(0, 120)}). Use inspect_page or get_page_text instead.`;
+              socket.send(JSON.stringify({ type: "user_message", text: JSON.stringify({ ...(input as object), screenshotError: note }) }));
+            });
         } else if (event?.type === "ping") {
           socket.send(JSON.stringify({ type: "pong", event_id: event.ping_event?.event_id }));
         } else if (event?.type === "agent_response" && sent) {

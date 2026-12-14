@@ -5,6 +5,10 @@ import { api } from "./api.js";
 
 export const MAX_TURNS = 30;
 const RESULT_MAX = 8000;
+// A stuck page must never freeze Bodi: every action gets a deadline, then the loop moves on.
+export const TOOL_TIMEOUT_MS = 30_000;
+const SLOW_TOOLS = { close_tabs: 75_000 }; // waits for the user's answer on the laptop
+const IMAGE_MAX_CHARS = 1_400_000; // base64; the server rejects larger screenshots
 
 function compact(result) {
   let s;
@@ -17,28 +21,53 @@ function compact(result) {
   return { ok: result?.ok ?? true, summary: result?.summary, note: "result truncated", text: s.slice(0, RESULT_MAX - 200) };
 }
 
+/** Run one tool with a deadline. Never throws. */
+export async function runTool(tools, action, timeouts = {}) {
+  if (action.rejected) return { ok: false, error: action.rejected };
+  const fn = tools[action.name];
+  if (typeof fn !== "function") return { ok: false, error: "this version of the Bodi extension can't do that yet" };
+  const ms = timeouts[action.name] ?? SLOW_TOOLS[action.name] ?? timeouts.default ?? TOOL_TIMEOUT_MS;
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, error: `That took longer than ${Math.round(ms / 1000)} seconds, so Bodi moved on. The page may still be busy.`, timedOut: true }), ms);
+  });
+  try {
+    return await Promise.race([Promise.resolve().then(() => fn(action.args || {})), late]);
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e).slice(0, 200) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Split a screenshot out of a tool result: the image goes to the server once, the step keeps a note. */
+export function takeImage(result) {
+  const image = result?.image;
+  if (!image || typeof image.data !== "string") return { result, image: null };
+  const { image: _, ...rest } = result;
+  if (image.data.length > IMAGE_MAX_CHARS) return { result: { ...rest, ok: false, error: "The screenshot was too large to send." }, image: null };
+  return { result: { ...rest, screenshot: "attached to this turn" }, image: { mime: image.mime || "image/jpeg", data: image.data } };
+}
+
 /**
  * Run one request to completion.
  * @param {string} goal   what the user asked for
- * @param {object} o      { token, tools, source, commandId, onUpdate(state) }
+ * @param {object} o      { token, tools, source, commandId, onUpdate(state), step?, timeouts? }
  * @returns {Promise<{ reply, steps, engine, simulated }>}
  */
-export async function runAgent(goal, { token, tools, source, commandId, onUpdate = () => {} }) {
+export async function runAgent(goal, { token, tools, source, commandId, onUpdate = () => {}, step = api.agentStep, timeouts }) {
   const steps = [];
   const log = [];
   let engine = "rules", simulated = true;
+  let images = []; // screenshots taken since the last server call, sent exactly once
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const r = await api.agentStep(token, { goal, steps, source, commandId, previousEngine: engine, localTime: new Date().toString() });
+    const r = await step(token, { goal, steps, source, commandId, previousEngine: engine, localTime: new Date().toString(), ...(images.length && { images }) });
+    images = [];
     engine = r.engine || engine; simulated = r.simulated !== false;
     if (r.done) return { reply: String(r.reply || "Done."), steps: log, engine, simulated };
     for (const a of (r.actions || []).slice(0, 6)) {
-      let result;
-      if (a.rejected) result = { ok: false, error: a.rejected };
-      else if (typeof tools[a.name] !== "function") result = { ok: false, error: "this version of the Bodi extension can't do that yet" };
-      else {
-        try { result = await tools[a.name](a.args || {}); }
-        catch (e) { result = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
-      }
+      const { result, image } = takeImage(await runTool(tools, a, timeouts));
+      if (image) images = [{ stepId: a.id, ...image }]; // only the newest screenshot is worth sending
       steps.push({ id: a.id, name: a.name, args: a.args || {}, result: compact(result) });
       log.push({ name: a.name, ok: result?.ok !== false, summary: result?.summary || result?.error || null });
       onUpdate({ steps: log, engine, simulated });

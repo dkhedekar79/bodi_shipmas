@@ -1,5 +1,5 @@
 import "server-only";
-import { elevenLabsReply, getElevenLabsConfig } from "./elevenlabs";
+import { elevenLabsReply, getElevenLabsConfig, type ElevenLabsImage } from "./elevenlabs";
 import type { NebiusTelemetry } from "./nebius";
 
 export const GROQ_MODEL = "openai/gpt-oss-20b";
@@ -39,11 +39,15 @@ function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-export async function interactiveReply(provider: InteractiveProvider, instructions: string, input: unknown, flow: "plan" | "agent" | "text") {
+/** Only ElevenLabs is sent screenshots; the Groq model here reads text only. */
+export const seesImages = (engine: InteractiveEngine) => engine === "elevenlabs";
+
+export async function interactiveReply(provider: InteractiveProvider, instructions: string, input: unknown, flow: "plan" | "agent" | "text", images: ElevenLabsImage[] = []) {
   const started = performance.now();
   const elapsed = () => Math.max(1, Math.round(performance.now() - started));
   if (provider.name === "elevenlabs") {
-    const content = await elevenLabsReply(provider.config, instructions, input, flow === "text" ? 6000 : flow === "agent" ? 15_000 : 14_000);
+    const timeout = flow === "text" ? 6000 : flow === "agent" ? (images.length ? 22_000 : 15_000) : 14_000;
+    const content = await elevenLabsReply(provider.config, instructions, input, timeout, images);
     const telemetry: InteractiveTelemetry = {
       provider: "elevenlabs", model: null, latencyMs: elapsed(),
       promptTokens: null, completionTokens: null, totalTokens: null, tokensPerSec: null,

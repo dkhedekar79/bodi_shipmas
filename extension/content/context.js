@@ -27,6 +27,8 @@
       try {
         if (d.type === "open_studio") { await chrome.runtime.sendMessage({ type: "open-studio" }); answer({ ok: true }); }
         else if (d.type === "open_vision") { await chrome.runtime.sendMessage({ type: "open-vision" }); answer({ ok: true }); }
+        // The site just queued a request (lock-in chat): pick it up now instead of on the 30 s alarm.
+        else if (d.type === "poll") { const r = await chrome.runtime.sendMessage({ type: "poll-now" }); answer({ ok: !!r?.ok }); }
         else if (d.type === "pair" && typeof d.code === "string" && d.code.length <= 64) {
           const r = await chrome.runtime.sendMessage({ type: "pair", code: d.code });
           answer({ ok: !!r?.ok, error: r?.ok ? undefined : r?.message || r?.error || "pairing failed" });

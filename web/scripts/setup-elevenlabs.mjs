@@ -4,9 +4,9 @@ const agentName = "Bodi Chrome Agent";
 const prompt = "{{bodi_instructions}}";
 const agentIdPattern = /^[a-z\d_-]{8,128}$/i;
 
-async function request(path, body) {
+async function request(path, body, method = body ? "POST" : "GET") {
   const response = await fetch(`https://api.elevenlabs.io/v1/convai/${path}`, {
-    method: body ? "POST" : "GET",
+    method,
     headers: { "xi-api-key": apiKey, ...(body && { "content-type": "application/json" }) },
     body: body ? JSON.stringify(body) : undefined,
     redirect: "error",
@@ -34,7 +34,8 @@ async function setup() {
     const created = await request("agents/create", {
       name: agentName,
       conversation_config: {
-        conversation: { text_only: true, max_duration_seconds: 60, client_events: ["agent_response"] },
+        // File input lets Bodi show the agent screenshots; gpt-4.1-mini can read images.
+        conversation: { text_only: true, max_duration_seconds: 60, client_events: ["agent_response"], file_input: { enabled: true, max_files_per_conversation: 5 } },
         agent: {
           first_message: "",
           prompt: { prompt, llm: "gpt-4.1-mini" },
@@ -57,6 +58,13 @@ async function setup() {
       config.agent?.prompt?.prompt?.trim() !== prompt) {
     throw new Error("This agent's settings differ from the Bodi setup. Follow the manual setup in web/README.md, then rerun this command.");
   }
+
+  // Agents made before screenshots existed: switch on file input so the agent can see them.
+  if (!config.conversation?.file_input?.enabled) {
+    await request(`agents/${id}`, { conversation_config: { conversation: { file_input: { enabled: true, max_files_per_conversation: 5 } } } }, "PATCH");
+    console.log("Turned on File Input so Bodi can show the agent screenshots.");
+  }
+  console.log(`Agent model: ${config.agent?.prompt?.llm ?? "unknown"}. Screenshots need a model that reads images (gpt-4.1-mini does).`);
 
   const signed = await request(`conversation/get-signed-url?${new URLSearchParams({ agent_id: id })}`);
   if (typeof signed.signed_url !== "string" || !signed.signed_url) throw new Error("ElevenLabs did not issue a signed conversation URL.");

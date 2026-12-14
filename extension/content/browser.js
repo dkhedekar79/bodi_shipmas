@@ -28,7 +28,12 @@
   // ---------- helpers ----------
   const clip = (v, n = 100) => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim().slice(0, n);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Hidden tabs draw no frames, so requestAnimationFrame never fires there: never wait on it alone.
+  const FRAME_WAIT_MS = 120;
+  const frames = () => new Promise((r) => {
+    const t = setTimeout(r, FRAME_WAIT_MS);
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); }));
+  });
   const KEEP_PARAMS = ["v", "list", "t", "search_query", "q", "query", "p", "page", "id"];
   function publicUrl(href) {
     try {
@@ -498,6 +503,7 @@
       if (typeof el.focus === "function") el.focus();
       return { ok: true };
     },
+    "bodi:where": () => ({ ok: true, position: position(mainScroller()), width: innerWidth, height: innerHeight, url: publicUrl(location.href), visibleText: visibleText(1500) }),
     "bodi:ping": () => ({ ok: true }),
   };
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
