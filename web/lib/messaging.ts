@@ -63,29 +63,64 @@ export async function replyInChat(channel: MessagingChannel, chatId: string, tex
   } catch (error) { return { ok: false, error: (error as Error).name }; }
 }
 
-/** Standard-webhooks style HMAC-SHA256 verification as documented by Linq. */
+// Linq signs deliveries Standard Webhooks style: HMAC-SHA256 over "id.timestamp.body" with the
+// base64 key after "whsec_", sent as "v1,<base64>". Older subscriptions and copy-pasted secrets vary,
+// so we also accept the legacy X-Webhook-* headers, "timestamp.body", hex digests, raw-text keys,
+// millisecond timestamps and several comma-separated secrets. Every variant is still an HMAC check.
+const TOLERANCE_S = 300;
+
+function header(headers: Headers, name: string) {
+  return headers.get(`webhook-${name}`) ?? headers.get(`x-webhook-${name}`) ?? headers.get(`svix-${name}`);
+}
+
+function secretKeys(secret: string | undefined): Buffer[] {
+  const keys: Buffer[] = [];
+  for (const raw of (secret ?? "").split(",")) {
+    const value = raw.trim().replace(/^["']|["']$/g, "");
+    if (!value) continue;
+    const bare = value.replace(/^whsec_/, "");
+    if (/^[A-Za-z0-9+/=_-]+$/.test(bare)) {
+      const decoded = Buffer.from(bare.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+      if (decoded.length >= 16) keys.push(decoded);
+    }
+    keys.push(Buffer.from(bare, "utf8"), Buffer.from(value, "utf8"));
+  }
+  return keys;
+}
+
+function signatureValues(sig: string): string[] {
+  // "v1,<sig> v1,<sig2>", "v1=<sig>", "sha256=<sig>" or a bare value. Signatures never contain "," or spaces.
+  return sig.split(/[\s,]+/).map((part) => part.replace(/^(?:v\d|sha256|t)=/, "")).filter(Boolean);
+}
+
+function timestampOk(ts: string | null): boolean {
+  if (!ts || !/^\d{1,13}$/.test(ts)) return false;
+  let t = Number(ts);
+  if (t > 1e12) t /= 1000; // milliseconds
+  return Math.abs(Date.now() / 1000 - t) <= TOLERANCE_S;
+}
+
 /** Why a signature failed, with no secret material: for diagnostics only. */
 export function webhookFailureReason(headers: Headers, secret: string | undefined): string {
-  if (!secret) return "no_secret";
-  if (!secret.startsWith("whsec_")) return "secret_not_whsec";
-  if (!headers.get("webhook-id") || !headers.get("webhook-timestamp") || !headers.get("webhook-signature")) return "headers_missing";
-  const ts = Number(headers.get("webhook-timestamp"));
-  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return "timestamp_out_of_range";
+  if (!secretKeys(secret).length) return "no_secret";
+  if (!header(headers, "signature")) return "headers_missing";
+  if (!timestampOk(header(headers, "timestamp"))) return "timestamp_out_of_range";
   return "mismatch";
 }
 
 export function verifyWebhook(rawBody: string, headers: Headers, secret: string | undefined): boolean {
-  if (!secret) return false;
-  const id = headers.get("webhook-id"), ts = headers.get("webhook-timestamp"), sig = headers.get("webhook-signature");
-  if (!id || !ts || !/^\d{1,12}$/.test(ts) || !sig) return false;
-  const t = Number(ts);
-  if (!Number.isFinite(t) || Math.abs(Date.now() / 1000 - t) > 300) return false;
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  const expected = createHmac("sha256", key).update(`${id}.${ts}.${rawBody}`).digest("base64");
-  return sig.split(" ").some((part) => {
-    const [v, s] = part.split(",");
-    return v === "v1" && !!s && safeEqual(s, expected);
-  });
+  const id = header(headers, "id"), ts = header(headers, "timestamp"), sig = header(headers, "signature");
+  if (!sig || !ts || !timestampOk(ts)) return false;
+  const signed = [id ? `${id}.${ts}.${rawBody}` : null, `${ts}.${rawBody}`].filter((v): v is string => !!v);
+  const given = signatureValues(sig);
+  for (const key of secretKeys(secret)) {
+    for (const content of signed) {
+      const mac = createHmac("sha256", key).update(content).digest();
+      const forms = [mac.toString("base64"), mac.toString("hex"), mac.toString("base64url")];
+      if (given.some((g) => forms.some((f) => safeEqual(g, f) || safeEqual(g.toLowerCase(), f)))) return true;
+    }
+  }
+  return false;
 }
 
 type LinqTextPart = { type?: string; value?: unknown };
