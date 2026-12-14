@@ -31,7 +31,6 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
           </Link>
           <nav className="app-nav" aria-label="App">
             <Link href="/dashboard" aria-current={active === "dashboard" ? "page" : undefined}>Dashboard</Link>
-            <Link href="/lockin" aria-current={active === "lockin" ? "page" : undefined}>Lock in</Link>
           </nav>
           <div className="app-account" ref={menu}>
             <button type="button" className="app-avatar" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label="Menu">
