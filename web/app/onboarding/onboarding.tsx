@@ -7,11 +7,14 @@ import { useRouter } from "next/navigation";
 import { askExtension, useExtensionInstalled, useLive, useNow } from "../app-client";
 import { api, ApiError, type Conns, type Status } from "../lib-client";
 import { MIN_EXTENSION_VERSION, isExtensionOutdated } from "../../lib/extension-version";
+import { PersonalityForm } from "../account/personality";
 import "../app.css";
 
-type Step = "welcome" | "chrome" | "vision" | "phone" | "done";
+type Step = "welcome" | "personality" | "chrome" | "vision" | "phone" | "done";
+const ORDER: Step[] = ["welcome", "personality", "chrome", "vision", "phone", "done"];
 const STEPS: { id: Step; title: string; sub: string }[] = [
   { id: "welcome", title: "Welcome", sub: "What we'll set up" },
+  { id: "personality", title: "Bodi's personality", sub: "How Bodi talks to you" },
   { id: "chrome", title: "Add to Chrome", sub: "Bodi's hands on your laptop" },
   { id: "vision", title: "Calibrate Vision", sub: "15 seconds, on-device" },
   { id: "phone", title: "Connect your phone", sub: "Text Bodi, get nudges" },
@@ -39,12 +42,12 @@ export default function Onboarding() {
     : !chromeDone && !me.onboarded ? "welcome" : !chromeDone ? "chrome" : !visionDone ? "vision" : !phoneDone ? "phone" : "done");
   if (start && !first) setFirst(start);
   const step = chosen ?? start;
-  const done: Record<Step, boolean> = { welcome: step !== null && step !== "welcome", chrome: chromeDone, vision: visionDone, phone: phoneDone, done: false };
+  const passed = (s: Step) => step !== null && ORDER.indexOf(step) > ORDER.indexOf(s);
+  const done: Record<Step, boolean> = { welcome: passed("welcome"), personality: passed("personality"), chrome: chromeDone, vision: visionDone, phone: phoneDone, done: false };
 
   const next = useCallback((from: Step) => {
-    const order: Step[] = ["welcome", "chrome", "vision", "phone", "done"];
-    const after = order.slice(order.indexOf(from) + 1);
-    setStep(after.find((s) => s === "done" || !({ chrome: chromeDone, vision: visionDone, phone: phoneDone } as Record<string, boolean>)[s]) ?? "done");
+    const after = ORDER.slice(ORDER.indexOf(from) + 1);
+    setStep(after.find((s) => s === "done" || s === "personality" || !({ chrome: chromeDone, vision: visionDone, phone: phoneDone } as Record<string, boolean>)[s]) ?? "done");
   }, [chromeDone, visionDone, phoneDone]);
 
   // Move on by itself a moment after a step starts working.
@@ -92,6 +95,7 @@ export default function Onboarding() {
           : !step || !me ? <div className="onb-card"><div className="app-loading" style={{ minHeight: 240 }}><i /><span>Loading your setup…</span></div></div> : (
           <div className="onb-card" key={step}>
             {step === "welcome" && <Welcome name={me.firstName} onNext={() => next("welcome")} />}
+            {step === "personality" && <PersonalityStep saved={me.personality ?? ""} onSaved={reload} onNext={() => next("personality")} onSkip={() => { skip("personality"); next("personality"); }} />}
             {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
             {step === "vision" && <VisionStep conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
             {step === "phone" && <PhoneStep done={phoneDone} conns={conns} onNext={() => next("phone")} onSkip={() => { skip("phone"); next("phone"); }} />}
@@ -127,11 +131,12 @@ function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolea
         <div>
           <p className="eyebrow">Welcome to Bodi</p>
           <h1>{name ? `Hi ${name}, let’s get you locked in.` : "Let’s get you locked in."}</h1>
-          <p className="lede" style={{ marginTop: 10 }}>Three quick steps, about five minutes. No account needed: your sessions are saved in this browser. You can skip anything and come back later from the menu.</p>
+          <p className="lede" style={{ marginTop: 10 }}>A few quick steps, about five minutes. No account needed: your sessions are saved in this browser. You can skip anything and come back later from the menu.</p>
         </div>
         <Image src="/bodi/mood/mood-encourage.webp" width={340} height={340} alt="" priority />
       </div>
       <ul className="onb-list">
+        <li><b>☺</b><div><strong>Pick Bodi’s personality</strong><span>Chill friend, hype coach, strict coach or your own words. Changes how Bodi sounds in texts and chat.</span></div></li>
         <li><b>⌘</b><div><strong>Add Bodi to Chrome</strong><span>Opens the right tabs, runs your timer, blocks off-task pages and does things you ask.</span></div></li>
         <li><b>◎</b><div><strong>Calibrate Bodi Vision</strong><span>Notices when your phone comes out or your head drops. Runs on your laptop; video never leaves it.</span></div></li>
         <li><b>✆</b><div><strong>Connect your phone</strong><span>Text Bodi from anywhere, and get a nudge when you drift.</span></div></li>
@@ -150,6 +155,17 @@ function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolea
           <div className="onb-actions"><button className="btn-main" disabled={!agree || busy}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : "Agree and get started"}</button></div>
         </form>
       ) : <div className="onb-actions"><button type="button" className="btn-main" onClick={() => void onNext()}>Let’s go</button></div>}
+    </>
+  );
+}
+
+function PersonalityStep({ saved, onSaved, onNext, onSkip }: { saved: string; onSaved: () => Promise<void>; onNext: () => void; onSkip: () => void }) {
+  return (
+    <>
+      <div><p className="eyebrow">Make Bodi yours</p><h1>How should Bodi talk to you?</h1>
+        <p className="lede" style={{ marginTop: 10 }}>Pick a vibe for texts and the lock-in chat. It changes how Bodi sounds, never what it can do. You can change it any time in Settings.</p></div>
+      <PersonalityForm saved={saved} continueLabel="Continue" onSaved={async () => { await onSaved(); onNext(); }}
+        extra={<button type="button" className="later" onClick={onSkip}>Skip for now</button>} />
     </>
   );
 }
