@@ -65,9 +65,9 @@ export function outlineFor(task: string): string[] {
 
 function urlsFor(task: string): string[] {
   const t = task.toLowerCase();
-  if (/essay|report|paper|write|writing|article|notes?/.test(t)) return ["https://docs.new"];
-  if (/history|science|biology|research|geography/.test(t)) return ["https://docs.new", "https://en.wikipedia.org"];
-  return ["https://docs.new"];
+  if (/essay|report|paper|write|writing|article|notes?/.test(t)) return [];
+  if (/history|science|biology|research|geography/.test(t)) return ["https://en.wikipedia.org"];
+  return [];
 }
 
 /** Deterministic fallback planner: start / break / stop + task + duration. */
@@ -78,7 +78,7 @@ export function rulePlan(text: string, contextTask?: string): PlanResult {
   if (/^(stop|end|quit|cancel)\b|\bstop (focus|session|timer)\b/.test(t)) return { ok: true, command: { type: "stop_focus", payload: {} } };
   const mins = /(\d{1,3})\s*(?:min(?:ute)?s?|m)\b/.exec(t);
   const hours = /(\d)\s*(?:h|hr|hrs|hour|hours)\b/.exec(t);
-  let duration = mins ? +mins[1] : hours ? +hours[1] * 60 : undefined;
+  const duration = mins ? +mins[1] : hours ? +hours[1] * 60 : undefined;
   if (/\bbreak\b/.test(t) && !/\b(start|begin|help)\b.*\b(essay|work|study)/.test(t)) {
     return { ok: true, command: { type: "start_break", payload: { duration: Math.min(Math.max(duration ?? 5, 1), 30) } } };
   }

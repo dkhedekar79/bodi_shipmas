@@ -19,12 +19,12 @@ describe("Nebius planner (mocked)", () => {
   beforeEach(() => { clock = 1000; });
 
   it("success: returns a validated command with model, latency and API-reported tokens", async () => {
-    const f = mockFetch(completion(JSON.stringify({ type: "setup_workspace", payload: { task: "History essay", duration: 25, urls: ["https://docs.new"], outline: ["Introduction", "Evidence", "Conclusion"] } })));
+    const f = mockFetch(completion(JSON.stringify({ type: "setup_workspace", payload: { task: "History essay", duration: 25, urls: ["https://docs.new", "https://docs.google.com/document/u/0/create", "https://en.wikipedia.org/wiki/History"], outline: ["Introduction", "Evidence", "Conclusion"] } })));
     const p = planWithNebius("Help me start my history essay. Give me 25 minutes.", undefined, {
       env: ENV, fetchImpl: f as unknown as typeof fetch, now: () => { const t = clock; clock += 812; return t; },
     });
     const { result, telemetry } = await p;
-    expect(result).toEqual({ ok: true, command: { type: "setup_workspace", payload: { task: "History essay", duration: 25, urls: ["https://docs.new/"], outline: ["Introduction", "Evidence", "Conclusion"] } } });
+    expect(result).toEqual({ ok: true, command: { type: "setup_workspace", payload: { task: "History essay", duration: 25, urls: ["https://en.wikipedia.org/wiki/History"], outline: ["Introduction", "Evidence", "Conclusion"] } } });
     expect(telemetry).toMatchObject({ provider: "nebius-token-factory", model: "meta-llama/Llama-3.3-70B-Instruct", latencyMs: 812, promptTokens: 210, completionTokens: 48, totalTokens: 258 });
     // The request goes to Token Factory with the configured model and server-side key.
     const [url, opts] = f.mock.calls[0];

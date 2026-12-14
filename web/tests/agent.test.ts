@@ -155,7 +155,7 @@ describe("rule-based agent (no key)", () => {
   it("sets up a focus workspace from a plain study request", async () => {
     const r = await drive("help me start my history essay for 45 minutes", noKey);
     expect(r.log[0]).toMatch(/^start_focus .*"duration":45/);
-    expect(r.log.some((l) => l.startsWith('open_workspace {"title":"History Essay"') && l.includes('"documents":["doc"]'))).toBe(true);
+    expect(r.log.some((l) => l.startsWith('open_workspace {"title":"History Essay"') && l.includes('"documents":[]'))).toBe(true);
     expect(r.log.some((l) => l.startsWith("set_outline"))).toBe(true);
   });
   it("explains what it can do when it doesn't understand", () => {
@@ -171,7 +171,7 @@ describe("smarter intents (rule agent)", () => {
   };
   it.each([
     ["open a powerpoint", "slides"], ["make me a presentation", "slides"], ["open powerpoint", "slides"],
-    ["new microsoft powerpoint", "powerpoint"], ["I need a spreadsheet for my budget", "sheet"], ["open excel", "sheet"],
+    ["new microsoft powerpoint", "powerpoint"], ["open a Google Doc", "doc"], ["create a Google Keep note", "keep"], ["I need a spreadsheet for my budget", "sheet"], ["open excel", "sheet"],
     ["start a word doc", "doc"], ["create a survey", "form"], ["new notion page", "notion"], ["start a google meet", "meeting"],
   ])("%s → new_document %s", (goal, kind) => {
     expect(first(goal)).toEqual([{ name: "new_document", args: { kind } }]);
@@ -188,8 +188,21 @@ describe("smarter intents (rule agent)", () => {
   it("sets up a whole study session", () => {
     const a = first("set me up for my history essay for 45 minutes");
     expect(a[0]).toEqual({ name: "start_focus", args: { task: "History Essay", duration: 45 } });
-    expect(a[1]).toMatchObject({ name: "open_workspace", args: { title: "History Essay", documents: ["doc"], searches: [{ query: "History", site: "wikipedia" }, { query: "History", site: "scholar" }] } });
+    expect(a[1]).toMatchObject({ name: "open_workspace", args: { title: "History Essay", documents: [], searches: [{ query: "History", site: "wikipedia" }, { query: "History", site: "scholar" }] } });
     expect(a.filter((x) => x.name === "block_site").map((x) => x.args.domain)).toContain("youtube.com");
+  });
+  it.each([
+    "set me up for my PowerPoint presentation",
+    "start a 25-minute focus timer for my PowerPoint",
+    "help me start writing notes for biology",
+    "set me up for my essay",
+  ])("starts focus without creating a file for %s", (goal) => {
+    const actions = first(goal);
+    expect(actions[0]?.name).toBe("start_focus");
+    expect(actions.some((action) => action.name === "new_document")).toBe(false);
+    for (const action of actions.filter((action) => action.name === "open_workspace")) {
+      expect(action.args.documents).toEqual([]);
+    }
   });
   it("blocks social media as a group", () => {
     expect(first("block social media").map((x) => x.args.domain)).toEqual(["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com"]);

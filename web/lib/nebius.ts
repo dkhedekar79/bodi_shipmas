@@ -31,10 +31,11 @@ export function getNebiusConfig(env: Record<string, string | undefined> = proces
 export const PLANNER_SYSTEM_PROMPT = `You are Bodi, a focus coach. Convert the user's message into exactly one allowed command.
 Return JSON only, no prose, no code fences: {"type": "...", "payload": {...}} or {"clarification": "..."}.
 Allowed types:
-- setup_workspace: {"task": string <=200 chars, "duration": integer 1-90, "urls": up to 3 of ["https://docs.new","https://docs.google.com","https://en.wikipedia.org","https://scholar.google.com","https://www.khanacademy.org"], "outline": up to 6 short strings}
+- setup_workspace: {"task": string <=200 chars, "duration": integer 1-90, "urls": up to 3 relevant resource links from Wikipedia, Google Scholar, or Khan Academy, "outline": up to 6 short strings}
 - start_focus: {"task": string, "duration": integer 1-90}
 - start_break: {"duration": integer 1-30}
 - stop_focus: {}
+Use an empty urls array if there are no useful resource links. Never add a blank editor or document-creation shortcut to a focus plan.
 Do not execute code or claim anything was done. If the request is ambiguous or unsafe, return a clarification.`;
 
 /** Parse model text into a validated PlanResult; throws NebiusError("malformed_output"). */
@@ -47,8 +48,17 @@ export function parseModelOutput(text: string): PlanResult {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new NebiusError("malformed_output", "Model output is not an object.");
   const o = obj as Record<string, unknown>;
   if (typeof o.clarification === "string" && o.clarification.trim()) return { ok: false, clarification: o.clarification.trim().slice(0, 300) };
-  try { return { ok: true, command: validateCommand(o.type, o.payload) }; }
-  catch (e) { throw new NebiusError("malformed_output", `Model command failed validation: ${String(e)}`); }
+  try {
+    const command = validateCommand(o.type, o.payload);
+    if (command.type === "setup_workspace" && Array.isArray(command.payload.urls)) {
+      command.payload.urls = command.payload.urls.filter((url: string) => {
+        const { hostname, pathname } = new URL(url);
+        return !hostname.endsWith(".new") &&
+          !(hostname === "docs.google.com" && /\/create(?:\/|$)/.test(pathname));
+      });
+    }
+    return { ok: true, command };
+  } catch (e) { throw new NebiusError("malformed_output", `Model command failed validation: ${String(e)}`); }
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
