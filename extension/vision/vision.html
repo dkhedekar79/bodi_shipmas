@@ -11,6 +11,10 @@
 <body>
   <main class="grid">
     <section class="stage-col">
+      <div class="setup-intro" id="setupIntro" hidden>
+        <h1>Calibrate Bodi Vision</h1>
+        <p>Sit where you normally work, then follow the dot for about 15 seconds.</p>
+      </div>
       <div class="stage" id="stage">
         <video id="video" playsinline muted></video>
         <canvas id="overlay"></canvas>
@@ -43,6 +47,7 @@
         <button class="btn lg" id="pauseBtn" hidden>Pause</button>
         <button class="btn lg" id="resumeBtn" hidden>Resume</button>
         <button class="btn lg" id="calibrateBtn" hidden>Calibrate</button>
+        <button class="btn lg" id="returnBtn" hidden>Back to Vision</button>
         <button class="btn danger lg" id="stopBtn" hidden>Stop and turn camera off</button>
       </div>
       <p class="hint" id="statusLine">Your video stays on this device.</p>
@@ -89,7 +94,7 @@
         <span class="label">Get started</span>
         <ol>
           <li><b>Turn on your camera.</b> Sit where you normally work.</li>
-          <li><b>Calibrate.</b> Follow the dot so Bodi learns where your screen is.</li>
+          <li><b>Calibrate.</b> Follow the dot in the new tab, then return to Vision and resume.</li>
           <li><b>Taking notes by hand?</b> Tilt your laptop lid down a bit so the camera sees your desk, your pen and the page or iPad. Writing won't count as distracted.</li>
           <li><b>Keep this tab open.</b> Work in any tab. A linked phone can receive check-in texts during a focus block.</li>
         </ol>

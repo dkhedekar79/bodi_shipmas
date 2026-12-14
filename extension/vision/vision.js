@@ -26,6 +26,14 @@ const $ = (id) => document.getElementById(id);
 const url = (p) => chrome.runtime.getURL(p);
 const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 const pct = (x) => `${Math.round(x * 100)}%`;
+const params = new URLSearchParams(location.search);
+const setupOnly = params.get("setup") === "1";
+const visionPage = url("vision/vision.html");
+if (setupOnly) {
+  document.body.dataset.setup = "";
+  document.title = "Calibrate Bodi Vision";
+  $("setupIntro").hidden = false;
+}
 
 const STATE_LABEL = {
   inactive: "Inactive", monitoring: "Monitoring", possible_distraction: "Distracted",
@@ -91,6 +99,7 @@ async function create(Task, opts) {
 async function loadModels() {
   fileset ??= await FilesetResolver.forVisionTasks(url("vendor/mediapipe/wasm"));
   faceLm ??= await create(FaceLandmarker, { baseOptions: { modelAssetPath: url("models/face_landmarker.task") }, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true });
+  if (setupOnly) return;
   detector ??= await create(ObjectDetector, { baseOptions: { modelAssetPath: url("models/efficientdet_lite2.tflite") }, runningMode: "VIDEO", scoreThreshold: 0.25, maxResults: 8 });
   if (settings.usePose) poseLm ??= await create(PoseLandmarker, { baseOptions: { modelAssetPath: url("models/pose_landmarker_lite.task") }, runningMode: "VIDEO", numPoses: 1 });
 }
@@ -187,12 +196,16 @@ async function step() {
 
     // Face: head angle + gaze (main signal)
     let face = null, faceLms = null;
-    if (settings.useFace) {
+    if (setupOnly || settings.useFace) {
       const r = faceLm.detectForVideo(frame, ts);
       faceLms = r.faceLandmarks?.[0] || null;
       face = faceMetrics(faceLms, r.faceBlendshapes?.[0]?.categories);
     }
     lastFace = face;
+    if (setupOnly) {
+      calib?.onFace(face);
+      return;
+    }
 
     // Phone detector on the full frame, a few times a second
     if (ts - lastDetectAt >= DETECT_EVERY_MS) {
@@ -372,12 +385,13 @@ function renderState(state = machine.state, line) {
   $("stateText").textContent = STATE_LABEL[state] || state;
   const live = machine.running;
   $("startBtn").hidden = live || state === STATES.PAUSED || state === "loading";
-  $("pauseBtn").hidden = !live;
-  $("calibrateBtn").hidden = !live;
+  $("pauseBtn").hidden = setupOnly || !live;
+  $("calibrateBtn").hidden = setupOnly || state === "loading";
+  $("returnBtn").hidden = !setupOnly || live || state === "loading";
   $("calibrateBtn").textContent = zone ? "Recalibrate" : "Calibrate";
-  $("resumeBtn").hidden = state !== STATES.PAUSED;
-  $("stopBtn").hidden = !(live || state === STATES.PAUSED);
-  $("startBtn").textContent = state === STATES.ERROR ? "Try again" : "Turn on camera";
+  $("resumeBtn").hidden = setupOnly || state !== STATES.PAUSED;
+  $("stopBtn").hidden = setupOnly || !(live || state === STATES.PAUSED);
+  $("startBtn").textContent = state === STATES.ERROR ? "Try again" : setupOnly ? "Begin calibration" : "Turn on camera";
   const lines = {
     inactive: "Bodi Vision is off. The camera is off.",
     monitoring: zone ? "Watching. Keep this tab open; you can switch tabs." : "Next: Calibrate your screen.",
@@ -388,14 +402,14 @@ function renderState(state = machine.state, line) {
     error: machine.error || "Something went wrong.",
     loading: "Starting camera and loading on-device models…",
   };
-  $("statusLine").textContent = line || lines[state] || "";
+  $("statusLine").textContent = line || (setupOnly ? (live ? "Follow the dot." : "Calibration stays on this device.") : lines[state]) || "";
   if (!live) {
     $("statusCard").dataset.status = "off";
     $("statusLabel").textContent = state === "loading" ? "Starting…" : "Camera off";
     $("statusSub").textContent = state === "loading" ? "Loading the on-device models." : "Turn on the camera and follow the calibration prompt.";
   }
   if (state !== STATES.ERROR && state !== "loading") $("errorCard").hidden = true;
-  send({ type: "vision:status", active: live, state });
+  if (!setupOnly) send({ type: "vision:status", active: live, state });
 }
 
 machine.on((ev) => {
@@ -469,7 +483,7 @@ async function startCalibration() {
     cancel() { cancelled = true; },
   };
   $("calib").hidden = false;
-  try { await document.documentElement.requestFullscreen(); } catch { /* fine in a maximised window */ }
+
   const total = CALIB_STEPS.reduce((a, s) => a + s.ms, 0);
   let done = 0;
   for (step = 0; step < CALIB_STEPS.length && !cancelled; step++) {
@@ -483,6 +497,7 @@ async function startCalibration() {
   }
   const z = cancelled ? null : rec.build();
   stopCalibration();
+  if (setupOnly) stop();
   if (cancelled) return;
   if (!z) {
     $("statusLine").textContent = noFace > rec.count ? "Calibration failed: Bodi couldn't see your face. Make sure your face is lit and in frame, then try again." : "Calibration needs a few more seconds of your face in view. Try again.";
@@ -491,15 +506,43 @@ async function startCalibration() {
   zone = z;
   await chrome.storage.local.set({ visionCalibration: z });
   memory.reset();
-  renderState(machine.state, "Calibrated. Keep this tab open and get back to work.");
+  renderState(machine.state, "Calibration saved. Go back to Vision to resume.");
+  $("statusLabel").textContent = "Calibration saved";
+  $("statusSub").textContent = "Your camera is off in this tab.";
+  $("startBtn").textContent = "Calibrate again";
 }
 function stopCalibration() {
   if (!calib) return;
   calib = null;
   $("calib").hidden = true;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
-$("calibrateBtn").addEventListener("click", startCalibration);
+$("calibrateBtn").addEventListener("click", async () => {
+  const button = $("calibrateBtn");
+  button.disabled = true;
+  try {
+    const tab = await chrome.tabs.getCurrent();
+    const setup = new URL(visionPage);
+    setup.searchParams.set("setup", "1");
+    if (tab?.id !== undefined) setup.searchParams.set("from", String(tab.id));
+    await pause();
+    await chrome.tabs.create({ url: setup.href, active: true });
+  } catch {
+    $("statusLine").textContent = "Couldn’t open calibration. Try again.";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("returnBtn").addEventListener("click", async () => {
+  const id = params.get("from");
+  const source = id && /^\d+$/.test(id) ? await chrome.tabs.get(Number(id)).catch(() => null) : null;
+  if (!source?.url || source.url.split(/[?#]/)[0] !== visionPage || new URL(source.url).searchParams.has("setup")) {
+    location.href = visionPage;
+    return;
+  }
+  await chrome.tabs.update(source.id, { active: true });
+  const tab = await chrome.tabs.getCurrent();
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+});
 $("calibCancel").addEventListener("click", () => { calib?.cancel(); });
 
 // ---------- controls ----------
@@ -538,15 +581,19 @@ function stop() {
   $("nudge").hidden = true;
 }
 
-$("startBtn").addEventListener("click", start);
-$("retryBtn").addEventListener("click", start);
+async function startFromButton() {
+  await start();
+  if (setupOnly && machine.running) await startCalibration();
+}
+$("startBtn").addEventListener("click", startFromButton);
+$("retryBtn").addEventListener("click", startFromButton);
 $("pauseBtn").addEventListener("click", pause);
 $("resumeBtn").addEventListener("click", resume);
 $("stopBtn").addEventListener("click", stop);
 
 // Popup controls
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
-  if (msg?.type !== "vision:control") return false;
+  if (setupOnly || msg?.type !== "vision:control") return false;
   // "resume" after a break also starts a stopped monitor, so the camera always comes back on.
   const resumeOrStart = () => (machine.state === STATES.PAUSED ? resume() : machine.running ? undefined : start());
   ({ start, pause, resume: resumeOrStart, stop }[msg.action] || (() => {}))();
@@ -557,7 +604,7 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
 navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
   if (machine.state === STATES.ERROR) $("statusLine").textContent = "Camera list changed. Try again when your camera is connected.";
 });
-window.addEventListener("pagehide", () => { releaseCamera(); send({ type: "vision:status", active: false, state: "inactive" }); });
+window.addEventListener("pagehide", () => { releaseCamera(); if (!setupOnly) send({ type: "vision:status", active: false, state: "inactive" }); });
 // Housekeeping clock: advances detected → cooldown → monitoring, and drops a pending
 // timer if frames stop arriving. It never feeds a positive signal.
 setInterval(() => {
@@ -573,4 +620,18 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 window.__bodiVision = { get state() { return machine.state; }, get signal() { return lastSignal; }, get objects() { return lastObjects; }, get face() { return lastFace; }, get zone() { return zone; }, get delegate() { return delegate; }, machine, settings: () => settings, startCalibration };
 
 renderState(STATES.INACTIVE);
-if (new URLSearchParams(location.search).has("autostart")) start();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (setupOnly || area !== "local" || !changes.visionCalibration) return;
+  const saved = changes.visionCalibration.newValue;
+  zone = [2, 3].includes(saved?.version) ? saved : null;
+  memory.reset();
+  provisionalSamples = [];
+  if (zone && !machine.running) {
+    renderState(machine.state, machine.state === STATES.PAUSED
+      ? "Calibration saved. Resume Vision when you’re ready."
+      : "Calibration saved. Turn on the camera when you’re ready.");
+    $("statusLabel").textContent = "Calibration saved";
+    $("statusSub").textContent = "You’re ready to turn on Vision.";
+  }
+});
+if (!setupOnly && params.has("autostart")) start();

@@ -139,10 +139,11 @@ async function restoreVisionAfterBreak() {
   if (!back?.visionWasOn) return;
   const base = chrome.runtime.getURL(VISION_PAGE);
   const tabs = await chrome.tabs.query({ url: `${base}*` }).catch(() => []);
-  if (tabs.length) {
+  const monitor = tabs.find(isMainTab);
+  if (monitor) {
     const r = await chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => null);
     if (r?.ok) return;
-    await chrome.tabs.update(tabs[0].id, { url: `${base}?autostart=1` }).catch(() => {});
+    await chrome.tabs.update(monitor.id, { url: `${base}?autostart=1` }).catch(() => {});
     return;
   }
   // No Vision tab (closed during the break): open one in the background and let it start the camera.
@@ -494,10 +495,11 @@ chrome.notifications.onClicked.addListener((id) => {
 // ---------- Bodi Vision bridge ----------
 // Vision and Focus Studio each get their own tab, opened next to the tab you were on, so
 // they never replace your work. An existing tab is reused rather than duplicated.
+const isMainTab = tab => tab.url && !new URL(tab.url).searchParams.has("setup");
 const STUDIO_PAGE = "studio/studio.html";
 async function openOwnTab(path, opener) {
   const url = chrome.runtime.getURL(path);
-  const [existing] = await chrome.tabs.query({ url: `${url}*` });
+  const existing = (await chrome.tabs.query({ url: `${url}*` })).find(isMainTab);
   if (existing) {
     await chrome.tabs.update(existing.id, { active: true });
     await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
@@ -623,6 +625,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 chrome.tabs.onRemoved.addListener(async () => {
   if (!(await get("visionActive"))) return;
   const url = chrome.runtime.getURL(VISION_PAGE);
-  const tabs = await chrome.tabs.query({ url });
-  if (!tabs.length) { await set({ visionActive: false, visionState: "inactive" }); heartbeat(); }
+  const tabs = await chrome.tabs.query({ url: `${url}*` });
+  if (!tabs.some(isMainTab)) { await set({ visionActive: false, visionState: "inactive" }); heartbeat(); }
 });

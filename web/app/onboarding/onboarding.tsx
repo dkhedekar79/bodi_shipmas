@@ -254,7 +254,7 @@ function VisionStep({ conns, chromeDone, done, onNext, onSkip }: { conns: Conns 
       <ol className="onb-steps">
         <li><span>Open Bodi Vision. It opens in its own tab.</span></li>
         <li><span>Turn on the camera and allow access.</span></li>
-        <li><span>Press <strong>Calibrate</strong> and follow the dot for about 15 seconds, then come back here.</span></li>
+        <li><span>Press <strong>Calibrate</strong>. In the new tab, choose <strong>Begin calibration</strong> and follow the dot for 15 seconds. Return to Vision and resume.</span></li>
       </ol>
       {!chromeDone ? <div className="onb-status" data-tone="warn">Connect Chrome first (step 1). Vision lives in the extension.</div> : (
         <div className="onb-actions">

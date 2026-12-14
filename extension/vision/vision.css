@@ -79,3 +79,10 @@ body{min-height:100vh;background:var(--bg)}
 .tip{margin:0;padding:10px 12px;border-radius:12px;background:#f3f0fb;color:var(--ink2);font-size:13px;line-height:1.45}
 .tip b{color:var(--ink)}
 .status[data-status=off] .tip{display:none}
+
+
+.setup-intro { margin-bottom: 18px; }
+.setup-intro h1 { font-size: clamp(28px, 4vw, 42px); margin-bottom: 7px; }
+.setup-intro p { color: var(--ink2); }
+body[data-setup] .grid { display: block; max-width: 830px; }
+body[data-setup] .side, body[data-setup] .pill, body[data-setup] .status, body[data-setup] .placeholder p { display: none; }
