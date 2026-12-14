@@ -48,7 +48,7 @@ export function buildChatContext(session: SessionRow, eventsNewestFirst: EventRo
       if (typeof e.data?.reply === "string") conversation.push({ from: "bodi", text: e.data.reply });
     } else if (e.type === "reminder" && e.data?.kind === "command_result" && e.data.delivery === "sent") {
       conversation.push({ from: "bodi", text: String(e.data.text).slice(0, 200) });
-    } else if (e.type === "agent_reply" && typeof e.data?.reply === "string") conversation.push({ from: "bodi", text: String(e.data.reply).slice(0, 200) });
+    } else if (e.type === "agent_reply" && typeof e.data?.reply === "string") conversation.push({ from: "bodi", text: String(e.data.reply).slice(0, 900) }); // links stay whole for "open them"
   }
 
   return {

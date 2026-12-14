@@ -1,10 +1,10 @@
-# Chrome Web Store submission kit (v0.8.0)
+# Chrome Web Store submission kit (v0.9.0)
 
 Everything below is copy-paste ready for the Developer Dashboard at https://chrome.google.com/webstore/devconsole. A developer account costs a one-time US$5 fee and needs 2-step verification on the Google account.
 
 ## 1. Package
 
-- Run `npm run zip` in `extension/`. Upload `dist/bodi-extension.zip` (about 29 MB, manifest at the root, v0.8.0). Its contents match the website download at `web/public/downloads/bodi-extension.zip`.
+- Run `npm run zip` in `extension/`. Upload `dist/bodi-extension.zip` (about 29 MB, manifest at the root, v0.9.0). Its contents match the website download at `web/public/downloads/bodi-extension.zip`.
 - Every later upload needs a higher `version` in `manifest.json`.
 
 ## 2. Store listing tab
@@ -23,7 +23,7 @@ Bodi is a focus buddy you can text. Tell it what you need to do and your browser
 
 WHAT BODI DOES
 • Sets up your workspace. Start a focus block from the toolbar, the Bodi website or a text from your phone. Bodi opens the right tabs, groups them and starts a focus → break timer.
-• Does browser chores for you. Ask Bodi to open a Google Doc, find a revision video, pin a tab or list what's open. It opens tabs, follows links, scrolls, clicks buttons, types into search boxes and documents, and can look at a tab with a screenshot, all in background tabs so you can keep working.
+• Does browser chores for you. Ask Bodi to open a Google Doc, find a revision video, pin a tab or list what's open. It researches what you ask for and opens the best sites, follows links, scrolls, clicks buttons, types into search boxes and documents, and can look at a tab with a screenshot, all in background tabs so you can keep working.
 • Knows a revision video from a random one. During a focus block, Bodi judges each page against your task and how you're using it (Shorts, feeds, video hopping). It blocks or nudges only when the page is off task and always explains why. Say "It's for my task" to carry on.
 • Bodi Vision (optional). Calibrate in 15 seconds and Bodi notices when you're looking down at a phone, then sends a gentle check-in. Video is analysed on your computer with bundled MediaPipe models. No video or images ever leave your device. Looking down at notes doesn't count.
 

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http";
 import { authenticate, feed, notify, uuidFrom } from "@/lib/core";
 import { isInteractiveEngine } from "@/lib/interactive-providers";
+import { MAX_REPLY_CHARS } from "@/lib/agent-tools";
 
 export const OPTIONS = options;
 
@@ -11,7 +12,8 @@ export const POST = route(async (req) => {
   rateLimit(req, "agentreply", 30, 60_000);
   const a = await authenticate(req, "extension");
   const body = await readJson(req, 16_000);
-  const reply = typeof body.reply === "string" ? body.reply.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+  // Keep line breaks (one link per line); squash other runs of spaces.
+  const reply = typeof body.reply === "string" ? body.reply.replace(/[^\S\n]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_REPLY_CHARS) : "";
   if (!reply) throw new HttpError(400, "reply_required");
   const goal = typeof body.goal === "string" ? body.goal.slice(0, 300) : undefined;
   const steps = Number.isInteger(body.steps) ? Math.min(Number(body.steps), 50) : undefined;

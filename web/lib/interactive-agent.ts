@@ -1,7 +1,7 @@
 import { recordAi, errorReason } from "./ai-health";
 import "server-only";
 import { AGENT_SYSTEM_PROMPT, agentTurn, ruleHint, type AgentContext } from "./agent";
-import { blindSteps, MAX_ACTIONS_PER_TURN, MAX_AGENT_STEPS, REPEATABLE_TOOLS, resultText, seenSteps, stepBudget, summarise, toAction, TOOLS, type AgentImage, type AgentStep, type AgentTurn } from "./agent-tools";
+import { blindSteps, finishFind, MAX_ACTIONS_PER_TURN, MAX_REPLY_CHARS, MAX_AGENT_STEPS, REPEATABLE_TOOLS, resultText, seenSteps, stepBudget, summarise, toAction, TOOLS, type AgentImage, type AgentStep, type AgentTurn } from "./agent-tools";
 import { interactiveProviders, interactiveReply, seesImages, stripVoiceTags, type InteractiveEngine } from "./interactive-providers";
 
 const instructions = `${AGENT_SYSTEM_PROMPT}
@@ -36,9 +36,18 @@ export function parseTurn(text: string, room: number, steps: AgentStep[]): Agent
       .slice(0, room);
     return actions.length ? { done: false, actions } : { done: true, reply: summarise(steps) };
   }
-  const reply = typeof output?.reply === "string" ? stripVoiceTags(output.reply).slice(0, 600) : "";
+  const reply = typeof output?.reply === "string" ? stripVoiceTags(output.reply).slice(0, MAX_REPLY_CHARS) : "";
   if (reply) return { done: true, reply };
   throw new Error("Provider returned neither actions nor a reply");
+}
+
+/** A find request ends with real links in the reply, or with tabs open when the user asked for tabs. */
+function finishFinding(goal: string, steps: AgentStep[], room: number, turn: AgentTurn): AgentTurn {
+  if (!turn.done) return turn;
+  const fix = finishFind(goal, steps, turn.reply);
+  if (!fix) return turn;
+  if ("reply" in fix) return { done: true, reply: fix.reply };
+  return room > 0 ? { done: false, actions: [toAction(`action_${steps.length}`, fix.action.name, fix.action.args)] } : turn;
 }
 
 export async function interactiveAgentTurn(goal: string, steps: AgentStep[], context: AgentContext, previousEngine?: InteractiveEngine, images: AgentImage[] = []) {
@@ -60,7 +69,7 @@ export async function interactiveAgentTurn(goal: string, steps: AgentStep[], con
     try {
       const seeing = seesImages(provider.name);
       const { content, telemetry } = await interactiveReply(provider, instructions, inputFor(seeing), "agent", seeing ? images : []);
-      const turn = parseTurn(content, room, steps);
+      const turn = finishFinding(goal, steps, room, parseTurn(content, room, steps));
       await recordAi("agent", provider.name, "ok");
       return { ...turn, engine: provider.name, simulated: false, telemetry };
     } catch (error) {
@@ -69,7 +78,9 @@ export async function interactiveAgentTurn(goal: string, steps: AgentStep[], con
   }
 
   if (steps.length) {
-    return { done: true as const, reply: summarise(steps), engine: "rules" as const, simulated: true, telemetry: null, fallbackReason: "providers_unavailable" };
+    const recap = summarise(steps);
+    const last = finishFinding(goal, steps, room, { done: true, reply: recap === "Nothing needed changing." ? "" : recap });
+    return { ...last, engine: "rules" as const, simulated: true, telemetry: null, fallbackReason: "providers_unavailable" };
   }
   return agentTurn(goal, blindSteps(steps), context, { timeoutMs: 15_000 });
 }
