@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, event, type Conns, type PubEvent, type PubSession } from "./lib-client";
 
-export interface Me { id: string; name: string; firstName: string; onboarded: boolean; memberSince: string; }
+export interface Me { id: string; name: string; firstName: string; onboarded: boolean; memberSince: string; personality?: string; }
 export interface Live { session: PubSession; events: PubEvent[]; connections: Conns; }
 export interface FocusBlock {
   id: string; task: string; plannedMinutes: number; startedAt: string; endedAt: string | null;

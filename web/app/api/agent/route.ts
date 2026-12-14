@@ -24,10 +24,17 @@ export const POST = route(async (req) => {
   const localTime = typeof body.localTime === "string" ? body.localTime.slice(0, 80) : null;
   const active = a.session.status === "active" || a.session.status === "break";
   let previousEngine = isInteractiveEngine(body.previousEngine) ? body.previousEngine : undefined;
-  const context: AgentContext = { task: active ? a.session.task : null, status: a.session.status, localTime };
+  const commandId = typeof body.commandId === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.commandId) ? body.commandId : null;
+  // Independent reads, together: each is a database round trip on every step of the agent loop.
+  const [personality, command, connections, history] = await Promise.all([
+    db().personalityForSession(a.session.id),
+    commandId ? db().getCommand(a.session.id, commandId) : null,
+    commandId ? db().listConnections(a.session.id) : null,
+    commandId ? db().listEvents(a.session.id, 80) : null,
+  ]);
+  const context: AgentContext = { task: active ? a.session.task : null, status: a.session.status, localTime, personality };
   let useInteractive = body.commandId == null && body.source === "popup";
-  if (typeof body.commandId === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.commandId)) {
-    const command = await db().getCommand(a.session.id, body.commandId);
+  if (commandId) {
     const text = typeof command?.payload.text === "string" ? command.payload.text.replace(/\s+/g, " ").trim().slice(0, 1000) : null;
     useInteractive = command?.type === "agent_task" && (command.source === "web" || command.source === "sms") && text === goal;
     if (useInteractive && command?.source === "sms") {
@@ -35,7 +42,7 @@ export const POST = route(async (req) => {
       // The five-minute window is for picking a text up; a browsing run already under way may take longer.
       if (command.status !== "pending" || (!steps.length && Date.parse(command.expires_at) <= Date.now())) throw new HttpError(409, "command_expired");
       if (typeof replyConnectionId === "string") {
-        const phone = (await db().listConnections(a.session.id)).find(c => c.id === replyConnectionId);
+        const phone = connections?.find(c => c.id === replyConnectionId);
         if (!phone?.verified_at || !phone.consent_at || phone.revoked_at) throw new HttpError(409, "phone_disconnected");
       }
       // Only server-created, session-bound commands carry a validated first turn.
@@ -46,8 +53,7 @@ export const POST = route(async (req) => {
         return json({ done: false, actions: firstActions, engine, simulated: false, telemetry: null });
       }
       if (typeof replyConnectionId === "string") {
-        const history = await db().listEvents(a.session.id, 80);
-        context.chat = buildChatContext(a.session, history.filter(e => e.created_at < command.created_at), true, Date.now(), replyConnectionId);
+        context.chat = buildChatContext(a.session, (history ?? []).filter(e => e.created_at < command.created_at), true, Date.now(), replyConnectionId);
       }
       if (!previousEngine && isInteractiveEngine(engine)) previousEngine = engine;
       if (engine === "nebius") return json(await agentTurn(goal, blindSteps(steps), context, { nebiusOnly: true, timeoutMs: 8000 }));

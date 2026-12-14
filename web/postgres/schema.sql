@@ -139,6 +139,8 @@ create table if not exists users (
   created_at timestamptz not null default now()
 );
 
+-- How the user wants Bodi to sound (Settings → Bodi's personality). Optional; Bodi's default voice when null.
+alter table users add column if not exists personality text check (personality is null or char_length(personality) between 1 and 300);
 alter table sessions add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists sessions_user on sessions(user_id) where user_id is not null;
 

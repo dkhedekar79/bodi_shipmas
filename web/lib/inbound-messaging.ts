@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { db, type MessagingChannel } from "@/lib/db";
 import { json, route, HttpError } from "@/lib/http";
-import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
+import { verifyWebhook, webhookFailureReason, parseInbound, linqEventType, parseWhatsAppInbound, replyInChat, showTyping, liveMessaging, whatsappEnabled, messagingNumbers, isLinqDirectChatFor } from "@/lib/messaging";
 import { activeExtension, feed, uuidFrom, HEARTBEAT_TIMEOUT_MS } from "@/lib/core";
 import { triageText } from "@/lib/chat-triage";
 import { buildChatContext } from "@/lib/chat-context";
@@ -111,12 +111,18 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     await sendReply("Hi, I’m Bodi! This phone isn’t linked to a Bodi session yet. Open Bodi on your laptop, choose Connect phone, and send me the CONNECT message it shows.");
     return ignored("unverified_sender");
   }
-  const [session, duplicate, events, connections, existing] = await Promise.all([
+  // "typing…" right away: the answer may need the AI and then Chrome. Kept alive until it's sent.
+  if (!optOut.test(text)) {
+    const typing = showTyping(channel, inbound.chatId);
+    try { after(() => typing); } catch { void typing; } // no request scope (tests)
+  }
+  const [session, duplicate, events, connections, existing, personality] = await Promise.all([
     store.sessionById(phone.session_id),
     store.hasEvent(phone.session_id, receivedId),
     store.listEvents(phone.session_id, 500),
     store.listConnections(phone.session_id),
     store.smsCommand(phone.session_id, providerMessageId),
+    store.personalityForSession(phone.session_id),
   ]);
   if (!session || session.expires_at <= now) {
     await sendReply("This Bodi session has ended. Open Bodi in Chrome and connect your phone again to keep texting me.");
@@ -151,7 +157,7 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
     // Provider retry after a queue insert. Never run or announce the same work twice.
     response = String(existing.payload.receipt ?? "");
   } else {
-    const context = buildChatContext(session, events, !!extension, Date.now(), phone.id);
+    const context = { ...buildChatContext(session, events, !!extension, Date.now(), phone.id), personality };
     const turn = await triageText(text, context);
     engine = turn.engine;
     if (!turn.act) {

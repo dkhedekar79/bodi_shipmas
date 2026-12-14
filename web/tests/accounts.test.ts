@@ -1,7 +1,10 @@
 // Workspaces: no sign-up. Agreeing to the Terms starts a private workspace tied to the browser by a
 // cookie. Runs the real route handlers on the in-memory store.
 import { describe, it, expect, beforeAll } from "vitest";
-import { cleanName } from "@/lib/accounts";
+import { cleanName, cleanPersonality } from "@/lib/accounts";
+import { db } from "@/lib/db";
+import { requestMessage } from "@/lib/agent";
+import { TRIAGE_INSTRUCTIONS } from "@/lib/chat-triage";
 
 const HOST = "bodi.test";
 function req(path: string, method = "GET", body?: unknown, cookie = "", origin = `https://${HOST}`) {
@@ -18,6 +21,22 @@ describe("names", () => {
     expect(cleanName("")).toBeNull();
     expect(cleanName(undefined)).toBeNull();
     expect(() => cleanName("x".repeat(81))).toThrow();
+  });
+});
+
+describe("personalities", () => {
+  it("are one cleaned line, optional, and capped", () => {
+    expect(cleanPersonality("  Hype coach.\n Loud,   proud ")).toBe("Hype coach. Loud, proud");
+    expect(cleanPersonality("")).toBeNull();
+    expect(cleanPersonality(null)).toBeNull();
+    expect(() => cleanPersonality("x".repeat(301))).toThrow();
+    expect(() => cleanPersonality(42)).toThrow();
+  });
+
+  it("reach the agent's request and both prompts say they change tone only", () => {
+    expect(JSON.parse(requestMessage("open my notes", { personality: "Strict coach" })).personality).toBe("Strict coach");
+    expect(JSON.parse(requestMessage("open my notes", {})).personality).toBeUndefined();
+    expect(TRIAGE_INSTRUCTIONS).toMatch(/"personality".*tone only/);
   });
 });
 
@@ -77,6 +96,15 @@ describe("workspace flow", () => {
     // The app's live poll is one /api/me call: it carries the same live session as /api/session.
     const live = await (await me.GET(req("/api/me", "GET", undefined, cookie))).json();
     const sess = await (await session(req("/api/session", "GET", undefined, cookie))).json();
+
+    // Settings → Bodi's personality: saved on the user, shown back, and found from their session for texts.
+    expect(live.user.personality).toBe("");
+    const set = await (await me.PATCH(req("/api/me", "PATCH", { personality: "  Calm and minimal.  No emoji. " }, cookie))).json();
+    expect(set.user.personality).toBe("Calm and minimal. No emoji.");
+    expect(await db().personalityForSession(live.session.id)).toBe("Calm and minimal. No emoji.");
+    expect((await me.PATCH(req("/api/me", "PATCH", { personality: "x".repeat(301) }, cookie))).status).toBe(400);
+    await me.PATCH(req("/api/me", "PATCH", { personality: "" }, cookie));
+    expect(await db().personalityForSession(live.session.id)).toBeNull();
     expect(live.user).toMatchObject({ firstName: "Sam", onboarded: true });
     expect({ session: live.session, events: live.events, connections: live.connections }).toEqual(sess);
     expect(live.events.map((e: { type: string }) => e.type)).toEqual(expect.arrayContaining(["session_started", "session_stopped"]));

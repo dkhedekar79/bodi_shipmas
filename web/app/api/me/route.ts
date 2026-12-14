@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { json, readJson, route, rateLimit, HttpError } from "@/lib/http";
-import { cleanName, endLogin, publicUser, renewLogin, requireUser, workspace } from "@/lib/accounts";
+import { cleanName, cleanPersonality, endLogin, publicUser, renewLogin, requireUser, workspace } from "@/lib/accounts";
 import { connectionState, publicEvent, publicSession } from "@/lib/core";
 
 export const GET = route(async (req) => {
@@ -15,10 +15,17 @@ export const GET = route(async (req) => {
 export const PATCH = route(async (req) => {
   const user = await requireUser(req);
   const body = await readJson(req);
-  const patch: { name?: string | null; onboarded_at?: string } = {};
+  const patch: { name?: string | null; onboarded_at?: string; personality?: string | null } = {};
   if (body.name !== undefined) patch.name = cleanName(body.name);
+  if (body.personality !== undefined) patch.personality = cleanPersonality(body.personality);
   if (body.onboarded === true && !user.onboarded_at) patch.onboarded_at = new Date().toISOString();
-  if (Object.keys(patch).length) await db().updateUser(user.id, patch);
+  if (Object.keys(patch).length) {
+    await db().updateUser(user.id, patch).catch((e) => {
+      // A database without the personality column (schema not re-run yet) can't store one.
+      if (patch.personality !== undefined) throw new HttpError(503, "personality_unavailable", "Personalities aren’t switched on yet. Try again later.");
+      throw e;
+    });
+  }
   return json({ user: publicUser({ ...user, ...patch }) });
 });
 
