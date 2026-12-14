@@ -70,6 +70,9 @@ async function pageTab(tabId) {
   const t = tabId === undefined || tabId === null ? await currentTab() : await chrome.tabs.get(tabId).catch(() => null);
   if (!t) return { error: "That tab isn't open. Use list_tabs or get_current_tab for a current id." };
   if (t.incognito || !webUrl(t.pendingUrl || t.url)) return { error: "Bodi can't work inside this page (Chrome settings, the Web Store, extension or incognito pages)." };
+  // A tab the user isn't looking at is hidden and Chrome stops drawing it. Keep it rendering while
+  // Bodi works in it. If the debugger is unavailable, the page tools still work, only more slowly.
+  if (!t.active) await cdp.wake(t.id).catch(() => {});
   return { tab: t };
 }
 
@@ -100,6 +103,25 @@ async function toPage(tabId, message) {
   } catch {
     return { ok: false, error: "Chrome lost contact with that page. It may still be loading; try again." };
   }
+}
+
+const WHEEL_SETTLE_MS = 700;
+async function wheelScroll(tab, direction, amount, previous) {
+  const where = await toPage(tab.id, { type: "bodi:where" });
+  if (!where?.ok) return previous;
+  const screens = Math.min(10, Math.max(0.25, Number(amount) || 1));
+  const dy = Math.round(where.height * 0.85 * screens) * (direction === "up" ? -1 : 1);
+  try { await cdp.wheel(tab.id, Math.round(where.width / 2), Math.round(where.height / 2), dy); }
+  catch { return previous; }
+  await sleep(WHEEL_SETTLE_MS);
+  const after = await toPage(tab.id, { type: "bodi:where" });
+  const now = await chrome.tabs.get(tab.id).catch(() => tab);
+  if (!after?.ok) return previous;
+  const moved = after.position.top - where.position.top;
+  const changed = moved !== 0 || after.url !== where.url || after.visibleText !== where.visibleText;
+  if (!changed) return previous;
+  return { ok: true, summary: `Scrolled ${direction === "up" ? "up" : "down"} with the mouse wheel.`, moved, wheel: true,
+    position: after.position, visibleText: after.visibleText, tab: tabInfo(now) };
 }
 
 /** Run an action that may navigate or open tabs, then report what changed. */
@@ -204,7 +226,21 @@ function pageTools() {
     async scroll_page({ tabId, direction, amount, to, ref }) {
       const { tab, error } = await pageTab(tabId);
       if (error) return { ok: false, error };
-      return toPage(tab.id, { type: "bodi:scroll", direction, amount, to, ref });
+      const r = await toPage(tab.id, { type: "bodi:scroll", direction, amount, to, ref });
+      if (!r?.ok || r.moved || r.moreLoaded || to || ref) return r;
+      // Nothing moved: pages like YouTube Shorts and some web apps only react to a real wheel.
+      return wheelScroll(tab, direction, amount, r);
+    },
+
+    async take_screenshot({ tabId }) {
+      const { tab, error } = await pageTab(tabId);
+      if (error) return { ok: false, error };
+      await loaded(tab.id);
+      let shot;
+      try { shot = await cdp.screenshot(tab.id); }
+      catch { return { ok: false, error: "Chrome wouldn't let Bodi capture that tab (DevTools may be open on it). Use get_page_text or inspect_page instead." }; }
+      const now = await chrome.tabs.get(tab.id).catch(() => tab);
+      return { ok: true, summary: `Took a screenshot of “${(now.title || hostOf(now.url)).slice(0, 70)}”.`, tab: tabInfo(now), width: shot.width, height: shot.height, image: { mime: shot.mime, data: shot.data } };
     },
 
     async get_page_text({ tabId, offset, find, viewportOnly }) {

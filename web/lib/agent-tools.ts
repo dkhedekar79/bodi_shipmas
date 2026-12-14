@@ -39,6 +39,7 @@ export const TOOLS: ToolDef[] = [
   { name: "get_page_text", description: "Read the actual words of a page (article, notes, doc, video description, search results) in chunks. find: jump to a phrase and get snippets around each match. viewportOnly: just what's on screen. Use nextOffset to keep reading.", parameters: obj({ tabId: pageTab, offset: S("integer", "Character offset (nextOffset from the last result)"), find: S("string", "Phrase to find and scroll to"), viewportOnly: S("boolean", "Only the text on screen") }) },
   { name: "select_option", description: "Choose an option in a dropdown (<select>) from inspect_page, by its visible text.", parameters: obj({ tabId: pageTab, ref: S("string", "Dropdown ref"), option: S("string", "Option text") }, ["ref", "option"]) },
   { name: "navigate_tab", description: "Go to a URL in an existing tab, or go back / forward / reload it.", parameters: obj({ tabId: pageTab, url: S("string", "https:// URL to open in this tab"), action: S("string", "Instead of url", { enum: ["back", "forward", "reload"] }) }) },
+  { name: "take_screenshot", description: "See a tab as an image, exactly as it looks now (works on background tabs without switching to them). Use it when layout, images, video frames, charts, canvas apps or visual state matter, or when inspect_page and get_page_text don't explain what's on screen. The image arrives with your next turn. Use inspect_page to get refs before clicking.", parameters: obj({ tabId: pageTab }) },
   { name: "wait", description: "Wait for a slow page: a few seconds, or until some text appears.", parameters: obj({ tabId: pageTab, ms: S("integer", "Milliseconds, 200-10000"), text: S("string", "Wait until this text is on the page") }) },
   { name: "open_blank_tab", description: "Open a blank Chrome tab when the user requests a new tab without a destination.", parameters: obj({ background }) },
   { name: "get_focus_status", description: "Get the user's current Bodi focus session: task, status, minutes left, block and allow lists.", parameters: obj() },
@@ -160,6 +161,7 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
       if (a.url !== undefined && a.url !== null && a.url !== "") { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { ...tab(a), url }; }
       return { ...tab(a), action: a.action === "forward" || a.action === "reload" ? a.action : "back" };
     }
+    case "take_screenshot": return tab(a);
     case "wait": {
       const text = clean(a.text, 120);
       return { ...tab(a), ms: int(a.ms ?? 1500, 200, 10_000, "ms"), ...(text && { text }) };
@@ -256,6 +258,42 @@ export function parseSteps(v: unknown): AgentStep[] {
   });
 }
 
+/** A screenshot the extension attached to this turn (base64 JPEG or PNG). */
+export interface AgentImage { stepId: string; mime: "image/jpeg" | "image/png"; data: string; }
+export const MAX_IMAGE_CHARS = 1_400_000; // about 1 MB of image; the extension sends 1280px JPEGs
+
+/** Validate screenshots sent with a step. Only the newest one is used. */
+export function parseImages(v: unknown, steps: AgentStep[]): AgentImage[] {
+  if (!Array.isArray(v)) return [];
+  const ids = new Set(steps.filter((s) => s.name === "take_screenshot").map((s) => s.id));
+  const ok = v.flatMap((x) => {
+    const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    const mime = o.mime === "image/png" ? "image/png" : o.mime === "image/jpeg" ? "image/jpeg" : null;
+    const data = typeof o.data === "string" && o.data.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(o.data) ? o.data : null;
+    const stepId = typeof o.stepId === "string" && ids.has(o.stepId) ? o.stepId : null;
+    return mime && data && stepId ? [{ stepId, mime, data } as AgentImage] : [];
+  });
+  return ok.slice(-1);
+}
+
+const BLIND_NOTE = "taken, but this model can't see images: use inspect_page or get_page_text to read the page";
+/** For a model that reads text only: say so in every screenshot step instead of "attached". */
+export function blindSteps(steps: AgentStep[]): AgentStep[] {
+  return steps.map((s) => {
+    const r = s.result as Record<string, unknown> | null;
+    return s.name === "take_screenshot" && r && typeof r === "object" && "screenshot" in r ? { ...s, result: { ...r, screenshot: BLIND_NOTE } } : s;
+  });
+}
+/** For a model that sees the image: only the step whose picture arrives this turn says "attached". */
+export function seenSteps(steps: AgentStep[], images: AgentImage[]): AgentStep[] {
+  const now = new Set(images.map((i) => i.stepId));
+  return steps.map((s) => {
+    const r = s.result as Record<string, unknown> | null;
+    if (s.name !== "take_screenshot" || !r || typeof r !== "object" || !("screenshot" in r)) return s;
+    return { ...s, result: { ...r, screenshot: now.has(s.id) ? "attached to this message as an image" : "shown in an earlier turn" } };
+  });
+}
+
 /** Long browsing runs: keep recent results in full and older ones short so the prompt stays small. */
 export const stepBudget = (index: number, count: number) => (index >= count - 3 ? 8000 : index >= count - 8 ? 1500 : 400);
 
@@ -266,9 +304,9 @@ export function resultText(r: unknown, max = 1500): string {
 }
 
 /** Look-ups and page navigation steps that don't belong in a recap of what was done. */
-export const QUIET_TOOLS = /^(get_|list_|read_|inspect_|scroll_|wait$)/;
+export const QUIET_TOOLS = /^(get_|list_|read_|inspect_|scroll_|take_screenshot$|wait$)/;
 /** Page interactions that can legitimately repeat with the same arguments (scrolling, Enter, back). */
-export const REPEATABLE_TOOLS = /^(get_|list_|read_|inspect_|scroll_page|press_key|click_control|type_text|navigate_tab|wait|select_option)/;
+export const REPEATABLE_TOOLS = /^(get_|list_|read_|inspect_|scroll_page|take_screenshot|press_key|click_control|type_text|navigate_tab|wait|select_option)/;
 
 /** Plain-language recap of what was done, from the extension's per-step summaries. */
 export function summarise(steps: AgentStep[]): string {

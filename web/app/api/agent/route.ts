@@ -2,7 +2,7 @@ import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http
 import { authenticate } from "@/lib/core";
 import { interactiveAgentTurn } from "@/lib/interactive-agent";
 import { agentTurn, type AgentContext } from "@/lib/agent";
-import { parseSteps, ruleAgentTurn } from "@/lib/agent-tools";
+import { blindSteps, parseImages, parseSteps, ruleAgentTurn } from "@/lib/agent-tools";
 import { interactiveProviders, isInteractiveEngine } from "@/lib/interactive-providers";
 import { db } from "@/lib/db";
 import { buildChatContext } from "@/lib/chat-context";
@@ -15,10 +15,12 @@ export const maxDuration = 40;
 export const POST = route(async (req) => {
   rateLimit(req, "agent", 60, 60_000);
   const a = await authenticate(req, "extension");
-  const body = await readJson(req, 128_000);
+  // Room for one screenshot (about 1 MB of base64) on top of the step transcript.
+  const body = await readJson(req, 1_600_000);
   const goal = typeof body.goal === "string" ? body.goal.replace(/\s+/g, " ").trim().slice(0, 1000) : "";
   if (!goal) throw new HttpError(400, "goal_required");
   const steps = parseSteps(body.steps);
+  const images = parseImages(body.images, steps);
   const localTime = typeof body.localTime === "string" ? body.localTime.slice(0, 80) : null;
   const active = a.session.status === "active" || a.session.status === "break";
   let previousEngine = isInteractiveEngine(body.previousEngine) ? body.previousEngine : undefined;
@@ -48,9 +50,9 @@ export const POST = route(async (req) => {
         context.chat = buildChatContext(a.session, history.filter(e => e.created_at < command.created_at), true, Date.now(), replyConnectionId);
       }
       if (!previousEngine && isInteractiveEngine(engine)) previousEngine = engine;
-      if (engine === "nebius") return json(await agentTurn(goal, steps, context, { nebiusOnly: true, timeoutMs: 8000 }));
+      if (engine === "nebius") return json(await agentTurn(goal, blindSteps(steps), context, { nebiusOnly: true, timeoutMs: 8000 }));
     }
   }
   const interactive = useInteractive && (previousEngine || (!steps.length && interactiveProviders().length));
-  return json(interactive ? await interactiveAgentTurn(goal, steps, context, previousEngine) : await agentTurn(goal, steps, context));
+  return json(interactive ? await interactiveAgentTurn(goal, steps, context, previousEngine, images) : await agentTurn(goal, blindSteps(steps), context));
 });

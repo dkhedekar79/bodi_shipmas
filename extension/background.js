@@ -153,8 +153,14 @@ async function restoreVisionAfterBreak() {
 // The 30 s alarm handles wakeups and full session sync. Between ticks only check the
 // command queue, and only while a phone is linked or setup is in progress.
 let phoneTimer = null, linkingUntil = 0, pendingPoll = null;
+const LINKING_WINDOW_MS = 120_000;
+const CHAT_WINDOW_MS = 180_000; // keep checking quickly while someone is chatting on the site
 function watchForPhone() {
-  linkingUntil = Date.now() + 120_000;
+  linkingUntil = Date.now() + LINKING_WINDOW_MS;
+  schedulePhonePoll();
+}
+function watchForCommands() {
+  linkingUntil = Math.max(linkingUntil, Date.now() + CHAT_WINDOW_MS);
   schedulePhonePoll();
 }
 function schedulePhonePoll(delay = 2500) {
@@ -561,6 +567,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "unpair": () => unpair(),
     "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
+    "poll-now": async () => {
+      // Only Bodi's own site may ask; it can't choose what runs, only that the queue is read now.
+      const from = sender.url ? new URL(sender.url).origin : "";
+      if (sender.tab && from !== SITE_URL && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from)) throw new Error("not allowed");
+      watchForCommands();
+      return pollCommands();
+    },
     "open-vision": () => openVision(sender.tab).then(() => true),
     "open-studio": () => openStudio(sender.tab).then(() => true),
     "vision:status": async () => {

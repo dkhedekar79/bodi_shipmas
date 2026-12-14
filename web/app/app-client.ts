@@ -68,7 +68,7 @@ function watchExtension(cb: () => void) {
 export function useExtensionInstalled() {
   return useSyncExternalStore(watchExtension, extensionVersion, () => null);
 }
-export function askExtension(type: "pair" | "open_vision" | "open_studio", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string }> {
+export function askExtension(type: "pair" | "open_vision" | "open_studio" | "poll", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
     const id = crypto.randomUUID();
     const done = (r: { ok: boolean; error?: string }) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(r); };
@@ -82,16 +82,28 @@ export function askExtension(type: "pair" | "open_vision" | "open_studio", extra
   });
 }
 
+/** Ask the extension in this browser, if any, to read its command queue now rather than on its 30 s alarm. */
+function nudgeExtension() {
+  if (typeof window === "undefined" || !extensionVersion()) return;
+  void askExtension("poll", {}, 3000);
+}
+/** Queue a command for the paired Chrome and wake the extension if it runs in this browser. */
+async function queue<T = unknown>(command: { type: string; payload: Record<string, unknown> }) {
+  const r = await api<T>("/api/commands", { method: "POST", body: command });
+  nudgeExtension();
+  return r;
+}
+
 // ---------- session controls ----------
 const chromeOnline = (c?: Conns | null) => !!(c?.extensionPaired && c.extensionConnected);
 async function run(conns: Conns | null | undefined, command: { type: string; payload: Record<string, unknown> }, fallback: { type: string; data: Record<string, unknown> }) {
   if (chromeOnline(conns)) {
-    try { await api("/api/commands", { method: "POST", body: command }); return "chrome" as const; }
+    try { await queue(command); return "chrome" as const; }
     catch (e) { if (!(e instanceof ApiError && e.status === 409)) throw e; }
   }
   await event("", fallback.type, fallback.data).catch(async (e) => {
     // A paired extension owns the timer: if it just came online, hand over to it.
-    if (e instanceof ApiError && e.status === 409) { await api("/api/commands", { method: "POST", body: command }); return; }
+    if (e instanceof ApiError && e.status === 409) { await queue(command); return; }
     throw e;
   });
   return "web" as const;
@@ -101,11 +113,11 @@ export const controls = {
     run(conns, { type: "start_focus", payload: { task, duration } }, { type: "session_started", data: { task, duration } }),
   /** Let the agent set the laptop up for the task too (opens the right tabs, blocks distractions, starts the timer). */
   startWithSetup: (task: string, duration: number) =>
-    api("/api/commands", { method: "POST", body: { type: "agent_task", payload: { text: `Set me up for ${task}, ${duration} minutes` } } }),
+    queue({ type: "agent_task", payload: { text: `Set me up for ${task}, ${duration} minutes` } }),
   break: (conns: Conns | null | undefined, duration: number) =>
     run(conns, { type: "start_break", payload: { duration } }, { type: "break_started", data: { duration } }),
   stop: (conns: Conns | null | undefined) => run(conns, { type: "stop_focus", payload: {} }, { type: "session_stopped", data: {} }),
-  ask: (text: string) => api<{ id: string }>("/api/commands", { method: "POST", body: { type: "agent_task", payload: { text } } }),
+  ask: (text: string) => queue<{ id: string }>({ type: "agent_task", payload: { text } }),
 };
 export { chromeOnline };
 

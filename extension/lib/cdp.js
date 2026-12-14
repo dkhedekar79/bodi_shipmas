@@ -1,11 +1,13 @@
-// Real keyboard input through Chrome's debugger protocol, for the places where page scripts ignore
-// synthetic events: rich editors (Google Docs, Notion), keyboard shortcuts (YouTube "k"), and apps
-// that check event.isTrusted. Bodi attaches only for the action and lets go a few seconds later, so
-// Chrome's "Bodi started debugging this browser" bar shows only while it is typing.
+// Real input through Chrome's debugger protocol, for the places where page scripts ignore synthetic
+// events: rich editors (Google Docs, Notion), keyboard shortcuts (YouTube "k"), wheel-driven feeds
+// and apps that check event.isTrusted. It also keeps background tabs drawing and takes screenshots
+// of them without bringing them forward. Bodi attaches only for the action and lets go a few seconds
+// later, so Chrome's "Bodi started debugging this browser" bar shows only while it is working.
 // Everything here fails soft: callers fall back to DOM events when the debugger is unavailable
 // (DevTools already open on the tab, chrome:// pages, or the permission missing).
 
 const attached = new Map(); // tabId → detach timer
+const attaching = new Map(); // tabId → pending attach, so parallel calls share one attach
 const IDLE_MS = 6000;
 
 if (chrome.debugger?.onDetach) {
@@ -18,9 +20,25 @@ if (chrome.debugger?.onDetach) {
 
 async function attach(tabId) {
   if (!chrome.debugger) throw new Error("debugger unavailable");
+  if (attaching.has(tabId)) await attaching.get(tabId);
   if (attached.has(tabId)) clearTimeout(attached.get(tabId));
-  else await chrome.debugger.attach({ tabId }, "1.3");
+  else {
+    const pending = (async () => {
+      await chrome.debugger.attach({ tabId }, "1.3");
+      // Background tabs are hidden: Chrome stops drawing them, so feeds stop loading and frame-based
+      // page code stalls. Focus emulation makes the tab render as if it were in front, without
+      // bringing it forward. It ends when Bodi detaches.
+      await chrome.debugger.sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    })();
+    attaching.set(tabId, pending);
+    try { await pending; } finally { attaching.delete(tabId); }
+  }
   attached.set(tabId, setTimeout(() => detach(tabId), IDLE_MS));
+}
+
+/** Keep a tab rendering (and Bodi attached) for the next few seconds, even in the background. */
+export async function wake(tabId) {
+  await attach(tabId);
 }
 
 export async function detach(tabId) {
@@ -98,4 +116,31 @@ export async function clickAt(tabId, x, y, clickCount = 1) {
     await send(tabId, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: n });
     await send(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: n });
   }
+}
+
+/** A real mouse-wheel scroll at viewport CSS coordinates (pages like Shorts ignore script scrolling). */
+export async function wheel(tabId, x, y, deltaY) {
+  await send(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await send(tabId, "Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });
+}
+
+const SHOT_MAX_WIDTH = 1280;
+const SHOT_QUALITY = 60;
+
+/**
+ * Capture what the tab shows right now, as a JPEG. Works on background tabs: they are drawn
+ * through focus emulation, never brought to the front.
+ * @returns {Promise<{ data: string, mime: string, width: number, height: number }>} base64 data
+ */
+export async function screenshot(tabId) {
+  const m = await send(tabId, "Page.getLayoutMetrics");
+  const vv = m.cssVisualViewport || m.visualViewport || {};
+  const width = Math.max(1, Math.round(vv.clientWidth || 1280));
+  const height = Math.max(1, Math.round(vv.clientHeight || 800));
+  const scale = Math.min(1, SHOT_MAX_WIDTH / width);
+  const r = await send(tabId, "Page.captureScreenshot", {
+    format: "jpeg", quality: SHOT_QUALITY,
+    clip: { x: vv.pageX || 0, y: vv.pageY || 0, width, height, scale },
+  });
+  return { data: r.data, mime: "image/jpeg", width: Math.round(width * scale), height: Math.round(height * scale) };
 }
