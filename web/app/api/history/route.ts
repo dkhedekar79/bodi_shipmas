@@ -7,8 +7,8 @@ import { buildBlocks, buildStats, HISTORY_TYPES } from "@/lib/history";
 export const GET = route(async (req) => {
   rateLimit(req, "history", 120, 60_000);
   const user = await requireUser(req);
-  const live = await workspace(user);
-  const ids = await db().sessionIdsForUser(user.id);
+  // Independent lookups: run them together rather than one after the other.
+  const [live, ids] = await Promise.all([workspace(user), db().sessionIdsForUser(user.id)]);
   const since = new Date(Date.now() - 365 * 86400_000).toISOString();
   const events = await db().eventsForSessions(ids.length ? ids : [live.id], HISTORY_TYPES, since, 1000);
   const tz = Number(new URL(req.url).searchParams.get("tz"));

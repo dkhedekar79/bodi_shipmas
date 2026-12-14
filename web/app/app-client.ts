@@ -16,8 +16,18 @@ export interface Stats {
   days: { date: string; label: string; minutes: number; blocks: number }[]; topTasks: { task: string; minutes: number }[];
 }
 
+// One copy of "who you are + your live session" for the whole tab, shared by every app page. Switching
+// pages shows the last copy straight away and refreshes it, instead of a spinner until two requests return.
+interface Shared { me: Me | null; live: Live | null; }
+const EMPTY: Shared = { me: null, live: null };
+let shared: Shared = EMPTY;
+const sharedSubs = new Set<() => void>();
+function setShared(next: Shared) { shared = next; sharedSubs.forEach((f) => f()); }
+function watchShared(cb: () => void) { sharedSubs.add(cb); return () => { sharedSubs.delete(cb); }; }
+
 /** No workspace in this browser (or it was deleted): start one in onboarding. */
 export function noWorkspace() {
+  setShared(EMPTY);
   document.cookie = "bodi_signed_in=; Path=/; Max-Age=0";
   location.replace("/onboarding");
 }
@@ -27,18 +37,18 @@ export function noWorkspace() {
  * With allowMissing (onboarding), a browser without a workspace gets missing=true instead of a redirect.
  */
 export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
-  const [me, setMe] = useState<Me | null>(null);
-  const [live, setLive] = useState<Live | null>(null);
+  // The server snapshot is empty, so a full page load hydrates to the skeleton and then fills in.
+  const { me, live } = useSyncExternalStore(watchShared, () => shared, () => EMPTY);
   const [offline, setOffline] = useState(false);
   const [missing, setMissing] = useState(false);
   const load = useCallback(async () => {
     try {
-      const m = await api<{ user: Me }>("/api/me");
-      const s = await api<Live>("/api/session");
-      setMe(m.user); setLive(s); setOffline(false); setMissing(false);
+      const r = await api<{ user: Me } & Live>("/api/me");
+      setShared({ me: r.user, live: { session: r.session, events: r.events, connections: r.connections } });
+      setOffline(false); setMissing(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        if (allowMissing) return void setMissing(true);
+        if (allowMissing) { setShared(EMPTY); return void setMissing(true); }
         return void noWorkspace();
       }
       setOffline(true);
@@ -52,7 +62,7 @@ export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
     const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, pollMs);
     return () => clearInterval(id);
   }, [load, pollMs]);
-  return { me, live, offline, missing, reload: load, setLive };
+  return { me, live, offline, missing, reload: load };
 }
 
 // ---------- extension bridge (only works on Bodi's own site) ----------

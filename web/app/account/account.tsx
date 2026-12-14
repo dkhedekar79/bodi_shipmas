@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { AppShell, Spinner } from "../app-shell";
+import { AppShell, PageSkeleton } from "../app-shell";
 import { useLive } from "../app-client";
 import { api, ApiError } from "../lib-client";
 
@@ -12,7 +12,7 @@ export default function Account() {
   const [busy, setBusy] = useState<string | null>(null);
   const [delErr, setDelErr] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
-  if (!me || !live) return <AppShell me={me} active="account"><Spinner label="Loading settings" /></AppShell>;
+  if (!me || !live) return <AppShell me={me} active="account"><PageSkeleton kind="account" label="Loading settings" /></AppShell>;
   const c = live.connections;
   const name = nameEdit ?? me.name;
 

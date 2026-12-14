@@ -1,13 +1,15 @@
 import { db } from "@/lib/db";
 import { json, readJson, route, rateLimit, HttpError } from "@/lib/http";
 import { cleanName, endLogin, publicUser, renewLogin, requireUser, workspace } from "@/lib/accounts";
-import { connectionState, publicSession } from "@/lib/core";
+import { connectionState, publicEvent, publicSession } from "@/lib/core";
 
 export const GET = route(async (req) => {
   const user = await requireUser(req);
   const s = await workspace(user);
   const [conns, events] = await Promise.all([db().listConnections(s.id), db().listEvents(s.id, 200)]);
-  return renewLogin(req, json({ user: publicUser(user), session: publicSession(s), connections: connectionState(conns, events) }));
+  // Also the live feed /api/session returns, so the app needs one request per poll, not two in a row.
+  const feed = events.slice(0, 50).filter((e) => e.type !== "heartbeat").map(publicEvent);
+  return renewLogin(req, json({ user: publicUser(user), session: publicSession(s), events: feed, connections: connectionState(conns, events) }));
 });
 
 export const PATCH = route(async (req) => {

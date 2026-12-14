@@ -35,6 +35,10 @@
 .app-loading { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50vh; color: var(--mut); font-size: 14px; }
 .app-loading i, .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.skel-head { display: grid; gap: 10px; }
+.skel-block { display: block; min-width: 0; border-radius: var(--r); background: var(--soft); animation: skel 1.1s ease-in-out infinite alternate; }
+@keyframes skel { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .skel-block { animation: none; } }
 .offline-note { margin-bottom: 16px; padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); font-size: 14px; }
 
 /* ---------- shared pieces ---------- */

@@ -225,6 +225,14 @@ class SupaStore implements Store {
   }
   async createLogin(h: string, userId: string, exp: string) { const r = await this.sb.from("user_logins").insert({ token_hash: h, user_id: userId, expires_at: exp }); if (r.error) throw new Error(r.error.message); }
   async userByLogin(h: string, now: string) {
+    // One round trip: the login with its user embedded (user_logins.user_id references users). Every
+    // signed-in request starts here, so this saves a database round trip on each page load and poll.
+    const r = await this.sb.from("user_logins").select("users(*)").eq("token_hash", h).gt("expires_at", now).limit(1);
+    if (!r.error) {
+      // PostgREST embeds a many-to-one row as an object; the untyped client calls it an array.
+      const u = (r.data?.[0] as unknown as { users?: UserRow | UserRow[] | null } | undefined)?.users;
+      return (Array.isArray(u) ? u[0] : u) ?? null;
+    }
     const l = this.one<{ user_id: string }>(await this.sb.from("user_logins").select("user_id").eq("token_hash", h).gt("expires_at", now).limit(1));
     return l ? this.userById(l.user_id) : null;
   }
