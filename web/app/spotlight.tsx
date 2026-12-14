@@ -1,279 +1,154 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
-import { Arrow } from "./site-chrome";
+import { useEffect, useRef, useState } from "react";
 import { FilmLinks } from "./auth-links";
+import { Distractions, Laptop, Phone, Tracking } from "./orbit/demo";
+import { timeline } from "./orbit/timeline";
 import "./reel.css";
 
-const chapters = [
-  "Meet Bodi",
-  "01 · Text it",
-  "02 · The agent",
-  "03 · Motion tracking",
-  "04 · Smart blocking",
-  "05 · It texts you back",
-  "Set up in five minutes",
+const shots = [
+  { name: "Overview", title: <>Meet <em>Bodi.</em></>, text: "Your focus companion. Text Bodi a task and it sets up your workspace, blocks distractions, and nudges you back on track." },
+  { name: "Distractions", title: <><span>One quick scroll.</span> <em>20 minutes gone.</em></>, text: "", art: <Distractions /> },
+  { name: "Text to start", title: <>One text. <br/><em>Locked in.</em></>, text: "Tell Bodi your task and how long you want to focus. It starts a session in Chrome.", art: <Phone /> },
+  { name: "Your workspace", title: <><span>Tabs open.</span> <span>Plan made.</span> <em>Timer on.</em></>, text: "", art: <Laptop /> },
+  { name: "Bodi Vision", title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement and can text you when it spots phone use. Camera video stays on your device.", art: <Tracking /> },
+  { name: "Smart blocking", title: <>Keep the lesson. <br/><em>Skip the feed.</em></>, text: "Bodi blocks off-task pages, even on a site you need. Tap Back to work to close the distraction and return to your notes.", art: <Laptop block /> },
+  { name: "Setup", title: <>Ready to <br/><em>lock in?</em></>, text: "" },
 ];
 
-const clamp = (value: number) => Math.max(0, Math.min(1, value));
-
-function ease(start: number, end: number, value: number) {
-  const x = clamp((value - start) / (end - start));
-  return x * x * (3 - 2 * x);
-}
-
-function useScrollFilm() {
-  const film = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const root = film.current;
-    if (!root) return;
-    const stage = root.querySelector<HTMLElement>(".reel-stage")!;
-    const shotElements = Array.from(stage.querySelectorAll<HTMLElement>(".reel-shot"));
-    const backgrounds = Array.from(stage.querySelectorAll<HTMLElement>(".reel-background"));
-    const label = stage.querySelector<HTMLElement>(".reel-current")!;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const end = shotElements.length - 1;
-    let frame = 0;
-    let position = 0;
-    let active = -1;
-
-    function render(time: number) {
-      const current = Math.min(end, Math.max(0, Math.round(time)));
-      if (active !== current) {
-        active = current;
-        stage.dataset.chapter = String(active);
-        stage.toggleAttribute("data-ended", active === end);
-        label.textContent = chapters[active];
-      }
-      stage.style.setProperty("--progress", String(time / end));
-      for (let index = 0; index <= end; index++) {
-        const enter = index === 0 ? 1 : ease(index - .55, index - .03, time);
-        const leave = index === end ? 0 : ease(index + .24, index + .58, time);
-        const visible = enter > .001 && leave < .999;
-        const shot = shotElements[index];
-        shot.toggleAttribute("data-visible", visible);
-        if (visible) {
-          shot.style.setProperty("--enter", enter.toFixed(4));
-          shot.style.setProperty("--exit", leave.toFixed(4));
-          shot.style.setProperty("--phase", clamp((time - index + .5) / 1).toFixed(4));
-        }
-
-        const wipe = index === 0 ? 1 : ease(index - .58, index - .18, time);
-        backgrounds[index].style.setProperty("--wipe", wipe.toFixed(4));
-      }
+function Sound() {
+  const audio = useRef<AudioContext | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => () => { void audio.current?.close(); }, []);
+  function toggle() {
+    if (audio.current) {
+      void audio.current.close();
+      audio.current = null;
+      setOn(false);
+      return;
     }
-
-    function getTarget() {
-      const bounds = root!.getBoundingClientRect();
-      const distance = Math.max(1, bounds.height - stage.offsetHeight);
-      return clamp(-bounds.top / distance) * end;
-    }
-
-    // Glide toward the scroll position at the same speed on any refresh rate (60, 120 Hz...).
-    let last = 0;
-    function update(now: number) {
-      frame = 0;
-      const dt = last ? Math.min(64, now - last) : 16;
-      last = now;
-      const target = getTarget();
-      const follow = 1 - Math.exp(-dt / 90);
-      position = Math.abs(target - position) < .0005 ? target : position + (target - position) * follow;
-      render(position);
-      if (position !== target) frame = requestAnimationFrame(update);
-      else last = 0;
-    }
-
-    function schedule() {
-      if (!reduced.matches && !frame) frame = requestAnimationFrame(update);
-    }
-
-    function setMode() {
-      root!.toggleAttribute("data-reduced", reduced.matches);
-      cancelAnimationFrame(frame);
-      frame = 0;
-      if (!reduced.matches) {
-        position = getTarget();
-        render(position);
-      }
-    }
-
-    setMode();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    reduced.addEventListener("change", setMode);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      reduced.removeEventListener("change", setMode);
-    };
-  }, []);
-
-  return film;
-}
-
-function TypeCue({ children }: { children: React.ReactNode }) {
-  return <span className="reel-line"><span>{children}</span></span>;
+    const ctx = new AudioContext();
+    audio.current = ctx;
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(.055, ctx.currentTime + 1.4);
+    [110, 164.81, 220.35, 277.18, 329.63, 493.88, 659.25].forEach((hz, i) => {
+      const osc = ctx.createOscillator(), voice = ctx.createGain(), swell = ctx.createOscillator(), depth = ctx.createGain();
+      osc.frequency.value = hz;
+      voice.gain.value = .46 / (1 + i * .43);
+      swell.frequency.value = .038 + i * .011;
+      depth.gain.value = voice.gain.value * .94;
+      swell.connect(depth).connect(voice.gain);
+      osc.connect(voice).connect(gain);
+      swell.start();
+      osc.start();
+    });
+    void ctx.resume();
+    setOn(true);
+  }
+  return (
+    <button type="button" className="sound" aria-pressed={on} onClick={toggle}>
+      <span className="wave" aria-hidden="true">{[5, 12, 20, 10, 16, 8, 4].map(h => <i key={h} style={{height:h}} />)}</span>
+      Sound {on ? "on" : "off"}
+    </button>
+  );
 }
 
 export default function Spotlight() {
-  const film = useScrollFilm();
-  function goToChapter(index: number) {
-    const reel = film.current;
-    const stage = reel?.querySelector<HTMLElement>(".reel-stage");
-    if (!reel || !stage) return;
-    const start = reel.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: start + (reel.offsetHeight - stage.offsetHeight) * index / (chapters.length - 1), behavior: "smooth" });
+  const film = useRef<HTMLElement>(null);
+  const controller = useRef<ReturnType<typeof timeline> | null>(null);
+  const [active, setActive] = useState(0);
+  const [playback, setPlayback] = useState<"playing" | "paused" | "idle">("idle");
+  const playing = playback === "playing";
+  const paused = playback === "paused";
+  useEffect(() => {
+    const player = timeline(film.current!, setActive, running => {
+      setPlayback(running ? "playing" : "idle");
+    });
+    controller.current = player;
+    return () => { controller.current = null; player.destroy(); };
+  }, []);
+  function go(i: number) {
+    controller.current?.jump(i);
   }
-  const mark = <Image src="/bodi/brand/brand-mark-small-256.webp" width={42} height={42} alt="" />;
-
+  function toggleFilm() {
+    controller.current?.play(!playing);
+    if (playing) setPlayback("paused");
+  }
+  const last = shots.length - 1;
+  const end = active === last;
   return (
-    <main className="reel reel-v2" ref={film} id="top" aria-label="Bodi product film">
-      <div className="reel-stage" data-chapter="0">
-        <div className="reel-backgrounds" aria-hidden="true">
-          {chapters.map((chapter, index) => <div className={`reel-background bg-${index}`} key={chapter} />)}
-        </div>
-
-        <div className="reel-hud">
-          <a href="#top" className="reel-wordmark" aria-label="Bodi, beginning of the film">bodi<span>.</span></a>
-          <div>
-            <FilmLinks place="hud" />
-          </div>
-        </div>
-
-        <article className="reel-shot reel-intro" data-visible>
-          <div className="reel-art intro-character" aria-hidden="true">
-            <Image src="/bodi/scene/reel-bodi.webp" width={1026} height={1000} alt="" preload unoptimized />
-          </div>
-          <div className="reel-copy intro-copy">
-            <h1><TypeCue>Make room</TypeCue><TypeCue><em>for focus.</em></TypeCue></h1>
-            <p><strong>Bodi is a focus buddy you text.</strong> It sets up your laptop for the task, notices when you drift, and texts you back to work.</p>
-            <ul className="v2-tags">
-              <li>Text to set up</li><li>Agent in Chrome</li><li>On-device motion tracking</li><li>Smart blocking</li>
-            </ul>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-phone v2-left-art">
-          <div className="reel-art phone-art" aria-hidden="true">
-            <div className="phone-device">
-              <div className="phone-camera" />
-              <div className="phone-contact">{mark} Bodi</div>
-              <div className="phone-message sent v2-r1">set up my laptop for bio revision, 45 min</div>
-              <div className="v2-typing v2-r2"><i /><i /><i /></div>
-              <div className="phone-message received v2-r3">On it. Opening your notes and Quizlet, starting a 45 min timer and blocking YouTube till 4:15.</div>
+    <main className="orbit" ref={film} aria-label="Bodi product film">
+      <div className="orbit-stage" data-shot={active}>
+        <div className="glacier" aria-hidden="true" />
+        <div className="aurora" aria-hidden="true" />
+        <canvas className="space" aria-hidden="true"/>
+        <div className="poster" aria-hidden="true" />
+        <header className="orbit-header">
+          <button type="button" onClick={() => go(0)} className="orbit-logo" aria-label="Bodi home">
+            <svg viewBox="0 0 44 40" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
+              <path d="M5 23v-2a17 17 0 0 1 34 0v2" strokeWidth="3.6"/>
+              <path d="M6 20v8M38 20v8" strokeWidth="9"/>
+              <path d="M17.7 19v6.5m8.6-6.5v6.5" strokeWidth="4.4"/>
+              <path d="m19 31 3-1.8 3 1.8-3 1.5Z" fill="currentColor" strokeLinejoin="round"/>
+            </svg>
+            bodi
+          </button>
+          <nav aria-label="Film navigation">
+            {["Overview", "How it works", "Setup"].map((name, i) => (
+              <button type="button" key={name} aria-current={(active === 0 ? 0 : end ? 2 : 1) === i ? "step" : undefined} onClick={() => go([0, 1, last][i])}>{name}</button>
+            ))}
+          </nav>
+          <FilmLinks place="hud" />
+        </header>
+        {shots.map((shot, i) => (
+          <article key={shot.name} className={`chapter shot-${i}`} data-visible={i === 0 ? "" : undefined} aria-label={shot.name}>
+            {shot.art && <div className="demo">{shot.art}</div>}
+            <div className="script">
+              {i === 0 ? <h1>{shot.title}</h1> : <><div className="kicker">{shot.name}</div><h2>{shot.title}</h2></>}
+              {shot.text && <p>{shot.text}</p>}
+              {i === 0 && (
+                <button type="button" className="play" onClick={toggleFilm}>
+                  <span>{playing ? <svg viewBox="0 0 20 20"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg> : <svg viewBox="0 0 20 20"><path d="M5 3.8Q5 2 7 3l10 6q1.6 1 0 2L7 17q-2 1-2-.8z"/></svg>}</span>
+                  {playing ? "Pause film" : "Play film"}
+                </button>
+              )}
+              {i === last && (
+                <>
+                  <ol className="flight-plan">
+                    <li>Add Bodi to Chrome.</li>
+                    <li>Calibrate Vision in a new tab.</li>
+                    <li>Scan the QR code to link your phone.</li>
+                  </ol>
+                  <FilmLinks place="end" />
+                  <div className="policies"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></div>
+                </>
+              )}
             </div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">01 · TEXT IT</p>
-            <h2><TypeCue>Text Bodi,</TypeCue><TypeCue><em>like a friend.</em></TypeCue></h2>
-            <p>No app to open. Text Bodi what you need to get done, from anywhere, in your own words.</p>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-agent">
-          <div className="reel-art agent-art" aria-hidden="true">
-            <div className="agent-window">
-              <div className="agent-tabs">
-                <span className="v2-r1">Bio notes</span><span className="v2-r2">Quizlet · Cell respiration</span><span className="v2-r3">Bodi 45:00</span>
-              </div>
-              <div className="agent-page">
-                <div className="agent-outline v2-r2"><b>Plan</b><i /><i /><i /></div>
-                <div className="agent-timer v2-r3">45:00</div>
-              </div>
-            </div>
-            <ul className="agent-log">
-              <li className="v2-r1"><b>✓</b> Opened “Bio notes” doc</li>
-              <li className="v2-r2"><b>✓</b> Opened Quizlet: cell respiration</li>
-              <li className="v2-r3"><b>✓</b> Started a 45 min focus timer</li>
-              <li className="v2-r4"><b>✓</b> Blocked youtube.com, tiktok.com</li>
-            </ul>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">02 · THE AGENT</p>
-            <h2><TypeCue>It sets up</TypeCue><TypeCue><em>your laptop.</em></TypeCue></h2>
-            <p>Bodi’s agent works inside Chrome. From one text it opens the right tabs, writes a plan, starts the timer and blocks what would distract you, before you even sit down.</p>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-motion v2-left-art">
-          <div className="reel-art motion-art" aria-hidden="true">
-            <div className="motion-cam">
-              <span className="motion-live">● On-device</span>
-              <div className="motion-head"><i className="eye" /><i className="eye" /><span className="motion-axis" /></div>
-              <div className="motion-gaze" />
-              <div className="motion-phone v2-r3"><span>Phone · 92%</span></div>
-            </div>
-            <ul className="motion-chips">
-              <li className="ok">Head · on screen</li>
-              <li className="ok">Eyes · on task</li>
-              <li className="warn v2-r3">Phone · in hand</li>
-            </ul>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">03 · MOTION TRACKING</p>
-            <h2><TypeCue>It sees when</TypeCue><TypeCue><em>you pick up</em></TypeCue><TypeCue><em>your phone.</em></TypeCue></h2>
-            <p>After a 15-second calibration, Bodi Vision tracks your head angle, your gaze and a phone in your hand. It all runs on your laptop, and video never leaves it.</p>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-block">
-          <div className="reel-art block-art" aria-hidden="true">
-            <div className="block-card ok"><small>youtube.com</small><strong>The Krebs cycle, explained</strong><span>✓ On task · matches “bio revision”</span></div>
-            <div className="block-card bad v2-r2"><small>youtube.com/shorts</small><strong>you won’t believe this…</strong><span>✕ Blocked · off task</span></div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">04 · SMART BLOCKING</p>
-            <h2><TypeCue>Blocks only</TypeCue><TypeCue><em>what’s off-task.</em></TypeCue></h2>
-            <p>Bodi judges the page, not just the site. A lecture on YouTube stays open; Shorts don’t. Choose a gentle nudge or a hard block.</p>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-phone reel-reply v2-left-art">
-          <div className="reel-art phone-art" aria-hidden="true">
-            <div className="phone-device">
-              <div className="phone-camera" />
-              <div className="phone-contact">{mark} Bodi</div>
-              <div className="phone-message received v2-r1">Phone down? 18 min left on bio revision.</div>
-              <div className="phone-message sent v2-r2">ok ok</div>
-              <div className="phone-message received v2-r3">Nice. Your notes are back up where you left off.</div>
-            </div>
-          </div>
-          <div className="reel-copy">
-            <p className="reel-overline">05 · IT TEXTS YOU BACK</p>
-            <h2><TypeCue>And texts you</TypeCue><TypeCue><em>when you slip.</em></TypeCue></h2>
-            <p>Drift for too long and Bodi texts you with how much time is left. Reply like you would to a friend, and it fixes your setup.</p>
-          </div>
-        </article>
-
-        <article className="reel-shot reel-end">
-          <div className="reel-copy">
-            <h2><TypeCue>Set up in</TypeCue><TypeCue><em>five minutes.</em></TypeCue></h2>
-            <ol className="v2-steps">
-              <li><b>1</b>Add to Chrome</li><li><b>2</b>Calibrate Vision</li><li><b>3</b>Connect your phone</li><li><b>4</b>Lock in</li>
-            </ol>
-            <p className="store-note"><span>Coming soon</span>Bodi will be on the Chrome Web Store shortly, for a one‑click install.</p>
-            <div className="reel-end-links">
-              <FilmLinks place="end" />
-            </div>
-            <span className="reel-legal"><Link className="reel-privacy" href="/privacy">Privacy</Link><Link className="reel-privacy" href="/terms">Terms</Link></span>
-          </div>
-        </article>
-
-        <div className="reel-controls">
-          <button type="button" className="reel-scroll" onClick={() => {
-            const stage = film.current?.querySelector<HTMLElement>(".reel-stage");
-            goToChapter(Math.min(chapters.length - 1, Number(stage?.dataset.chapter ?? 0) + 1));
-          }}>Next <Arrow direction="down" /></button>
-          <a className="reel-replay" href="#top">Replay film <Arrow direction="left" /></a>
-          <span className="reel-current">{chapters[0]}</span>
-          <div className="reel-track" aria-hidden="true"><span /></div>
-        </div>
+          </article>
+        ))}
+        <footer className="flight-controls">
+          <button type="button" className="next-shot" onClick={() => playing || paused ? toggleFilm() : go(end ? 0 : active + 1)}>
+            <span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={playing ? "M9 6v12M15 6v12" : paused ? "M7 4L19 12 7 20Z" : end ? "M12 20V4m-6 6 6-6 6 6" : "M12 4v16m-6-6 6 6 6-6"}/>
+              </svg>
+            </span>
+            {playing ? "Pause film" : paused ? "Resume film" : end ? "Replay" : active === 0 ? "Scroll to explore" : "Next"}
+          </button>
+          <nav aria-label="Chapters" className="chapters">
+            <span>0{active + 1}</span>
+            {shots.map((s, i) => (
+              <button type="button" key={s.name} aria-label={`Scene ${i + 1} · ${s.name}`} aria-current={active === i ? "step" : undefined} onClick={() => go(i)} title={s.name} />
+            ))}
+            <span>0{shots.length}</span>
+          </nav>
+          <Sound />
+        </footer>
       </div>
-      <noscript><style>{".reel,.reel-stage{height:auto!important;position:static!important;overflow:visible!important}.reel .reel-shot{position:relative!important;visibility:visible!important;--enter:1!important;--exit:0!important;--phase:1!important;min-height:max(660px,100svh)!important;background:var(--shot-bg)!important}.reel-backgrounds,.reel-controls{display:none!important}"}</style></noscript>
+      <noscript><style>{".orbit,.orbit-stage{height:auto!important;position:relative!important}.orbit .chapter{display:flex!important;position:relative!important;min-height:90svh;--read:1;--phase:0;--in:1;--out:0}.orbit .script{opacity:1!important}.orbit .flight-controls,.orbit .play,.orbit nav,.orbit .poster,.orbit .demo{display:none}.orbit .glacier{position:fixed}.orbit .orbit-header{position:fixed}"}</style></noscript>
     </main>
   );
 }

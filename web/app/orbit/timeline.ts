@@ -1,0 +1,164 @@
+import type { orbitScene } from "./scene";
+
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
+function ease(a: number, b: number, p: number) {
+  const v = clamp((p - a) / (b - a));
+  return v * v * (3 - 2 * v);
+}
+
+/** A single playhead drives camera, objects, copy and chapter controls in either direction. */
+export function timeline(root: HTMLElement, change: (i: number) => void, onPlay: (running: boolean) => void) {
+  const stage = root.querySelector<HTMLElement>(".orbit-stage")!;
+  const canvas = stage.querySelector("canvas")!;
+  const scenes = Array.from(root.querySelectorAll<HTMLElement>(".chapter"));
+  const end = scenes.length - 1;
+  const mobile = matchMedia("(max-aspect-ratio: 1/1)");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let world: ReturnType<typeof orbitScene>;
+  let current = -1, frame = 0, elapsed = 0, last = 0;
+  let position = 0, total = 0, playing = false, destroyed = false;
+  let x = 0, y = 0, mx = 0, my = 0;
+  let playbackY = 0, lastDraw = 0, lastScroll = window.scrollY, settle = 0;
+  let suspended = false;
+
+  function seek(p: number) {
+    const active = Math.round(p);
+    if (current !== active) {
+      current = active;
+      scenes.forEach((scene, i) => { scene.inert = i !== active; });
+      change(active);
+    }
+    stage.style.setProperty("--travel", (Math.sin(p * Math.PI / end)).toFixed(4));
+    stage.style.setProperty("--sky-x", (-4 * Math.sin(p * 1.06) * Math.sin(p * Math.PI / end)).toFixed(3) + "%");
+    stage.style.setProperty("--sky-turn", (-4 * Math.sin(p * 1.25) * Math.sin(p * Math.PI / end)).toFixed(3) + "deg");
+    for (let i = 0; i < scenes.length; i++) {
+      const s = scenes[i];
+      const local = p - i;
+      const show = Math.abs(local) < .81;
+      if (show !== s.hasAttribute("data-visible")) s.toggleAttribute("data-visible", show);
+      if (!show) continue;
+      const incoming = ease(-.79, -.055, local);
+      const outgoing = ease(.16, .81, local);
+      s.style.setProperty("--in", incoming.toFixed(4));
+      s.style.setProperty("--out", outgoing.toFixed(4));
+      s.style.setProperty("--phase", local.toFixed(4));
+      s.style.setProperty("--read", (ease(-.49, -.14, local) * (1 - ease(.18, .49, local))).toFixed(4));
+    }
+  }
+
+  function play(run: boolean) {
+    clearTimeout(settle);
+    playbackY = window.scrollY;
+    last = performance.now();
+    playing = run;
+    if (run) schedule();
+    onPlay(run);
+  }
+  function jump(i: number) {
+    play(false);
+    window.scrollTo({ top: total * i / end, behavior: reduced.matches ? "instant" : "smooth" });
+  }
+  // Never park between two captions when someone releases the wheel midway.
+  function scroll() {
+    schedule();
+    clearTimeout(settle);
+    const forward = window.scrollY > lastScroll;
+    lastScroll = window.scrollY;
+    if (playing || reduced.matches) return;
+    const phase = clamp(window.scrollY / total) * end;
+    if (Math.abs(phase - Math.round(phase)) < .33) return;
+    settle = window.setTimeout(() => jump(forward ? Math.ceil(phase) : Math.floor(phase)), 240);
+  }
+
+  function advance(now: number) {
+    frame = 0;
+    const dt = Math.min(.1, Math.max(0, (now - last) * .001));
+    last = now;
+    if (!reduced.matches) elapsed += dt;
+    if (playing) {
+      playbackY = Math.min(total, playbackY + dt * total / (end * 5.4));
+      window.scrollTo({ top: playbackY, behavior: "instant" });
+      if (window.scrollY >= total - 1) play(false);
+    }
+    const raw = clamp(window.scrollY / total) * end;
+    // A short hold at each mark gives each composition room to settle.
+    const target = Math.floor(raw) + ease(.095, .905, raw % 1);
+    const before = position;
+    if (reduced.matches) position = Math.round(target);
+    else position = Math.abs(target - before) < .0005 ? target : before + (target - before) * (1 - Math.exp(-10.5 * dt));
+    if (position !== before || current < 0) seek(position);
+    mx += (x - mx) * .07;
+    my += (y - my) * .07;
+    if (!suspended && (position !== before || reduced.matches || now - lastDraw >= 1000 / 32)) {
+      world?.draw(position, elapsed, mx, my, mobile.matches);
+      lastDraw = now;
+    }
+    if ((!reduced.matches && !suspended && world) || playing || position !== target && !reduced.matches) schedule();
+  }
+  function schedule() {
+    if (!frame && !document.hidden && !destroyed) frame = requestAnimationFrame(advance);
+  }
+  function resize() {
+    total = Math.max(1, root.offsetHeight - stage.offsetHeight);
+    schedule();
+  }
+  function move(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || reduced.matches) return;
+    x = event.clientX / innerWidth * 2 - 1;
+    y = 1 - event.clientY / innerHeight * 2;
+  }
+  function stop(event?: Event) {
+    if (event instanceof KeyboardEvent && !["ArrowDown", "ArrowUp", "PageUp", "PageDown", "Home", "End"].includes(event.key)) return;
+    if (playing) play(false);
+  }
+  function contextLost() {
+    suspended = true;
+    canvas.removeAttribute("data-ready");
+  }
+  function restore() {
+    suspended = false;
+    schedule();
+  }
+  function mode() {
+    stop();
+    x = y = mx = my = 0;
+    resize();
+  }
+  function visibility() {
+    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; }
+    else { last = performance.now(); schedule(); }
+  }
+  resize();
+  const interrupt = ["wheel", "touchmove", "keydown"];
+  interrupt.forEach(name => window.addEventListener(name, stop, { passive: true }));
+  window.addEventListener("pointermove", move, { passive: true });
+  window.addEventListener("scroll", scroll, { passive: true });
+  canvas.addEventListener("webglcontextlost", contextLost);
+  canvas.addEventListener("webglcontextrestored", restore);
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", visibility);
+  reduced.addEventListener("change", mode);
+  import("./scene").then(({ orbitScene }) => {
+    if (destroyed) return;
+    world = orbitScene(canvas);
+    schedule();
+  }).catch(() => { /* The static renders and native scroll remain available. */ });
+  return {
+    jump,
+    play,
+    destroy() {
+      destroyed = true;
+      cancelAnimationFrame(frame);
+      interrupt.forEach(name => window.removeEventListener(name, stop));
+      window.removeEventListener("pointermove", move);
+      clearTimeout(settle);
+      window.removeEventListener("scroll", scroll);
+      canvas.removeEventListener("webglcontextlost", contextLost);
+      canvas.removeEventListener("webglcontextrestored", restore);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", visibility);
+      reduced.removeEventListener("change", mode);
+      world?.dispose();
+    },
+  };
+}
