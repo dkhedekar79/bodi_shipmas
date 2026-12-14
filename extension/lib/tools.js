@@ -3,6 +3,7 @@
 // this is where things actually happen. Each tool returns { ok, summary?, ...data } for the model.
 import { matches, domainOf } from "./context.js";
 import * as cdp from "./cdp.js";
+import { research, previewPage } from "./research.js";
 
 const local = chrome.storage.local;
 const get = async (k) => (await local.get(k))[k];
@@ -333,6 +334,14 @@ export function makeTools(deps) {
       const make = SEARCH[site] || SEARCH.google;
       const t = await chrome.tabs.create({ url: make(encodeURIComponent(String(query).slice(0, 300))), active: !background });
       return { ok: true, tabId: t.id, summary: `Searched ${site && site !== "google" ? site + " " : ""}for “${query}”.` };
+    },
+
+    // Look-ups that never leave a tab behind: research reads a results list, preview_page one page.
+    async research({ query }) { return research(query); },
+
+    async preview_page({ url }) {
+      const u = webUrl(url); if (!u) return { ok: false, error: "not a web address" };
+      return previewPage(u);
     },
 
     async new_document({ kind, background }) {

@@ -5,6 +5,7 @@ import { rulePlan } from "./planner";
 
 export const MAX_AGENT_STEPS = 30;          // tool calls executed per request, all turns together
 export const MAX_ACTIONS_PER_TURN = 6;
+export const MAX_REPLY_CHARS = 900;          // room for a few links, one per line
 
 export interface AgentAction { id: string; name: string; args: Record<string, unknown>; confirm: boolean; rejected?: string; }
 export interface AgentStep { id: string; name: string; args: Record<string, unknown>; result: unknown; }
@@ -21,6 +22,8 @@ const tabIds = S("array", "Tab ids from list_tabs", { items: { type: "integer" }
 const background = S("boolean", "Open without switching to the new tab");
 const pageTab = S("integer", "Tab id from a tool result; omit for the tab the user is looking at");
 const COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"];
+/** Models sometimes name the search words q, search, text or keywords instead of query. */
+const searchWords = (a: Record<string, unknown>) => [a.query, a.q, a.search, a.search_query, a.text, a.keywords].find((v) => typeof v === "string" && v.trim()) ?? "";
 const SEARCH_SITES = ["google", "youtube", "scholar", "wikipedia", "maps", "images", "news", "github", "stackoverflow", "amazon"];
 /** Things new_document can create, each opened via its official ".new" shortcut or create URL. */
 export const DOC_KINDS = ["doc", "sheet", "slides", "form", "drawing", "site", "keep", "event", "meeting", "word", "excel", "powerpoint", "notion", "figma", "figjam", "canva", "repo", "gist", "codepen", "replit"];
@@ -44,7 +47,9 @@ export const TOOLS: ToolDef[] = [
   { name: "open_blank_tab", description: "Open a blank Chrome tab when the user requests a new tab without a destination.", parameters: obj({ background }) },
   { name: "get_focus_status", description: "Get the user's current Bodi focus session: task, status, minutes left, block and allow lists.", parameters: obj() },
   { name: "open_url", description: "Open a web page in a new tab.", parameters: obj({ url: S("string", "Full https:// URL"), background }, ["url"]) },
-  { name: "web_search", description: "Search the web and open the results in a new tab. Only for looking information up: never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }), background }, ["query"]) },
+  { name: "research", description: "Look something up without showing the user a search page: runs a web search in a hidden tab and returns the results (title, url, snippet) for YOU to read. Use this first whenever the user wants you to find, recommend or pick resources, sites, papers or answers. Write focused queries yourself (exam/subject names, 'official', 'past papers pdf'), not the user's sentence. Then choose the best results and open them with open_workspace.", parameters: obj({ query: S("string", "Focused search words you wrote") }, ["query"]) },
+  { name: "preview_page", description: "Check a page before opening it for the user: loads it in a hidden tab and returns its title, description, text, links and how many PDF links it has, then closes it. Use it to confirm a result really has what the user wants (e.g. downloadable past papers, not a paywall or a forum).", parameters: obj({ url: S("string", "https:// URL from research results") }, ["url"]) },
+  { name: "web_search", description: "Open a search results page in a new tab for the user to browse. Only when the user asks to see a search, or for YouTube/maps/shopping searches you will then work inside. To find and choose things yourself use research instead. Never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }), background }, ["query"]) },
   { name: "new_document", description: `Create something new and open it in a new tab. Use this whenever the user wants to make, start or open a new file, deck, sheet, note, design, meeting or project. ${DOC_GUIDE}.`, parameters: obj({ kind: S("string", "What to create", { enum: DOC_KINDS }), background }, ["kind"]) },
   { name: "open_workspace", description: "Set up a work area in one go: opens new documents, web pages and searches as tabs and puts them all in one named, coloured tab group. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Things to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }), background }, ["title"]) },
   { name: "compose_email", description: "Open a new Gmail draft, pre-filled. The user reviews and presses Send themselves.", parameters: obj({ to: S("string", "Email address(es), comma separated"), subject: S("string", "Subject"), body: S("string", "Email text") }) },
@@ -168,8 +173,13 @@ export function validateToolArgs(name: string, raw: unknown): Record<string, unk
     }
     case "open_blank_tab": return { background: a.background === true };
     case "open_url": { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { url, background: a.background === true }; }
+    case "research": {
+      const query = clean(searchWords(a), 200); if (!query) throw "query required";
+      return { query };
+    }
+    case "preview_page": { const url = safeUrl(a.url); if (!url) throw "url must be an http(s) web address"; return { url }; }
     case "web_search": {
-      const query = clean(a.query, 300); if (!query) throw "query required";
+      const query = clean(searchWords(a), 300); if (!query) throw "query required";
       const site = SEARCH_SITES.includes(String(a.site)) ? String(a.site) : "google";
       return { query, site, ...(a.background === true && { background: true }) };
     }
@@ -304,7 +314,7 @@ export function resultText(r: unknown, max = 1500): string {
 }
 
 /** Look-ups and page navigation steps that don't belong in a recap of what was done. */
-export const QUIET_TOOLS = /^(get_|list_|read_|inspect_|scroll_|take_screenshot$|wait$)/;
+export const QUIET_TOOLS = /^(get_|list_|read_|inspect_|scroll_|take_screenshot$|wait$|research$|preview_page$)/;
 /** Page interactions that can legitimately repeat with the same arguments (scrolling, Enter, back). */
 export const REPEATABLE_TOOLS = /^(get_|list_|read_|inspect_|scroll_page|take_screenshot|press_key|click_control|type_text|navigate_tab|wait|select_option)/;
 
@@ -389,15 +399,22 @@ export function workspaceFor(task: string) {
   return { documents, urls: urls.slice(0, 4), searches: searches.slice(0, 3), title: task.slice(0, 40) };
 }
 
-type Planned = { name: string; args: Record<string, unknown>; needsTabs?: (tabs: TabInfo[], current: TabInfo | null) => { name: string; args: Record<string, unknown> }[] };
+type PlannedAction = { name: string; args: Record<string, unknown> };
+type Planned = PlannedAction & {
+  needsTabs?: (tabs: TabInfo[], current: TabInfo | null) => PlannedAction[];
+  /** Runs this action first, then plans the follow-up from its result. */
+  then?: (result: unknown) => PlannedAction[];
+  /** The final reply, from this action's result, once nothing is left to do. */
+  answer?: (result: unknown) => string | null;
+};
 interface TabInfo { id: number; title?: string; host?: string; url?: string; audible?: boolean; active?: boolean; }
 
 const VERBS = "open|search|look|google|close|mute|unmute|block|unblock|allow|start|stop|group|pin|remind|bookmark|make|create|new|set|give|take|find|email|schedule|add|play|write|draft|put";
 function clauses(goal: string): string[] {
-  return goal.split(new RegExp(`\\s*(?:,|;|\\band then\\b|\\bthen\\b|\\band also\\b|\\balso\\b|\\band\\b(?=\\s+(?:${VERBS})\\b))\\s*`, "i")).map((c) => c.trim()).filter(Boolean);
+  return goal.split(new RegExp(`\\s*(?:,|;|\\band then\\b|\\bthen\\b|\\band also\\b|\\balso\\b|\\band\\b(?=\\s+(?:${VERBS})\\b)(?!\\s+open (?:them|it|those|these)\\b))\\s*`, "i")).map((c) => c.trim()).filter(Boolean);
 }
 
-const strip = (s: string) => s.replace(/^(?:please\s+|can you\s+|could you\s+|pls\s+|bodi,?\s+|hey bodi,?\s+|i want to\s+|i need to\s+|i wanna\s+|help me\s+)+/i, "").trim();
+const strip = (s: string) => s.replace(/^(?:please\s+|can you\s+|could you\s+|can u\s+|could u\s+|cn u\s+|pls\s+|bodi,?\s+|hey bodi,?\s+|i want to\s+|i need to\s+|i wanna\s+|help me\s+)+/i, "").trim();
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -418,6 +435,88 @@ export function parseWhen(t: string, now = new Date()): string | null {
   if (!m![3] && h < 8) h += 12; // "at 3" means the afternoon
   if (h > 23 || min > 59) return null;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:${pad(min)}`;
+}
+
+// ---------- finding things: look it up, then open the best results ----------
+const FIND_VERB = /^(?:i\s+)?(?:find|fidn|fnd|get|show|give|send|link|recommend|suggest|look for|search for|need|want)\b/;
+const FIND_WHAT = /\b(best|good|top|useful|decent|links?|resources?|sites?|websites?|past papers?|papers|notes|practice|revision|questions|courses?|tutorials?|guides?|materials?|places?)\b/;
+/** The user wants tabs opened, not just links back. */
+const WANTS_OPEN = /\b(open|pull (?:it |them |those )?up|launch|in (?:a )?(?:new )?tabs?|set (?:me |it )?up)\b/;
+const URL_IN_TEXT = /https?:\/\/\S+/;
+const NOT_RESEARCH = /\b(videos?|youtube|shorts|songs?|music|playlists?|my (?:notes|docs?|files?|emails?|drive|documents?|tabs?))\b/;
+const SEARCH_HOSTS = /(^|\.)(google|bing|duckduckgo|yahoo)\.|(^|\.)(youtube\.com|youtu\.be)$/;
+const SOCIAL_HOSTS = /(^|\.)(reddit\.com|quora\.com|thestudentroom\.co\.uk|facebook\.com|tiktok\.com|instagram\.com|x\.com|twitter\.com|pinterest\.com)$/;
+const OPENING_TOOLS = /^(open_url|open_workspace|new_window|click_control|navigate_tab|web_search|focus_tab)$/;
+const MAX_PICKS = 3;
+
+/** "find me the best past papers for X" and similar: the user wants sites chosen and opened, not a search page. */
+export function isFindRequest(goal: string): boolean {
+  const t = strip(goal.toLowerCase().replace(/[.!?]+$/, "").trim());
+  return FIND_VERB.test(t) && FIND_WHAT.test(t) && !NOT_RESEARCH.test(t);
+}
+
+export const wantsOpen = (goal: string) => WANTS_OPEN.test(goal.toLowerCase());
+
+/** The user's sentence without the asking: "can u find me the best past papers for X" → "best past papers X". */
+export function researchQuery(clause: string): string {
+  return strip(clause).replace(FIND_VERB, "").replace(/^\s*(?:me|us)\b/i, "")
+    .replace(/\b(?:the|some|a few|any|please|pls|links?|(?:and )?open (?:them|it)|in (?:a )?(?:new )?tabs?)\b/gi, " ")
+    .replace(/\b(?:do do|to (?:do|use|revise|practi[sc]e|study)|for(?: my| the| a)?)\b/gi, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+type Found = { title: string; url: string };
+const hostOfUrl = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+/** The best few results from research steps: one per site, search engines skipped, forums last. */
+export function bestResults(results: unknown[], max = MAX_PICKS): Found[] {
+  const all = results.flatMap((r) => {
+    const list = (r as { results?: unknown })?.results;
+    return Array.isArray(list) ? list : [];
+  }).flatMap((x) => {
+    const o = (x ?? {}) as { title?: unknown; url?: unknown };
+    const url = safeUrl(o.url);
+    return url && !SEARCH_HOSTS.test(hostOfUrl(url)) ? [{ title: String(o.title ?? "").slice(0, 120), url }] : [];
+  });
+  const seen = new Set<string>();
+  const unique = all.filter((x) => { const h = hostOfUrl(x.url); if (seen.has(h)) return false; seen.add(h); return true; });
+  const social = (x: Found) => SOCIAL_HOSTS.test(hostOfUrl(x.url));
+  return [...unique.filter((x) => !social(x)), ...unique.filter(social)].slice(0, max);
+}
+
+const groupTitle = (query: string) => (query.replace(/\b(best|good|top|useful|decent)\b/gi, "").replace(/\s+/g, " ").trim() || "Research").slice(0, 40);
+
+function openPicks(query: string, picks: Found[]): PlannedAction {
+  return { name: "open_workspace", args: { title: groupTitle(query), urls: picks.map((p) => p.url), color: "blue" } };
+}
+
+const shortTitle = (t: string) => (t.replace(/^PDF\s+/i, "").split(/\s+[|·–-]\s+/)[0].trim() || "Link").slice(0, 70);
+/** One line per link, so texts and the chat show them cleanly. */
+export function linkLines(picks: Found[]): string {
+  return picks.map((p) => `• ${shortTitle(p.title)}: ${p.url}`).join("\n");
+}
+function linksReply(query: string, picks: Found[]): string {
+  return `Here are good places for ${groupTitle(query)}:\n${linkLines(picks)}\nWant me to open them?`.slice(0, MAX_REPLY_CHARS);
+}
+
+const lookedUp = (steps: AgentStep[]) => steps.filter((s) => s.name === "research" && (s.result as { ok?: boolean } | null)?.ok !== false);
+
+/**
+ * Safety net for model turns on a find request that looked things up. If the user asked for tabs and
+ * none were opened, open the best results. Otherwise make sure the reply actually carries links.
+ */
+export function finishFind(goal: string, steps: AgentStep[], reply: string): { action: PlannedAction } | { reply: string } | null {
+  if (!isFindRequest(goal)) return null;
+  const looked = lookedUp(steps);
+  const picks = bestResults(looked.map((s) => s.result));
+  if (!picks.length) return null;
+  if (wantsOpen(goal)) {
+    const opened = steps.some((s) => OPENING_TOOLS.test(s.name) && (s.result as { ok?: boolean } | null)?.ok !== false);
+    return opened ? null : { action: openPicks(String(looked[0].args.query ?? goal), picks) };
+  }
+  if (URL_IN_TEXT.test(reply)) return null;
+  const lead = reply.trim() || "Here are some good places to start:";
+  return { reply: `${lead}\n${linkLines(picks)}`.slice(0, MAX_REPLY_CHARS) };
 }
 
 function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] {
@@ -443,6 +542,24 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
     for (const d of FOCUS_BLOCKS) if (!(d === "youtube.com" && ws.searches.some((x) => x.site === "youtube"))) out.push({ name: "block_site", args: { domain: d } });
     if (p.ok && Array.isArray(p.command.payload.outline)) out.push({ name: "set_outline", args: { items: p.command.payload.outline } });
     return out;
+  }
+  // Find and choose things: look them up, then open the best few (a plain search if nothing came back).
+  // Links back by default; tabs only when the user asks for them.
+  if (isFindRequest(c)) {
+    const query = researchQuery(c);
+    const open = wantsOpen(c);
+    if (query) return [{
+      name: "research", args: { query },
+      then: (result) => {
+        const picks = bestResults([result]);
+        if (!picks.length) return [{ name: "web_search", args: { query, site: "google" } }];
+        return open ? [openPicks(query, picks)] : [];
+      },
+      answer: (result) => {
+        const picks = bestResults([result]);
+        return picks.length && !open ? linksReply(query, picks) : null;
+      },
+    }];
   }
   // Email
   if ((m = /^(?:write|draft|send|compose|start|new)?\s*(?:an?\s+)?(?:e-?mail|mail)\b\s*(?:to\s+)?([^\s]+@[^\s]+)?\s*(?:about|re|regarding|saying|that)?\s*(.*)$/.exec(t)) || (m = /^email\s+([^\s]+@[^\s]+|\w+)\s*(?:about|re|regarding|saying|that)?\s*(.*)$/.exec(t))) {
@@ -550,8 +667,13 @@ export function ruleAgentTurn(goal: string, steps: AgentStep[], ctxTask?: string
   const curStep = [...steps].reverse().find((s) => s.name === "get_current_tab");
   const tabs = ((tabsStep?.result as { tabs?: TabInfo[] })?.tabs) || [];
   const cur = ((curStep?.result as { tab?: TabInfo })?.tab) || null;
-  const next: { name: string; args: Record<string, unknown> }[] = [];
+  const next: PlannedAction[] = [];
   for (const p of planned) {
+    if (p.then) {
+      const ran = [...steps].reverse().find((s) => key(s.name, s.args) === key(p.name, p.args));
+      next.push(...(ran ? p.then(ran.result) : [{ name: p.name, args: p.args }]));
+      continue;
+    }
     if (p.needsTabs) {
       const lookupDone = p.name === "list_tabs" ? !!tabsStep : !!curStep;
       if (!lookupDone) { next.push({ name: p.name, args: p.args }); continue; }
@@ -567,6 +689,12 @@ export function ruleAgentTurn(goal: string, steps: AgentStep[], ctxTask?: string
     }
     if (planned[0].name === "get_current_tab" && cur) return { done: true, reply: `You’re on ${label(cur)}.` };
   }
+  const answers = planned.flatMap((p) => {
+    const ran = p.answer && [...steps].reverse().find((s) => key(s.name, s.args) === key(p.name, p.args));
+    const text = ran ? p.answer!(ran.result) : null;
+    return text ? [text] : [];
+  });
+  if (!todo.length && answers.length) return { done: true, reply: [summarise(steps), ...answers].filter((x) => x !== "Nothing needed changing.").join("\n").slice(0, MAX_REPLY_CHARS) };
   if (!todo.length || steps.length >= MAX_AGENT_STEPS) return { done: true, reply: summarise(steps) };
   const lookups = todo.filter((a) => a.name === "list_tabs" || a.name === "get_current_tab");
   const batch = (lookups.length ? lookups : todo).slice(0, MAX_ACTIONS_PER_TURN);

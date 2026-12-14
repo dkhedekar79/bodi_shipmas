@@ -262,7 +262,10 @@
 .chat-head strong { display: block; font-size: 15px; }
 .chat-head span { color: var(--mut); font-size: 12.5px; }
 .chat-log { overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
-.msg { max-width: 86%; padding: 10px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; animation: rise .25s var(--motion-ease); }
+.msg { max-width: 86%; padding: 10px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; animation: rise .25s var(--motion-ease); }
+.msg-link { color: var(--accent); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px; transition: background-color var(--duration-fast, 150ms) ease; }
+.msg-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.msg-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
 .msg.bodi { align-self: flex-start; background: var(--soft); color: var(--ink); border-bottom-left-radius: 6px; }
 .msg.sys { align-self: center; background: transparent; color: var(--mut); font-size: 12.5px; padding: 2px 8px; }

@@ -6,6 +6,7 @@ import { AppShell, DeviceChips, Spinner } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
 import StartForm from "../start-form";
+import MessageText from "./message-text";
 
 export default function LockIn() {
   const { me, live, offline, reload } = useLive(2000);
@@ -222,7 +223,7 @@ function Chat({ live }: { live: Live }) {
       </div>
       <div className="chat-log" ref={logRef} aria-live="polite">
         {!shown.length && <p className="msg bodi">Hi! Ask me a quick question, or to open something: “open my biology notes”, “find a video on enzymes”.</p>}
-        {shown.map((m) => <p key={m.id} className={`msg ${m.from}`}>{m.text}</p>)}
+        {shown.map((m) => <p key={m.id} className={`msg ${m.from}`}>{m.from === "bodi" ? <MessageText text={m.text} /> : m.text}</p>)}
         {(waiting || sending) && <span className="typing" aria-label="Bodi is working"><i /><i /><i /></span>}
       </div>
       {!shown.length && online && <div className="chat-suggest">{suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)}>{s}</button>)}</div>}
