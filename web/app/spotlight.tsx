@@ -1,5 +1,7 @@
 "use client";
 
+import Sound from "./sound";
+import { Brand } from "./brand";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FilmLinks } from "./auth-links";
@@ -16,45 +18,6 @@ const shots = [
   { name: "Smart blocking", title: <>Block distractions, <em>keep useful tabs.</em></>, text: "Bodi checks each page against your task. If you’re studying biology, it keeps your YouTube lesson open and blocks Shorts.", art: <Blocking /> },
   { name: "Setup", title: <>Ready to <br/><em>lock in?</em></>, text: "" },
 ];
-
-function Sound() {
-  const audio = useRef<AudioContext | null>(null);
-  const [on, setOn] = useState(false);
-  useEffect(() => () => { void audio.current?.close(); }, []);
-  function toggle() {
-    if (audio.current) {
-      void audio.current.close();
-      audio.current = null;
-      setOn(false);
-      return;
-    }
-    const ctx = new AudioContext();
-    audio.current = ctx;
-    const gain = ctx.createGain();
-    gain.connect(ctx.destination);
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(.055, ctx.currentTime + 1.4);
-    [110, 164.81, 220.35, 277.18, 329.63, 493.88, 659.25].forEach((hz, i) => {
-      const osc = ctx.createOscillator(), voice = ctx.createGain(), swell = ctx.createOscillator(), depth = ctx.createGain();
-      osc.frequency.value = hz;
-      voice.gain.value = .46 / (1 + i * .43);
-      swell.frequency.value = .038 + i * .011;
-      depth.gain.value = voice.gain.value * .94;
-      swell.connect(depth).connect(voice.gain);
-      osc.connect(voice).connect(gain);
-      swell.start();
-      osc.start();
-    });
-    void ctx.resume();
-    setOn(true);
-  }
-  return (
-    <button type="button" className="sound" aria-pressed={on} onClick={toggle}>
-      <span className="wave" aria-hidden="true">{[5, 12, 20, 10, 16, 8, 4].map(h => <i key={h} style={{height:h}} />)}</span>
-      Sound {on ? "on" : "off"}
-    </button>
-  );
-}
 
 export default function Spotlight() {
   const film = useRef<HTMLElement>(null);
@@ -89,13 +52,7 @@ export default function Spotlight() {
         <canvas className="flyer" aria-hidden="true" />
         <header className="orbit-header">
           <button type="button" onClick={() => go(0)} className="orbit-logo" aria-label="Bodi home">
-            <svg viewBox="0 0 44 40" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">
-              <path d="M5 23v-2a17 17 0 0 1 34 0v2" strokeWidth="3.6"/>
-              <path d="M6 20v8M38 20v8" strokeWidth="9"/>
-              <path d="M17.7 19v6.5m8.6-6.5v6.5" strokeWidth="4.4"/>
-              <path d="m19 31 3-1.8 3 1.8-3 1.5Z" fill="currentColor" strokeLinejoin="round"/>
-            </svg>
-            bodi
+            <Brand />
           </button>
           <nav aria-label="Film navigation">
             {["Overview", "How it works", "Setup"].map((name, i) => (

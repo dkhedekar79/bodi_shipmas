@@ -18,12 +18,22 @@ export interface Stats {
 
 // One copy of "who you are + your live session" for the whole tab, shared by every app page. Switching
 // pages shows the last copy straight away and refreshes it, instead of a spinner until two requests return.
-interface Shared { me: Me | null; live: Live | null; }
+interface Shared { me: Me | null; live: Live | null; queuedAt?: number; }
 const EMPTY: Shared = { me: null, live: null };
 let shared: Shared = EMPTY;
 const sharedSubs = new Set<() => void>();
 function setShared(next: Shared) { shared = next; sharedSubs.forEach((f) => f()); }
 function watchShared(cb: () => void) { sharedSubs.add(cb); return () => { sharedSubs.delete(cb); }; }
+
+// The extension accepts a launch command before its timer actually starts.
+// Keep that state across client-side navigation from Home to Focus.
+export function markLaunchQueued() {
+  if (shared.live?.session.status === "active" || shared.live?.session.status === "break") return;
+  setShared({ ...shared, queuedAt: Date.now() });
+}
+export function useLaunchTime() {
+  return useSyncExternalStore(watchShared, () => shared.queuedAt, () => undefined);
+}
 
 /** No workspace in this browser (or it was deleted): start one in onboarding. */
 export function noWorkspace() {
@@ -44,7 +54,9 @@ export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
   const load = useCallback(async () => {
     try {
       const r = await api<{ user: Me } & Live>("/api/me");
-      setShared({ me: r.user, live: { session: r.session, events: r.events, connections: r.connections } });
+      const running = r.session.status === "active" || r.session.status === "break";
+      const queuedAt = !running && shared.me?.id === r.user.id ? shared.queuedAt : undefined;
+      setShared({ queuedAt, me: r.user, live: { session: r.session, events: r.events, connections: r.connections } });
       setOffline(false); setMissing(false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {

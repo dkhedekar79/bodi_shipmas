@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "../site-chrome";
 import { QRCodeCanvas } from "qrcode.react";
 import { useState, useSyncExternalStore } from "react";
 
@@ -31,10 +32,10 @@ export default function PhoneSetup({ numbers }: { numbers: { messages: string | 
   const channelName = channel === "whatsapp" ? "WhatsApp" : "iMessage";
   const available = code && (messages || whatsapp);
   return (
-    <main className="mx-auto max-w-lg px-5 py-12 sm:py-20">
+    <main className="phone-connect">
       <div className="card space-y-5">
         <div className="space-y-2">
-          <p className="font-serif text-accent">Bodi</p>
+          <Wordmark />
           <h1 className="text-3xl">{channel ? `Connect with ${channelName}` : "Connect your phone"}</h1>
           {available && <p className="text-sm text-ink2">Send this connect message to link your Bodi session. You’ll get replies and focus reminders here. Send STOP any time to disconnect.</p>}
         </div>

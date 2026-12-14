@@ -51,7 +51,7 @@ export function Blocking() {
       </div>
       <div className="shorts">
         <div className="url">youtube.com/shorts</div>
-        <Avatar /><strong>Shorts blocked</strong><small>Back to work ↗</small>
+        <Avatar /><strong>Shorts blocked</strong><small>Back to work <span className="arrow-icon arrow-up" aria-hidden="true" /></small>
       </div>
     </div>
   );

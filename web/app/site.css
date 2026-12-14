@@ -153,3 +153,23 @@
 .policy-toc ol { display: grid; gap: 4px 18px; font-size: 14px; }
 @media (min-width: 640px) { .policy-toc ol { grid-template-columns: 1fr 1fr; } }
 .header-start { border-color: transparent; background: var(--color-accent); color: #fff; }
+
+/* Reference pages use the same night sky and wordmark as the film. */
+.wordmark svg { width:36px; }
+body:has(.policy,.phone-connect) {
+  --foreground:#f6faff; --line:#ffffff29; --line-strong:#ffffff50;
+  --color-ink2:#cedbea; --color-accent:#b6e4ff; --color-mut:#a3bad5; --accent:#b6e4ff;
+  --surface:#0a1627;
+  background:linear-gradient(#030713ab,#030713f5),url(/orbit/glacier.webp) center/cover fixed #020510;
+  color:var(--foreground);
+}
+body:has(.policy) .site-header { background:#020815bf; }
+.policy .policy-body section { padding:26px 0; border-radius:0; border:0; border-top:1px solid var(--line); background:none; }
+.policy .text-ink2,.phone-connect .text-ink2,.site-footer { color:var(--color-ink2); }
+.phone-connect { min-height:100svh; display:grid; align-items:center; padding:32px 6vw; }
+.phone-connect .card { max-width:490px; margin:auto; background:transparent; border:0; padding:0; }
+.phone-connect .wordmark { margin-bottom:28px; }
+.phone-connect .input { background:#081522; color:white; }
+.phone-connect .btn-ghost { color:white; border-radius:50px; }
+.phone-connect .btn-primary,.phone-connect .btn-ghost:hover,.site-header .header-action { color:#081222; background:white; border-radius:50px; }
+.phone-connect .text-mint { color:#8deed2; }

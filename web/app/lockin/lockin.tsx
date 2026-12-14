@@ -1,28 +1,49 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { usePlans } from "../planner/plans";
+import { useEffect, useState } from "react";
 import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
-import { chromeOnline, clock, controls, minutesLabel, useLive, useNow, type Live } from "../app-client";
+import { chromeOnline, clock, controls, minutesLabel, useLaunchTime, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
+import Sound from "../sound";
 import StartForm from "../start-form";
-import MessageText from "./message-text";
+import Chat from "../chat";
 
 export default function LockIn() {
+  const [quiet, setQuiet] = useState(false);
+  const [tool, setTool] = useState<"chat" | "activity" | null>(null);
   const { me, live, offline, reload } = useLive(2000);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setTool(null); setQuiet(false); }
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
   if (!me || !live) return <AppShell me={me} active="lockin"><PageSkeleton kind="lockin" label="Getting your session" /></AppShell>;
   const status = live.session.status;
   const running = status === "active" || status === "break";
   return (
     <AppShell me={me} active="lockin">
       {offline && <p className="offline-note" role="status">Can’t reach Bodi right now. Retrying…</p>}
-      <div className="lock">
-        <div className="lock-main">
-          {running ? <Timer live={live} reload={reload} /> : <StartPanel live={live} reload={reload} />}
-          {running && <SessionPanel live={live} />}
+      <div className="lock" data-quiet={quiet && running}>
+        {running ? <Timer live={live} reload={reload} /> : <StartPanel owner={me.id} live={live} reload={reload} />}
+        <div className="tools">
+          <button aria-expanded={tool === "chat"} onClick={() => setTool(tool === "chat" ? null : "chat")}>
+            <Image src="/bodi/scene/reel-bodi.webp" width={44} height={44} alt="" /> Ask Bodi
+          </button>
+          {running && <button aria-expanded={tool === "activity"} onClick={() => setTool(tool === "activity" ? null : "activity")}>Activity</button>}
+          <Sound />
+          {running && <button aria-pressed={quiet} onClick={() => { setQuiet(!quiet); setTool(null); }}>
+            {quiet ? "Show controls" : "Hide controls"}
+          </button>}
         </div>
-        <div className="lock-side">
-          <Chat key={live.session.id} live={live} />
+        <div className="tool-pane" hidden={!tool || (!running && tool === "activity")}>
+          <button className="close-tool" aria-label="Close panel" onClick={() => setTool(null)}>×</button>
+          <div hidden={tool !== "chat"}><Chat key={live.session.id} live={live} /></div>
+          {tool === "activity" && running && <SessionPanel live={live} />}
         </div>
       </div>
     </AppShell>
@@ -61,12 +82,14 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
   const endsLabel = new Date(session.endsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   return (
     <section className="timer-card" aria-label="Focus timer">
-      <span className="status-pill" data-status={session.status}>{onBreak ? "☕ On a break" : "● Locked in"}</span>
+      <span className="status-pill" data-status={session.status}>{onBreak ? "On a break" : "In orbit · Focus"}</span>
       <h1>{session.task}</h1>
       <div className="timer-ring" data-status={session.status}>
         <svg viewBox="0 0 300 300" aria-hidden="true">
-          <circle className="track" cx="150" cy="150" r="140" fill="none" strokeWidth="10" />
-          <circle className="prog" cx="150" cy="150" r="140" fill="none" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+          <circle cx="150" cy="150" r="131" fill="none" stroke="#deefff80" strokeWidth="5" strokeDasharray="1 5.859" />
+          <circle className="track" cx="150" cy="150" r="140" fill="none" strokeWidth="2" />
+          <circle className="prog" cx="150" cy="150" r="140" fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+          <circle className="beacon" cx="290" cy="150" r="4.5" fill="white" transform={`rotate(${360 * pct} 150 150)`}/>
         </svg>
         <div className="ring-center" role="timer" aria-live="off">
           <strong>{clock(left)}</strong>
@@ -87,40 +110,50 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
         </button>
       </div>
       {err && <p className="note" role="alert">{err}</p>}
-      <p className="note">{chromeOnline(connections) ? "Chrome is keeping you on task." : "Tip: connect Chrome so Bodi can nudge you off distracting sites."}</p>
+      <p className="note">{chromeOnline(connections) ? "Chrome is keeping you on task." : <Link className="link" href="/devices">Connect Chrome for distraction blocking <span className="arrow-icon arrow-up" aria-hidden="true" /></Link>}</p>
     </section>
   );
 }
 
-function StartPanel({ live, reload }: { live: Live; reload: () => Promise<void> }) {
+function StartPanel({ owner, live, reload }: { owner: string; live: Live; reload: () => Promise<void> }) {
   const { session, connections } = live;
   const now = useNow();
   const justDone = session.status === "completed" && !!now && now - Date.parse(session.endsAt) < 30 * 60_000 && session.task !== "Getting started";
-  const [busy, setBusy] = useState(false);
+  const { plans, save } = usePlans(owner);
+  const selected = useSearchParams().get("plan");
+  const plan = plans.find(p => p.id === selected && p.task === session.task);
+  const next = plans.find(p => !p.done && p.id !== selected);
+  const [failed, setFailed] = useState(false);
+  const [again, setAgain] = useState(false);
+  const queued = useLaunchTime();
+  const pending = queued && now - queued < 45000;
+  const review = !pending && (justDone || plan);
   return (
     <section className="panel lock-start">
-      {justDone ? (
+      {review ? (
         <>
           <Image src="/bodi/mood/mood-celebrate-256.webp" width={120} height={120} alt="" />
-          <h1>Nice work. That’s {minutesLabel(session.duration)} done.</h1>
-          <p className="start-hint">Take a breather, then go again or start something new.</p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className="btn-main" disabled={busy} onClick={async () => { setBusy(true); try { await controls.start(connections, session.task, session.duration); await reload(); } finally { setBusy(false); } }}>
-              {busy ? "Starting…" : `Another ${session.duration} min on “${session.task.length > 28 ? session.task.slice(0, 28) + "…" : session.task}”`}
-            </button>
-            <Link className="btn-quiet" href="/dashboard">See your progress</Link>
+          <h1>{justDone ? `Nice work. That’s ${minutesLabel(session.duration)} done.` : "Session ended."}</h1>
+          <p className="start-hint">{session.task}</p>
+          <div className="recap">
+            {plan && !plan.done && <button className="btn-main" onClick={() => {
+              setFailed(!save(plans.map(p => p.id === plan.id ? { ...p, done:true } : p)));
+            }}>Mark task complete</button>}
+            {plan?.done && <span role="status">Task complete ✓</span>}
+            {next && <Link className="btn-quiet" href={`/dashboard?plan=${next.id}`}>Next task · {next.minutes} min</Link>}
+            <Link className="btn-quiet" href="/progress">See progress</Link>
           </div>
-          <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "6px 0" }} />
-          <h2 style={{ fontSize: 18 }}>Or start something new</h2>
+          {failed && <p role="alert">Couldn’t save to your planner. Check browser storage.</p>}
+          <button className="link" onClick={() => setAgain(!again)}>{again ? "Clear task" : "Use the same task again"}</button>
         </>
       ) : (
         <>
           <Image src="/bodi/mood/mood-focus-256.webp" width={120} height={120} alt="" />
           <h1>Ready to lock in?</h1>
-          <p className="start-hint">Pick one thing. Bodi keeps time and keeps you honest.</p>
+          <p className="start-hint">Choose one task and how long you want to focus.</p>
         </>
       )}
-      <StartForm conns={connections} onStarted={() => void reload()} idPrefix="lock" />
+      <StartForm key={String(again)} initial={again ? { task:session.task, minutes:session.duration } : undefined} conns={connections} onStarted={reload} idPrefix="lock" />
       <DeviceChips conns={connections} />
     </section>
   );
@@ -164,75 +197,4 @@ function friendly(e: PubEvent): string | null {
     case "agent_reply": return "Bodi finished a request";
     default: return null;
   }
-}
-
-// ---------- chat ----------
-interface Msg { id: string; from: "me" | "bodi" | "sys"; text: string; cmd?: string; at: number; }
-const newMsg = (from: Msg["from"], text: string): Msg => ({ id: crypto.randomUUID(), from, text, at: Date.now() });
-const SEND = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
-
-function Chat({ live }: { live: Live }) {
-  const key = `bodi.chat.${live.session.id}`;
-  // Mounted only in the browser (after the first data load), so storage is safe to read here.
-  const [msgs, setMsgs] = useState<Msg[]>(() => { try { return JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { return []; } });
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const logRef = useRef<HTMLDivElement>(null);
-  const now = useNow();
-  const online = chromeOnline(live.connections);
-  const task = live.session.status === "active" || live.session.status === "break" ? live.session.task : "";
-  // Bodi's replies (and failures) come from the live feed, matched to what we asked.
-  const shown = useMemo(() => {
-    const out: Msg[] = [];
-    for (const m of msgs) {
-      out.push(m);
-      if (m.from !== "me" || !m.cmd || msgs.some((r) => r.from !== "me" && r.cmd === m.cmd)) continue;
-      const reply = live.events.find((e) => e.type === "agent_reply" && e.data.commandId === m.cmd);
-      const failed = live.events.find((e) => e.type === "command_acked" && e.data.id === m.cmd && e.data.status === "failed");
-      if (reply) out.push({ id: reply.eventId, from: "bodi", text: String(reply.data.reply), cmd: m.cmd, at: Date.parse(reply.occurredAt) });
-      else if (failed) out.push({ id: failed.eventId, from: "sys", text: "Bodi couldn’t finish that one. Try rephrasing it.", cmd: m.cmd, at: Date.parse(failed.occurredAt) });
-      else if (now && now - m.at > 5 * 60_000) out.push({ id: `${m.cmd}-late`, from: "sys", text: "No answer from Chrome. Check it’s open and connected.", cmd: m.cmd, at: now });
-    }
-    return out;
-  }, [msgs, live.events, now]);
-  const waiting = shown.some((m) => m.from === "me" && m.cmd && !shown.some((r) => r.from !== "me" && r.cmd === m.cmd));
-  useEffect(() => { if (shown.length) sessionStorage.setItem(key, JSON.stringify(shown.slice(-60))); }, [key, shown]);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [shown.length, waiting]);
-
-  const send = async (raw: string) => {
-    const t = raw.replace(/\s+/g, " ").trim().slice(0, 500);
-    if (!t || sending) return;
-    const mine = newMsg("me", t);
-    setMsgs((m) => [...m, mine]); setText(""); setSending(true);
-    try {
-      const { id } = await controls.ask(task ? `${t} (I'm working on: ${task})` : t);
-      setMsgs((m) => m.map((x) => x.id === mine.id ? { ...x, cmd: id } : x));
-    } catch (e) {
-      const msg = e instanceof ApiError && e.status === 409 ? "Connect Chrome first so Bodi can do this for you." : e instanceof ApiError && e.status === 429 ? "That’s a lot of requests. Give it a minute." : "That didn’t send. Try again.";
-      setMsgs((m) => [...m, newMsg("sys", msg)]);
-    } finally { setSending(false); }
-  };
-  const suggestions = task
-    ? ["Open my notes for this", "Find a short video that explains this", "Close my distracting tabs", "Quiz me with one question"]
-    : ["Open my notes", "Find a study playlist on YouTube", "What should I work on first?"];
-  return (
-    <section className="panel chat" aria-label="Chat with Bodi">
-      <div className="chat-head">
-        <Image src="/bodi/mood/mood-watch-256.webp" width={38} height={38} alt="" />
-        <div><strong>Bodi</strong><span>{online ? "Can open sites and find things for you" : "Offline: connect Chrome to chat"}</span></div>
-      </div>
-      <div className="chat-log" ref={logRef} aria-live="polite">
-        {!shown.length && <p className="msg bodi">Hi! Ask me a quick question, or to open something: “open my biology notes”, “find a video on enzymes”.</p>}
-        {shown.map((m) => <p key={m.id} className={`msg ${m.from}`}>{m.from === "bodi" ? <MessageText text={m.text} /> : m.text}</p>)}
-        {(waiting || sending) && <span className="typing" aria-label="Bodi is working"><i /><i /><i /></span>}
-      </div>
-      {!shown.length && online && <div className="chat-suggest">{suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)}>{s}</button>)}</div>}
-      {!online && <p className="chat-off">Bodi works through Chrome. <Link className="link" href="/onboarding">Connect it</Link> to open sites and answer questions here.</p>}
-      <form className="chat-form" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-        <label className="sr-only" htmlFor="chat-input">Message Bodi</label>
-        <input id="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={online ? "Ask Bodi or tell it what to open" : "Connect Chrome to chat"} disabled={!online} maxLength={500} autoComplete="off" />
-        <button aria-label="Send" disabled={!online || sending || !text.trim()}>{SEND}</button>
-      </form>
-    </section>
-  );
 }

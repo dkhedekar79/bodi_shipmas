@@ -58,10 +58,11 @@ export function PersonalityForm({ saved, onSaved, continueLabel, extra }: FormPr
           <button key={p.id} type="button" role="radio" aria-checked={chosen?.id === p.id} className="persona-card" onClick={() => setDraft(p.text)}>
             <Image src={`/bodi/mood/mood-${p.mood}-256.webp`} width={56} height={56} alt="" />
             <strong>{p.name}</strong>
-            <span className="persona-sample">{p.sample}</span>
+
           </button>
         ))}
       </div>
+      {chosen && <p className="persona-sample" aria-live="polite">“{chosen.sample}”</p>}
       <div className="field">
         <label htmlFor="persona-text">{chosen ? "Or describe your own" : "Your own personality"}</label>
         <textarea id="persona-text" rows={3} maxLength={MAX} value={text} onChange={(e) => setDraft(e.target.value)}

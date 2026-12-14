@@ -1,9 +1,9 @@
 "use client";
-import Image from "next/image";
+import { Brand } from "../brand";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { askExtension, useExtensionInstalled, useLive, useNow } from "../app-client";
 import { api, ApiError, type Conns, type Status } from "../lib-client";
 import { MIN_EXTENSION_VERSION, isExtensionOutdated } from "../../lib/extension-version";
@@ -14,16 +14,19 @@ type Step = "welcome" | "personality" | "chrome" | "vision" | "phone" | "done";
 const ORDER: Step[] = ["welcome", "personality", "chrome", "vision", "phone", "done"];
 const STEPS: { id: Step; title: string; sub: string }[] = [
   { id: "welcome", title: "Welcome", sub: "What we'll set up" },
-  { id: "personality", title: "Bodi's personality", sub: "How Bodi talks to you" },
-  { id: "chrome", title: "Add to Chrome", sub: "Bodi's hands on your laptop" },
-  { id: "vision", title: "Calibrate Vision", sub: "15 seconds, on-device" },
-  { id: "phone", title: "Connect your phone", sub: "Text Bodi, get nudges" },
-  { id: "done", title: "You're ready", sub: "Lock in" },
+  { id: "personality", title: "Voice", sub: "How Bodi talks to you" },
+  { id: "chrome", title: "Chrome", sub: "Bodi's hands on your laptop" },
+  { id: "vision", title: "Vision", sub: "15 seconds, on-device" },
+  { id: "phone", title: "Phone", sub: "Text Bodi, get nudges" },
+  { id: "done", title: "Launch", sub: "Lock in" },
 ];
 const SKIPPED = "bodi.onboarding.skipped";
 
 export default function Onboarding() {
-  const { me, live, missing, reload } = useLive(2500, { allowMissing: true });
+  const { me, live, missing, offline, reload } = useLive(2500, { allowMissing: true });
+  const direct = useSearchParams().get("step");
+  const [launching, setLaunching] = useState(false);
+  const [failed, setFailed] = useState(false);
   const conns = live?.connections ?? null;
   const [chosen, setStep] = useState<Step | null>(null);
   const [skipped, setSkipped] = useState<Step[]>(() => {
@@ -39,6 +42,7 @@ export default function Onboarding() {
   // The first step is fixed once data arrives so it doesn't jump while the user reads it.
   const [first, setFirst] = useState<Step | null>(null);
   const start: Step | null = first ?? (missing ? "welcome" : !conns || !me ? null
+    : direct === "chrome" || direct === "phone" || direct === "vision" ? direct
     : !chromeDone && !me.onboarded ? "welcome" : !chromeDone ? "chrome" : !visionDone ? "vision" : !phoneDone ? "phone" : "done");
   if (start && !first) setFirst(start);
   const step = chosen ?? start;
@@ -61,32 +65,45 @@ export default function Onboarding() {
     return () => clearTimeout(t);
   }, [step, chromeDone, visionDone, phoneDone, next]);
 
+  useEffect(() => {
+    if (step) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step]);
+
   const finish = async () => {
-    await api("/api/me", { method: "PATCH", body: { onboarded: true } }).catch(() => undefined);
-    await reload(); // the dashboard reads this shared copy first, so it must already say onboarded
-    sessionStorage.removeItem(SKIPPED);
-    router.push("/dashboard");
+    if (launching || !me) return;
+    if (me.onboarded) { router.push(direct ? "/devices" : "/dashboard"); return; }
+    setFailed(false);
+    setLaunching(true);
+    try {
+      await Promise.all([
+        api("/api/me", { method: "PATCH", body: { onboarded: true } }),
+        new Promise(resolve => setTimeout(resolve, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1350)),
+      ]);
+      await reload();
+      sessionStorage.removeItem(SKIPPED);
+      router.push("/dashboard");
+    } catch { setLaunching(false); setFailed(true); }
   };
 
   return (
-    <div className="onb">
-      <div className="onb-top">
-        <Link className="app-brand" href="/" aria-label="Bodi home">
-          <Image src="/bodi/brand/brand-mark-small-256.webp" width={30} height={30} alt="" />
-          <span>bodi<i>.</i></span>
-        </Link>
+    <div className="onb" data-step={step} data-launching={launching}>
+      <div className="scenery" aria-hidden="true" />
+      {launching && <div className="launching" role="status">Liftoff.</div>}
+      <div className="onb-top" inert={launching}>
+        <Link className="app-brand" href="/" aria-label="Bodi home"><Brand /></Link>
         {missing ? <Link className="skip" href="/">Back to home</Link>
-          : me?.onboarded ? <Link className="skip" href="/dashboard">Back to dashboard</Link>
-          : <button type="button" className="skip" onClick={finish}>Finish later</button>}
+          : me?.onboarded ? <Link className="skip" href={direct ? "/devices" : "/dashboard"}>{direct ? "Back to devices" : "Back to dashboard"}</Link>
+          : me && <button type="button" className="skip" onClick={finish}>Finish later</button>}
       </div>
-      <div className="onb-wrap">
+      <main className="onb-wrap" inert={launching}>
+        {(failed || offline) && <p role="alert">Couldn’t reach Bodi. Check your connection and try again.</p>}
         <ol className="onb-rail" aria-label="Setup steps">
           {STEPS.map((s, i) => {
             const state = s.id === step ? "current" : done[s.id] ? "done" : "todo";
             return (
               <li key={s.id} data-state={state} aria-current={state === "current" ? "step" : undefined}>
                 <span>{done[s.id] && s.id !== step ? "✓" : skipped.includes(s.id) && s.id !== step ? "–" : i + 1}</span>
-                <button type="button" disabled={missing} onClick={() => setStep(s.id)} style={{ textAlign: "left" }}>{s.title}<small>{s.sub}</small></button>
+                <button type="button" disabled={!me} onClick={() => setStep(s.id)} style={{ textAlign: "left" }}>{s.title}<small>{s.sub}</small></button>
               </li>
             );
           })}
@@ -97,12 +114,12 @@ export default function Onboarding() {
             {step === "welcome" && <Welcome name={me.firstName} onNext={() => next("welcome")} />}
             {step === "personality" && <PersonalityStep saved={me.personality ?? ""} onSaved={reload} onNext={() => next("personality")} onSkip={() => { skip("personality"); next("personality"); }} />}
             {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
-            {step === "vision" && <VisionStep conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
+            {step === "vision" && <VisionStep onChrome={() => setStep("chrome")} conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
             {step === "phone" && <PhoneStep done={phoneDone} conns={conns} onNext={() => next("phone")} onSkip={() => { skip("phone"); next("phone"); }} />}
-            {step === "done" && <Done conns={conns} onFinish={finish} onFix={setStep} />}
+            {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? direct ? "Back to devices" : "Back to dashboard" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }
@@ -129,18 +146,12 @@ function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolea
     <>
       <div className="onb-hero">
         <div>
-          <p className="eyebrow">Welcome to Bodi</p>
-          <h1>{name ? `Hi ${name}, let’s get you locked in.` : "Let’s get you locked in."}</h1>
-          <p className="lede" style={{ marginTop: 10 }}>A few quick steps, about five minutes. No account needed: your sessions are saved in this browser. You can skip anything and come back later from the menu.</p>
+          <p className="eyebrow">Preflight · About 5 minutes</p>
+          <h1>{name ? `Welcome, ${name}.` : "Welcome aboard."}</h1>
+          <p className="lede">Choose how Bodi talks to you, then connect Chrome, Vision and your phone. Skip any of these and come back later.</p>
+          <p className="start-hint">No account needed. Your workspace is linked to this browser.</p>
         </div>
-        <Image src="/bodi/mood/mood-encourage.webp" width={340} height={340} alt="" priority />
       </div>
-      <ul className="onb-list">
-        <li><b>☺</b><div><strong>Pick Bodi’s personality</strong><span>Chill friend, hype coach, strict coach or your own words. Changes how Bodi sounds in texts and chat.</span></div></li>
-        <li><b>⌘</b><div><strong>Add Bodi to Chrome</strong><span>Opens the right tabs, runs your timer, blocks off-task pages and does things you ask.</span></div></li>
-        <li><b>◎</b><div><strong>Calibrate Bodi Vision</strong><span>Notices when your phone comes out or your head drops. Runs on your laptop; video never leaves it.</span></div></li>
-        <li><b>✆</b><div><strong>Connect your phone</strong><span>Text Bodi from anywhere, and get a nudge when you drift.</span></div></li>
-      </ul>
       {fresh ? (
         <form className="onb-start" onSubmit={begin}>
           <div className="field">
@@ -162,8 +173,8 @@ function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolea
 function PersonalityStep({ saved, onSaved, onNext, onSkip }: { saved: string; onSaved: () => Promise<void>; onNext: () => void; onSkip: () => void }) {
   return (
     <>
-      <div><p className="eyebrow">Make Bodi yours</p><h1>How should Bodi talk to you?</h1>
-        <p className="lede" style={{ marginTop: 10 }}>Pick a vibe for texts and the lock-in chat. It changes how Bodi sounds, never what it can do. You can change it any time in Settings.</p></div>
+      <div><p className="eyebrow">Make Bodi yours</p><h1>Choose Bodi’s voice.</h1>
+        <p className="lede" style={{ marginTop: 10 }}>Pick a style for chat and texts, or write your own.</p></div>
       <PersonalityForm saved={saved} continueLabel="Continue" onSaved={async () => { await onSaved(); onNext(); }}
         extra={<button type="button" className="later" onClick={onSkip}>Skip for now</button>} />
     </>
@@ -194,15 +205,15 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
   };
   if (done) return (
     <>
-      <p className="eyebrow">Step 1</p><h1>Chrome is connected.</h1>
+      <p className="eyebrow">Browser</p><h1>Chrome is connected.</h1>
       <div className="onb-status" data-tone="good"><span className="tick">✓</span>Bodi is running in this browser and checking in.</div>
       <div className="onb-actions"><button type="button" className="btn-main" onClick={onNext}>Continue</button></div>
     </>
   );
   return (
     <>
-      <div><p className="eyebrow">Step 1</p><h1>Add Bodi to Chrome</h1>
-        <p className="lede" style={{ marginTop: 10 }}>The extension is Bodi’s hands on your laptop: your timer, tabs, blocking and the agent all run there.</p></div>
+      <div><p className="eyebrow">Browser</p><h1>Add Bodi to Chrome</h1>
+        <p className="lede" style={{ marginTop: 10 }}>The extension opens work tabs, blocks distractions and lets you chat with Bodi.</p></div>
       {version && isExtensionOutdated(version) ? (
         <>
           <div className="onb-status" data-tone="warn" role="status">Bodi {version} is installed, but connecting needs {MIN_EXTENSION_VERSION} or newer.</div>
@@ -248,7 +259,7 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
   );
 }
 
-function VisionStep({ conns, chromeDone, done, onNext, onSkip }: { conns: Conns | null; chromeDone: boolean; done: boolean; onNext: () => void; onSkip: () => void }) {
+function VisionStep({ conns, chromeDone, done, onNext, onSkip, onChrome }: { onChrome: () => void; conns: Conns | null; chromeDone: boolean; done: boolean; onNext: () => void; onSkip: () => void }) {
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = async () => {
@@ -258,14 +269,14 @@ function VisionStep({ conns, chromeDone, done, onNext, onSkip }: { conns: Conns 
   };
   if (done) return (
     <>
-      <p className="eyebrow">Step 2</p><h1>Vision is calibrated.</h1>
+      <p className="eyebrow">Camera</p><h1>Vision is calibrated.</h1>
       <div className="onb-status" data-tone="good"><span className="tick">✓</span>{conns?.visionEnabled ? "Vision is watching for your phone and head angle." : "Calibration saved. Turn Vision on from the Bodi icon whenever you lock in."}</div>
       <div className="onb-actions"><button type="button" className="btn-main" onClick={onNext}>Continue</button></div>
     </>
   );
   return (
     <>
-      <div><p className="eyebrow">Step 2</p><h1>Calibrate Bodi Vision</h1>
+      <div><p className="eyebrow">Camera</p><h1>Calibrate Bodi Vision</h1>
         <p className="lede" style={{ marginTop: 10 }}>Vision uses your webcam to notice a phone in your hand or your head dropping. Everything runs on your laptop. No video, images or face data ever leave it.</p></div>
       <div className="vision-demo" aria-hidden="true"><i /><span>Follow the dot</span></div>
       <ol className="onb-steps">
@@ -273,7 +284,7 @@ function VisionStep({ conns, chromeDone, done, onNext, onSkip }: { conns: Conns 
         <li><span>Turn on the camera and allow access.</span></li>
         <li><span>Press <strong>Calibrate</strong>. In the new tab, choose <strong>Begin calibration</strong> and follow the dot for 15 seconds. Return to Vision and resume.</span></li>
       </ol>
-      {!chromeDone ? <div className="onb-status" data-tone="warn">Connect Chrome first (step 1). Vision lives in the extension.</div> : (
+      {!chromeDone ? <div className="onb-status" data-tone="warn"><button className="link" onClick={onChrome}>Connect Chrome first</button>. Vision runs in the extension.</div> : (
         <div className="onb-actions">
           <button type="button" className="btn-main" onClick={open}>{opened ? "Open Vision again" : "Open Bodi Vision"}</button>
         </div>
@@ -311,14 +322,14 @@ function PhoneStep({ done, conns, onNext, onSkip }: { done: boolean; conns: Conn
   void status;
   if (done) return (
     <>
-      <p className="eyebrow">Step 3</p><h1>Your phone is connected.</h1>
+      <p className="eyebrow">Messages</p><h1>Your phone is connected.</h1>
       <div className="onb-status" data-tone="good"><span className="tick">✓</span>Bodi will text you here{conns?.phoneLast4 ? ` (number ending ${conns.phoneLast4})` : ""}. Reply STOP any time to disconnect.</div>
       <div className="onb-actions"><button type="button" className="btn-main" onClick={onNext}>Continue</button></div>
     </>
   );
   return (
     <>
-      <div><p className="eyebrow">Step 3</p><h1>Connect your phone</h1>
+      <div><p className="eyebrow">Messages</p><h1>Connect your phone</h1>
         <p className="lede" style={{ marginTop: 10 }}>Text Bodi what you need from anywhere (“set up my laptop for bio revision, 45 min”), and get a nudge when you drift.</p></div>
       {state === "unavailable" ? (
         <div className="onb-status" data-tone="warn">Texting isn’t available on this Bodi site yet. Everything else works, and check-ins show on your laptop instead.</div>
@@ -340,7 +351,7 @@ function PhoneStep({ done, conns, onNext, onSkip }: { done: boolean; conns: Conn
   );
 }
 
-function Done({ conns, onFinish, onFix }: { conns: Conns | null; onFinish: () => void; onFix: (s: Step) => void }) {
+function Done({ conns, onFinish, onFix, finishLabel }: { finishLabel: string; conns: Conns | null; onFinish: () => void; onFix: (s: Step) => void }) {
   const items: { id: Step; label: string; on: boolean; off: string }[] = [
     { id: "chrome", label: "Chrome", on: !!(conns?.extensionPaired && conns.extensionConnected), off: "Not connected: the timer runs on this site only." },
     { id: "vision", label: "Bodi Vision", on: !!conns?.visionCalibrated, off: "Not calibrated: no phone or posture check-ins." },
@@ -349,9 +360,9 @@ function Done({ conns, onFinish, onFix }: { conns: Conns | null; onFinish: () =>
   return (
     <>
       <div className="onb-hero">
-        <div><p className="eyebrow">All set</p><h1>You’re ready to lock in.</h1>
-          <p className="lede" style={{ marginTop: 10 }}>Your dashboard keeps every session. Start one there, and Bodi takes it from your laptop.</p></div>
-        <Image src="/bodi/mood/mood-celebrate.webp" width={340} height={340} alt="" />
+        <div><p className="eyebrow">All set</p><h1>Ready for launch.</h1>
+          <p className="lede" style={{ marginTop: 10 }}>Check your connections below. You can always start with just the timer.</p></div>
+
       </div>
       <ul className="setup-list">
         {items.map((i) => (
@@ -359,7 +370,7 @@ function Done({ conns, onFinish, onFix }: { conns: Conns | null; onFinish: () =>
             {!i.on && <button type="button" className="link" onClick={() => onFix(i.id)} style={{ fontSize: 13 }}>Set up</button>}</li>
         ))}
       </ul>
-      <div className="onb-actions"><button type="button" className="btn-main" onClick={onFinish}>Go to my dashboard</button></div>
+      <div className="onb-actions"><button type="button" className="btn-main" onClick={onFinish}>{finishLabel}</button></div>
     </>
   );
 }

@@ -44,7 +44,7 @@ export function fmt(ms: number) {
 }
 
 export function describe(e: { type: string; data: Record<string, unknown> }): string {
-  const d = e.data as Record<string, any>;
+  const d = e.data;
   switch (e.type) {
     case "session_started": return `Focus started: ${d.task} (${d.duration} min)`;
     case "browser_distraction": return `Drifted to ${d.domain}`;
@@ -72,6 +72,6 @@ export function describe(e: { type: string; data: Record<string, unknown> }): st
 
 export interface Telemetry { provider: string; model: string | null; latencyMs: number; promptTokens: number | null; completionTokens: number | null; totalTokens: number | null; tokensPerSec: number | null; }
 export interface PlanResponse {
-  ok: boolean; command?: { type: string; payload: Record<string, any> }; clarification?: string;
+  ok: boolean; command?: { type: string; payload: Record<string, unknown> }; clarification?: string;
   engine: PlannerEngine; simulated: boolean; telemetry: Telemetry | null; fallbackReason?: string; fallbackDetail?: string;
 }

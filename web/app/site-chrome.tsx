@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Brand } from "./brand";
 import Link from "next/link";
 import { HeaderAuth } from "./auth-links";
 
@@ -9,8 +9,7 @@ export function Arrow({ direction = "up" }: { direction?: "up" | "down" | "left"
 export function Wordmark({ href = "/" }: { href?: string }) {
   return (
     <Link className="wordmark" href={href} aria-label="Bodi home">
-      <Image src="/bodi/brand/brand-mark-small-256.webp" width={34} height={34} alt="" />
-      <span>bodi<span className="wordmark-dot">.</span></span>
+      <Brand />
     </Link>
   );
 }

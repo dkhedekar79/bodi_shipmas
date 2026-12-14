@@ -104,16 +104,16 @@
   .flight-controls .chapters button { width:clamp(12px,4vw,19px); }
   .orbit .flight-controls { grid-template-columns:auto 1fr auto; }
 }
-.next-shot, .sound { display: inline-flex; align-items: center; gap: 13px; justify-self: start; padding-block: 6px; }
+.next-shot, .orbit .sound { display: inline-flex; align-items: center; gap: 13px; justify-self: start; padding-block: 6px; }
 .next-shot span, .play span { display: inline-grid; place-items: center; border: 1px solid #e1f1ff6b; border-radius: 100%; width: 36px; height: 36px; background: #b6d3ff0a; transition: background .35s, border-color .35s; }
 .next-shot svg { width: 17px; }
 .next-shot:hover span, .play:hover span { background: #d2edff29; border-color: #effaff; }
-.sound { justify-self: end; padding: 12px 0 12px 12px; min-width: 110px; justify-content: flex-end; }
-.wave { display: flex; gap: 2.7px; align-items: center; height: 22px; }
-.wave i { width: 1.75px; border-radius: 3px; background: currentColor; }
-.sound[aria-pressed=true] i { animation: swell .72s ease-in-out infinite alternate; }
-.sound i:nth-child(2n) { animation-delay: -.6s; }
-.sound i:nth-child(3n) { animation-delay: -.35s; }
+.orbit .sound { justify-self: end; padding: 12px 0 12px 12px; min-width: 110px; justify-content: flex-end; }
+.orbit .wave { display: flex; gap: 2.7px; align-items: center; height: 22px; }
+.orbit .wave i { width: 1.75px; border-radius: 3px; background: currentColor; }
+.orbit .sound[aria-pressed=true] i { animation: swell .72s ease-in-out infinite alternate; }
+.orbit .sound i:nth-child(2n) { animation-delay: -.6s; }
+.orbit .sound i:nth-child(3n) { animation-delay: -.35s; }
 @keyframes swell { to { transform: scaleY(.26); } }
 .chapters { display: flex; align-items: center; gap: 2px; }
 .chapters span { font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
@@ -345,7 +345,7 @@
   .next-shot { gap:9px; }
   .next-shot span { width:30px; height:30px; }
   .next-shot svg { width:15px; }
-  .wave { gap:2px; }
+  .orbit .wave { gap:2px; }
   .chapters { gap:1px; }
   .chapters button { width:24px; }
   .chapters span { display:none; }
@@ -407,8 +407,8 @@
   .chapters button { width:19px; }
   .next-shot { white-space:nowrap; font-size:0; gap:0; }
   .next-shot span { width:34px; height:34px; }
-  .sound { min-width:0; font-size:0; gap:0; }
-  .sound[aria-pressed=true] { color:#83e7ff; }
+  .orbit .sound { min-width:0; font-size:0; gap:0; }
+  .orbit .sound[aria-pressed=true] { color:#83e7ff; }
 }
 @media (max-height:600px) and (min-aspect-ratio: 1/1) {
   .orbit-header { top:12px; }

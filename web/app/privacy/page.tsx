@@ -15,7 +15,7 @@ export default function Privacy() {
         </PolicyHeading>
         <div className="policy-body">
           <S title="The short version">
-            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Your camera never leaves your computer. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. There are no accounts or passwords. You can delete everything at any time from <Link className="link" href="/account">Settings &amp; devices</Link>.</p>
+            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Your camera never leaves your computer. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. There are no accounts or passwords. Planner tasks are saved in local storage in this browser until you remove them, delete your data or clear site storage. You can delete everything at any time from <Link className="link" href="/account">Settings</Link>.</p>
           </S>
           <S title="No account needed">
             <p>Bodi doesn&apos;t ask for an email or a password. When you start, we create a private workspace and link it to your browser with a secure, HTTP-only cookie. We store only a hash of that cookie&apos;s token. The cookie lasts up to about a year and renews while you use Bodi. We also store the version and time of the Terms you agreed to and, if you give one, the name Bodi calls you. Clearing this site&apos;s cookies disconnects your browser from the workspace.</p>
