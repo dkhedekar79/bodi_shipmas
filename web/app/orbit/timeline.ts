@@ -21,6 +21,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   let position = 0, total = 0, playing = false, destroyed = false;
   let x = 0, y = 0, mx = 0, my = 0;
   let playbackY = 0, lastScroll = window.scrollY, settle = 0;
+  let destination: number | null = null;
   let suspended = false;
   let velocity = 0;
   function fallback(p: number) {
@@ -63,12 +64,25 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     playbackY = window.scrollY;
     last = performance.now();
     playing = run;
-    if (run) schedule();
+    if (run) { destination = null; schedule(); }
     onPlay(run);
   }
   function jump(i: number) {
     play(false);
+    destination = i;
     window.scrollTo({ top: total * i / end, behavior: reduced.matches ? "instant" : "smooth" });
+  }
+  function step(delta: number) {
+    const from = destination ?? Math.max(0, current);
+    jump(Math.min(end, Math.max(0, from + delta)));
+  }
+  function navigate(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.closest("input, select, textarea, [role=slider], dialog"))) return;
+    event.preventDefault();
+    if (!event.repeat) step(event.key === "ArrowRight" ? 1 : -1);
   }
   // Never park between two captions when someone releases the wheel midway.
   function scroll() {
@@ -76,7 +90,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     clearTimeout(settle);
     const forward = window.scrollY > lastScroll;
     lastScroll = window.scrollY;
-    if (playing || reduced.matches) return;
+    if (playing || reduced.matches || destination !== null) return;
     const phase = clamp(window.scrollY / total) * end;
     if (Math.abs(phase - Math.round(phase)) < .33) return;
     settle = window.setTimeout(() => jump(forward ? Math.ceil(phase) : Math.floor(phase)), 240);
@@ -88,7 +102,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     last = now;
     elapsed = reduced.matches ? 0 : elapsed + dt;
     if (playing) {
-      playbackY = Math.min(total, playbackY + dt * total / (end * 5.4));
+      playbackY = Math.min(total, playbackY + dt * total / (end * 4.7));
       window.scrollTo({ top: playbackY, behavior: "instant" });
       if (window.scrollY >= total - 1) play(false);
     }
@@ -110,6 +124,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
         position = Math.min(end,Math.max(0,position+velocity*tick));
       }
     }
+    if (destination !== null && Math.abs(position - destination) < .005) destination = null;
     if (!world || suspended) fallback(position);
     if (position !== before || current < 0) seek(position);
     if (Math.abs(x - mx) + Math.abs(y - my) > .001 || reduced.matches) {
@@ -139,6 +154,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   }
   function stop(event?: Event) {
     if (event instanceof KeyboardEvent && !["ArrowDown", "ArrowUp", "PageUp", "PageDown", "Home", "End"].includes(event.key)) return;
+    destination = null;
     if (playing) play(false);
   }
   function contextLost() {
@@ -162,6 +178,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   resize();
   const interrupt = ["wheel", "touchmove", "keydown"];
   interrupt.forEach(name => window.addEventListener(name, stop, { passive: true }));
+  window.addEventListener("keydown", navigate);
   window.addEventListener("pointermove", move, { passive: true });
   window.addEventListener("scroll", scroll, { passive: true });
   layers.forEach(layer => {
@@ -173,16 +190,18 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   reduced.addEventListener("change", mode);
   import("./scene").then(({ orbitScene }) => {
     if (destroyed) return;
-    world = orbitScene(canvas);
+    world = orbitScene(canvas, schedule);
     schedule();
   }).catch(() => { /* The static renders and native scroll remain available. */ });
   return {
     jump,
+    step,
     play,
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frame);
       interrupt.forEach(name => window.removeEventListener(name, stop));
+      window.removeEventListener("keydown", navigate);
       window.removeEventListener("pointermove", move);
       clearTimeout(settle);
       window.removeEventListener("scroll", scroll);

@@ -86,7 +86,15 @@ export function Laptop() {
 export function Tracking() {
   return (
     <div className="tracking" aria-hidden="true">
-      <div className="tracker-phone"><div/><i/><i/></div>
+      <div className="tracker-phone">
+        {Array.from({ length: 10 }, (_, i) => (
+          <i key={i} style={{ transform: `translateZ(${(i - 10) * .26}cqw)` }} />
+        ))}
+        <div className="phone-back">
+          <div className="phone-edge" />
+          <div className="camera-array"><i/><i/><i/></div>
+        </div>
+      </div>
       <div className="incoming">
         <Avatar />
         <div><b>Bodi</b><p>Phone down? Just 8 minutes of biology left.</p></div>

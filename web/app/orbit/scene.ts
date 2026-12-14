@@ -9,8 +9,8 @@ const ease = T.MathUtils.smoothstep;
 const tau = Math.PI * 2;
 
 // Move past the limb of a rotating ice world on the way to the desktop.
-function icePlanet() {
-  const terrain = new T.TextureLoader().load("/orbit/ice.webp");
+function icePlanet(redraw: () => void) {
+  const terrain = new T.TextureLoader().load("/orbit/ice.webp", redraw);
   terrain.wrapS = T.RepeatWrapping;
   const surface = new T.ShaderMaterial({
     uniforms: { terrain: { value: terrain } },
@@ -41,6 +41,66 @@ function icePlanet() {
       }`,
   });
   return new T.Mesh(new T.SphereGeometry(23, 112, 76), surface);
+}
+
+// A distant, fixed star field. Concentrate the faintest stars along a tilted galactic plane.
+function nightSky(terrain: T.Texture) {
+  const positions = [], colors = [];
+  let seed = 417;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 22000; i++) {
+    const x = random() * 4 - 2;
+    const y = i < 6000 ? random() * 2 - 1 :
+      .28 - .38*x + .04*Math.sin(8*x) + (random()+random()+random()-1.5)*.22;
+    const brightness = i < 6000 ? .04 + .8*random()**7 : .01 + .1*random()**4;
+    positions.push(x, y, 0);
+    colors.push(brightness*(.54+.6*random()), brightness*.84, brightness);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(colors,3));
+  const stars = new T.Points(geometry, new T.ShaderMaterial({
+    vertexColors:true, transparent:true, depthWrite:false,
+    vertexShader:`
+      varying vec3 tint; varying float fade;
+      void main(){
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        gl_PointSize = 1.;
+        // Fade behind the atmosphere before reaching the icy horizon.
+        tint = color;
+        fade = smoothstep(-.16,.18,gl_Position.y/gl_Position.w);
+      }`,
+    fragmentShader:`
+      varying vec3 tint; varying float fade;
+      void main(){
+        gl_FragColor = vec4(tint,.77*fade);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const moon = new T.Mesh(new T.SphereGeometry(1,64,40), new T.ShaderMaterial({
+    uniforms:{ terrain:{ value:terrain } },
+    vertexShader:`
+      varying vec3 N;
+      varying vec2 coord;
+      void main(){
+        N = normalMatrix * normal;
+        coord = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D terrain;
+      varying vec3 N;
+      varying vec2 coord;
+      void main(){
+        vec3 n = normalize(N);
+        float albedo = texture2D(terrain,coord * .36 + .3).r;
+        float sun = max(0.,dot(n,normalize(vec3(.86,.45,-.47))));
+        vec3 color = vec3(.004,.009,.021) + vec3(.69,.83,1.) * sun;
+        gl_FragColor = vec4(color * (.15 + albedo * albedo),1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  return { stars, moon };
 }
 
 function constellation() {
@@ -114,7 +174,7 @@ function makeOrbit() {
   return { rings, glints };
 }
 
-export function orbitScene(canvas: HTMLCanvasElement) {
+export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: true, powerPreference: "low-power" });
   if (!context) return;
   const foreground = canvas.parentElement?.querySelector<HTMLCanvasElement>(".flyer");
@@ -138,8 +198,9 @@ export function orbitScene(canvas: HTMLCanvasElement) {
   const { rings, glints } = makeOrbit();
   const shards = iceField();
   const scan = constellation();
-  const planet = icePlanet();
-  scene.add(rings, scan, planet, ...shards);
+  const planet = icePlanet(redraw);
+  const { stars, moon } = nightSky(planet.material.uniforms.terrain.value);
+  scene.add(stars, moon, rings, scan, planet, ...shards);
   air.add(figure,...wakes.map(wake => wake.mesh));
 
   const dust = new Float32Array(1200 * 3);
@@ -162,7 +223,18 @@ export function orbitScene(canvas: HTMLCanvasElement) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
+    // World units per viewport height at each depth in the perspective camera.
     const W = 10 * w / h;
+    const skyHeight = 10 * (distance + 78) / distance;
+    stars.scale.setScalar(skyHeight);
+    stars.position.set(0, skyHeight * .08 * Math.sin(p), -78);
+    stars.rotation.z = .09 * p;
+    const moonHeight = 10 * (distance + 65) / distance;
+    const offset = mobile ? -.37 : -.27;
+    moon.scale.setScalar(moonHeight * (mobile ? .035 : .053));
+    moon.position.set((offset - .32*Math.sin(p*.98)) * moonHeight * w/h,
+      moonHeight * (.29 + .075*Math.sin(p*1.4)), -65);
+    moon.quaternion.setFromUnitVectors(axis,turnAxis.set(-moon.position.x,-moon.position.y,distance+65).normalize());
     const scale = mobile ? Math.min(.808, W * .152) : Math.min(1.22, W * .085);
     const back = ease(p, 5.08, 5.98);
     const center = mobile ? 0 : W * .211;
@@ -188,12 +260,12 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     figure.quaternion.multiply(turn.setFromEuler(angles));
     pose(t,path.gaze+mouseX*.065,path.effort,path.roll,path.phase,1-ease(p,0,.3));
     for (const wake of wakes) wake.update(t,path.effort);
-    rings.visible = p < .7 || p > 5.3;
+    rings.visible = (p < .7 || p > 5.3) && live > 0;
     rings.position.copy(figure.position);
     rings.scale.setScalar(size*.9);
     rings.rotation.z = Math.sin(t*.56)*.038 + p*.38;
     rings.rotation.y = -.1 + Math.sin(t*.39)*.134;
-    const strength = 1-ease(Math.min(p,6-p),.05,.7);
+    const strength = live * (1-ease(Math.min(p,6-p),.05,.7));
     rings.children.forEach((ring,i) => {
       const line = ring.children[0] as T.LineLoop<T.BufferGeometry,T.LineBasicMaterial>;
       line.material.opacity = strength * (i ? .19 : .48);
@@ -233,7 +305,7 @@ export function orbitScene(canvas: HTMLCanvasElement) {
       const projectedX = shard.position.x / (1 - depth / distance);
       const clear = mobile ? projectedY > .05 : p > .5 && p < 5.6 || projectedX > .24;
       const edge = ease(3.16 - Math.abs(projectedY), 0, .75) * ease(11 - depth, 0, 2);
-      const size = edge * (mobile ? .47 : 1);
+      const size = live * edge * (mobile ? .47 : 1);
       shard.scale.setScalar(size * shard.userData.radius);
       shard.scale.y *= 1.37 + Math.sin(i) * .37;
       shard.visible = clear && size > 0;

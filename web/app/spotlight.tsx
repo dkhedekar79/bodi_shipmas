@@ -131,14 +131,28 @@ export default function Spotlight() {
           </article>
         ))}
         <footer className="flight-controls">
-          <button type="button" className="next-shot" onClick={() => playing || paused ? toggleFilm() : go(end ? 0 : active + 1)}>
-            <span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={playing ? "M9 6v12M15 6v12" : paused ? "M7 4L19 12 7 20Z" : end ? "M12 20V4m-6 6 6-6 6 6" : "M12 4v16m-6-6 6 6 6-6"}/>
-              </svg>
-            </span>
-            {playing ? "Pause film" : paused ? "Resume film" : end ? "Replay" : active === 0 ? "Scroll to explore" : "Next"}
-          </button>
+          <div className="scene-keys">
+            {(["Left", "Right"] as const).map((side, i) => (
+              <button key={side} type="button" aria-keyshortcuts={`Arrow${side}`}
+                aria-label={i ? "Next scene" : "Previous scene"}
+                title={`${i ? "Next" : "Previous"} scene (${side} arrow)`}
+                onClick={() => controller.current?.step(i ? 1 : -1)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={i ? "M4 12h16m-7-7 7 7-7 7" : "M20 12H4m7-7-7 7 7 7"}/>
+                </svg>
+              </button>
+            ))}
+            {playing || paused || end ? (
+              <button type="button" className="next-shot" onClick={() => playing || paused ? toggleFilm() : go(0)}>
+                <span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={playing ? "M9 6v12M15 6v12" : paused ? "M7 4L19 12 7 20Z" : "M4 10a8 8 0 1 1 1 7M4 4v6h6"}/>
+                  </svg>
+                </span>
+                {playing ? "Pause film" : paused ? "Resume film" : "Replay"}
+              </button>
+            ) : <span>Use arrow keys to explore</span>}
+          </div>
           <nav aria-label="Chapters" className="chapters">
             <span>0{active + 1}</span>
             {shots.map((s, i) => (
