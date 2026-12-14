@@ -221,18 +221,30 @@ export function makeBodi() {
   }
 
   const rotation = new T.Matrix4();
-  function pose(t: number, look: number, lift: number, greetingTime: number) {
-    head.rotation.set(.006 + .04 * Math.sin(t * 1.8) + .11 * lift, look, .035 * Math.cos(t * 1.5));
-    const blink = Math.pow(Math.max(0, Math.cos(1.55 * greetingTime - 3)), 160);
-    eyes.forEach(eye => { eye.scale.y = 1 - .93 * blink; });
-    wings[0].rotation.set(-.13, 0, -.392 - .046 * Math.sin(t * 1.55) + lift * .1);
-    // Three quick waves, then a relaxed flipper between greetings.
-    const wave = (1 - lift) * (1 - T.MathUtils.smoothstep(Math.abs(greetingTime - 1.48), .96, 1.7));
-    wings[1].rotation.set(-.21, -wave * .33, .32 + wave * (1.57 + .20 * Math.sin(greetingTime * 7.8)));
-    head.rotation.z += .226 + wave * .035;
+  function pose(t: number, look: number, drive: number, bank: number, phase: number, welcome: number) {
+    const stroke = Math.sin(phase - .42);
+    const recovery = Math.cos(phase - .42);
+    const wave = welcome * (1 - T.MathUtils.smoothstep(Math.abs(t - 3.62), .86, 1.42));
+    head.rotation.set(
+      .032 * Math.sin(t * 1.8) - .28 * drive,
+      look,
+      .21 * (1-drive) - bank*.34 + .033*Math.cos(t*1.48) + wave*.035,
+    );
     body.uniforms.nod.value.setFromMatrix4(rotation.makeRotationFromEuler(head.rotation));
-    boots[0].rotation.x = -.04 + .035 * Math.sin(t * 1.5);
-    boots[1].rotation.x = -.03 + .035 * Math.cos(t * 1.5);
+    const blink = Math.pow(Math.max(0,Math.cos(1.55*t - 5.8)), 148);
+    for (let i = 0; i < 2; i++) {
+      eyes[i].scale.y = 1 - .93*blink;
+      const side = i ? 1 : -1;
+      const reach = .43 + .13*stroke + drive*(.89 + .22*stroke) + side*bank*.29;
+      const greeting = i ? wave : 0;
+      wings[i].rotation.set(
+        -.16 + drive*(.82 + .34*recovery),
+        -greeting*.38 + side*drive*.26*recovery,
+        side * T.MathUtils.lerp(reach, 1.94 + .245*Math.sin(t*7.8), greeting),
+      );
+      boots[i].rotation.x = -.04 + .98*drive + (.04+.19*drive)*Math.sin(phase-.9+side*.72);
+      boots[i].rotation.z = side*drive*.15 - bank*.22;
+    }
   }
-  return { figure, pose };
+  return { figure, pose, wings };
 }

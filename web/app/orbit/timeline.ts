@@ -1,3 +1,4 @@
+import { route } from "./flight";
 import type { orbitScene } from "./scene";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -14,12 +15,20 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   const end = scenes.length - 1;
   const mobile = matchMedia("(max-aspect-ratio: 1/1)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const layers = stage.querySelectorAll("canvas");
   let world: ReturnType<typeof orbitScene>;
   let current = -1, frame = 0, elapsed = 0, last = 0;
   let position = 0, total = 0, playing = false, destroyed = false;
   let x = 0, y = 0, mx = 0, my = 0;
-  let playbackY = 0, lastDraw = 0, lastScroll = window.scrollY, settle = 0;
+  let playbackY = 0, lastScroll = window.scrollY, settle = 0;
   let suspended = false;
+  let velocity = 0;
+  function fallback(p: number) {
+    const mark = route(p,mobile.matches);
+    stage.style.setProperty("--flight-x", mark.x*100+"%");
+    stage.style.setProperty("--flight-y", mark.y*100+"%");
+    stage.style.setProperty("--flight-height", mark.height*100+"dvh");
+  }
 
   function seek(p: number) {
     const active = Math.round(p);
@@ -85,10 +94,23 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     }
     const raw = clamp(window.scrollY / total) * end;
     // A short hold at each mark gives each composition room to settle.
-    const target = Math.floor(raw) + ease(.095, .905, raw % 1);
+    const target = Math.floor(raw) + ease(.035, .965, raw % 1);
     const before = position;
-    if (reduced.matches) position = Math.round(target);
-    else position = Math.abs(target - before) < .0005 ? target : before + (target - before) * (1 - Math.exp(-10.5 * dt));
+    // Critically damped pursuit keeps trackpad steps and fast jumps from teleporting the model.
+    if (reduced.matches || current < 0 || (Math.abs(target-position)<.0001 && Math.abs(velocity)<.002)) {
+      position = reduced.matches ? Math.round(target) : target;
+      velocity = 0;
+    } else {
+      const steps = Math.max(1,Math.ceil(dt*120));
+      const tick = dt/steps;
+      for(let i=0; i<steps; i++) {
+        const limit = Math.min(3, 1.22 + Math.abs(target-position)*.7);
+        velocity += ((target-position)*169 - velocity*26)*tick;
+        velocity = Math.max(-limit,Math.min(limit,velocity));
+        position = Math.min(end,Math.max(0,position+velocity*tick));
+      }
+    }
+    if (!world || suspended) fallback(position);
     if (position !== before || current < 0) seek(position);
     if (Math.abs(x - mx) + Math.abs(y - my) > .001 || reduced.matches) {
       mx += (x - mx) * .12;
@@ -96,9 +118,8 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
       stage.style.setProperty("--mx", mx.toFixed(4));
       stage.style.setProperty("--my", my.toFixed(4));
     }
-    if (!suspended && (position !== before || reduced.matches || now - lastDraw >= 1000 / 32)) {
+    if (!suspended) {
       world?.draw(position, elapsed, mx, my, mobile.matches);
-      lastDraw = now;
     }
     if ((!reduced.matches && !suspended && world) || playing || (position !== target || Math.abs(x - mx) + Math.abs(y - my) > .001) && !reduced.matches) schedule();
   }
@@ -107,6 +128,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   }
   function resize() {
     total = Math.max(1, root.offsetHeight - stage.offsetHeight);
+    fallback(position);
     schedule();
   }
   function move(event: PointerEvent) {
@@ -121,6 +143,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   }
   function contextLost() {
     suspended = true;
+    fallback(position);
     canvas.removeAttribute("data-ready");
   }
   function restore() {
@@ -141,8 +164,10 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
   interrupt.forEach(name => window.addEventListener(name, stop, { passive: true }));
   window.addEventListener("pointermove", move, { passive: true });
   window.addEventListener("scroll", scroll, { passive: true });
-  canvas.addEventListener("webglcontextlost", contextLost);
-  canvas.addEventListener("webglcontextrestored", restore);
+  layers.forEach(layer => {
+    layer.addEventListener("webglcontextlost", contextLost);
+    layer.addEventListener("webglcontextrestored", restore);
+  });
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", visibility);
   reduced.addEventListener("change", mode);
@@ -161,8 +186,10 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
       window.removeEventListener("pointermove", move);
       clearTimeout(settle);
       window.removeEventListener("scroll", scroll);
-      canvas.removeEventListener("webglcontextlost", contextLost);
-      canvas.removeEventListener("webglcontextrestored", restore);
+      layers.forEach(layer => {
+        layer.removeEventListener("webglcontextlost", contextLost);
+        layer.removeEventListener("webglcontextrestored", restore);
+      });
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibility);
       reduced.removeEventListener("change", mode);

@@ -86,6 +86,7 @@ export default function Spotlight() {
         <div className="aurora" aria-hidden="true" />
         <canvas className="space" aria-hidden="true"/>
         <div className="poster" aria-hidden="true" />
+        <canvas className="flyer" aria-hidden="true" />
         <header className="orbit-header">
           <button type="button" onClick={() => go(0)} className="orbit-logo" aria-label="Bodi home">
             <svg viewBox="0 0 44 40" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round">

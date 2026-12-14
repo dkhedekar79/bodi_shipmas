@@ -1,9 +1,11 @@
 import * as T from "three";
+import { wingWake } from "./wake";
+import { pilot } from "./flight";
 import { makeBodi } from "./bodi";
 import face from "./face.json";
 
 const ease = T.MathUtils.smoothstep;
-const mix = T.MathUtils.lerp;
+
 const tau = Math.PI * 2;
 
 // Move past the limb of a rotating ice world on the way to the desktop.
@@ -115,17 +117,30 @@ function makeOrbit() {
 export function orbitScene(canvas: HTMLCanvasElement) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: true, powerPreference: "low-power" });
   if (!context) return;
+  const foreground = canvas.parentElement?.querySelector<HTMLCanvasElement>(".flyer");
+  const front = foreground?.getContext("webgl2", { antialias:true, alpha:true });
+  if (!front || !foreground) return;
+  // A transparent foreground keeps the flight continuous across DOM device demos.
+  const flight = new T.WebGLRenderer({ canvas:foreground, context:front, alpha:true, antialias:true });
+  const air = new T.Scene();
+  const steer = pilot();
+  const axis = new T.Vector3(0,0,1);
+  const turnAxis = new T.Vector3();
+  const turn = new T.Quaternion();
+  const angles = new T.Euler();
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   const camera = new T.PerspectiveCamera(36, 1, .2, 110);
   const scene = new T.Scene();
   const distance = 5 / Math.tan(Math.PI / 10);
   camera.position.z = distance;
-  const { figure, pose } = makeBodi();
+  const { figure, pose, wings } = makeBodi();
+  const wakes = wings.map(wingWake);
   const { rings, glints } = makeOrbit();
   const shards = iceField();
   const scan = constellation();
   const planet = icePlanet();
-  scene.add(figure, rings, scan, planet, ...shards);
+  scene.add(rings, scan, planet, ...shards);
+  air.add(figure,...wakes.map(wake => wake.mesh));
 
   const dust = new Float32Array(1200 * 3);
   for (let i = 0; i < dust.length; i++) dust[i] = (Math.random() - .5) * (i % 3 === 0 ? 50 : 36);
@@ -140,50 +155,50 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     if (w !== width || h !== height) {
       width = w;
       height = h;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7, Math.sqrt(2600000 / (w * h))));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7, Math.sqrt(1600000 / (w * h))));
       renderer.setSize(w, h, false);
+      flight.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(2300000 / (w*h))));
+      flight.setSize(w,h,false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
     const W = 10 * w / h;
     const scale = mobile ? Math.min(.808, W * .152) : Math.min(1.22, W * .085);
-    const drift = ease(p, .03, 1);
-    const dive = ease(p, 1.1, 1.94);
     const back = ease(p, 5.08, 5.98);
-    const fly = Math.sin(drift * Math.PI);
     const center = mobile ? 0 : W * .211;
     const rise = mobile ? 1.69 : .08;
-    const x = mix(center * (1 - drift), center, back);
-    // Hold the original artwork at rest and match its pose before each greeting.
-    // Scrolling takes control immediately, including during the initial hold.
-    const beat = t % 8;
-    const greeting = ease(beat, 2.1, 2.36) * (1 - ease(beat, 5.76, 6.02));
-    const live = Math.max(greeting, ease(p, 0, .075));
+    // Only hand off from the resting artwork once. Never swap mid-flight.
+    const live = Math.max(ease(t,1.62,2.08),ease(p,0,.085), t > 0 ? previousBlend : 0);
     if (live !== previousBlend) {
-      canvas.parentElement?.style.setProperty("--live", live.toFixed(3));
+      canvas.parentElement?.style.setProperty("--live",live.toFixed(3));
       previousBlend = live;
     }
-    const motion = Math.max(ease(p, .025, .22), ease(beat, 2.36, 2.96) * (1 - ease(beat, 5.18, 5.76)));
-    const heroY = mobile ? 1.76 - drift * 1.76 : .13;
-    const y = mix(heroY + fly * .98 + Math.sin(t * 1.4) * .096 * motion - dive * 3.6, rise + Math.sin(t * 1.35) * .135, back);
-    const z = 2.15 * fly - dive * (1 - back) * 4.3;
-    const size = scale * mix(1.05 - drift * .39 - dive * .66, .925, back);
-    figure.visible = size > .003 && live > 0;
-    figure.position.set(x + mouseX * .105 * motion, y + mouseY * .065 * motion, z);
-    figure.scale.setScalar(Math.max(.001, size));
-    const yaw = (mobile ? .34 : .115) * (1 - drift + back);
-    figure.rotation.set(
-      (mobile ? .08 : -.06) + mouseY * .074 * motion + fly * .2,
-      yaw + (Math.sin(t * .61) * .05 + mouseX * .17) * motion + dive * 2.14 + back * (Math.PI * 2 - 2.14),
-      .025 * Math.cos(t * 1.2) * motion - drift * .17 + .17 * back - .36 * fly,
-    );
-    pose(t, mouseX * .066 * motion, drift - back, beat - 2.52);
-
-    rings.visible = figure.visible;
+    const path = steer(p,t,w/h,mobile);
+    const ratio = Math.min(1, mobile ? W/5.15 : W/14.4);
+    const projectedHeight = path.height * ratio;
+    const size = scale * 1.05;
+    const depth = size * .48 / projectedHeight;
+    const x = (path.x-.5)*W*depth;
+    const y = (.5-path.y)*10*depth;
+    figure.position.set(x,y,distance*(1-depth));
+    figure.scale.setScalar(size);
+    // Face the viewer at the edges of the frustum, then bank around local axes.
+    figure.quaternion.setFromUnitVectors(axis, turnAxis.set(-x,-y,distance*depth).normalize());
+    angles.set(path.pitch + mouseY*.04, path.yaw + mouseX*.105, path.roll, "ZXY");
+    figure.quaternion.multiply(turn.setFromEuler(angles));
+    pose(t,path.gaze+mouseX*.065,path.effort,path.roll,path.phase,1-ease(p,0,.3));
+    for (const wake of wakes) wake.update(t,path.effort);
+    rings.visible = p < .7 || p > 5.3;
     rings.position.copy(figure.position);
-    rings.scale.setScalar(size * (.9 + .43 * fly));
-    rings.rotation.z = Math.sin(t * .56) * .038 + .77 * drift + .99 * dive + back * 4.48;
-    rings.rotation.y = -.1 + Math.sin(t * .39) * .134;
+    rings.scale.setScalar(size*.9);
+    rings.rotation.z = Math.sin(t*.56)*.038 + p*.38;
+    rings.rotation.y = -.1 + Math.sin(t*.39)*.134;
+    const strength = 1-ease(Math.min(p,6-p),.05,.7);
+    rings.children.forEach((ring,i) => {
+      const line = ring.children[0] as T.LineLoop<T.BufferGeometry,T.LineBasicMaterial>;
+      line.material.opacity = strength * (i ? .19 : .48);
+      glints[i].scale.setScalar(strength);
+    });
     glints.forEach((g, i) => {
       const a = t * .39 + i * 3.37 + p * 1.8;
       const radius = i ? 4.21 : 3.91;
@@ -224,11 +239,12 @@ export function orbitScene(canvas: HTMLCanvasElement) {
       shard.visible = clear && size > 0;
     });
     renderer.render(scene, camera);
+    flight.render(air,camera);
     if (!canvas.hasAttribute("data-ready")) canvas.dataset.ready = "";
   }
 
   function dispose() {
-    scene.traverse(obj => {
+    for (const layer of [scene, air]) layer.traverse(obj => {
       if (obj instanceof T.Mesh || obj instanceof T.Line || obj instanceof T.Points) {
         obj.geometry.dispose();
         obj.material.dispose();
@@ -236,6 +252,7 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     });
     planet.material.uniforms.terrain.value.dispose();
     renderer.dispose();
+    flight.dispose();
   }
   return { draw, dispose };
 }

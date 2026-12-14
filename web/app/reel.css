@@ -35,7 +35,9 @@
   background: radial-gradient(ellipse at 31% 50%, #2967ac52, transparent 54%), linear-gradient(110deg, #02183437, #00081977);
   opacity: var(--travel);
 }
-.space { width: 100%; height: 100%; }
+.space,.flyer { width:100%; height:100%; }
+.flyer { position:absolute; inset:0; pointer-events:none; z-index:3; opacity:var(--live,0); }
+.space:not([data-ready]) ~ .flyer { visibility:hidden; }
 .space[data-ready] + .poster { display: none; }
 /* The supplied resting pose is also the first paint and reduced-motion hero. */
 .orbit-stage[data-shot="0"] .space { opacity:var(--live,0); }
@@ -47,9 +49,11 @@
 @media (max-aspect-ratio:1/1) {
   .orbit-stage[data-shot="0"] .poster { left:50%; top:31%; height:min(43dvh,81vw); }
 }
-.poster { background: url(/orbit/bodi.webp) 98% 48% / min(56vw,90vh) auto no-repeat; }
-.orbit-stage:not(:is([data-shot="0"],[data-shot="1"],[data-shot="6"])) .poster { display:none; }
-.orbit-stage[data-shot="1"] .poster { background-position: 50% 48%; background-size: min(41vw,57vh); }
+.poster { z-index:3; background:center / contain no-repeat url(/bodi/scene/reel-bodi.webp); }
+.space:not([data-ready]) + .poster {
+  display:block; inset:auto; left:var(--flight-x,71.1%); top:var(--flight-y,48.3%);
+  height:var(--flight-height,61dvh); width:100%; transform:translate(-50%,-50%);
+}
 .orbit :focus-visible { outline: 2px solid var(--frost); outline-offset: 5px; }
 .orbit-header, .flight-controls {
   position: absolute;
@@ -285,8 +289,6 @@
   .chapters { gap:1px; }
   .chapters button { width:24px; }
   .chapters span { display:none; }
-  .poster { background-position:50% 24%; background-size:auto min(73vw,39svh); }
-  .orbit-stage[data-shot="1"] .poster { background-position:center; background-size:auto min(62vw,30svh); }
   .chapter:not(.shot-1,.shot-3,.shot-5) .script {
     top:73%; text-align:center; width:88%; left:var(--inset);
     transform:translateY(calc(-50% + (1 - var(--in) - var(--out))*13vh));
