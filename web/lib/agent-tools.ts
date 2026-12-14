@@ -51,7 +51,7 @@ export const TOOLS: ToolDef[] = [
   { name: "preview_page", description: "Check a page before opening it for the user: loads it in a hidden tab and returns its title, description, text, links and how many PDF links it has, then closes it. Use it to confirm a result really has what the user wants (e.g. downloadable past papers, not a paywall or a forum).", parameters: obj({ url: S("string", "https:// URL from research results") }, ["url"]) },
   { name: "web_search", description: "Open a search results page in a new tab for the user to browse. Only when the user asks to see a search, or for YouTube/maps/shopping searches you will then work inside. To find and choose things yourself use research instead. Never use it to open an app or create something (use new_document, open_url or open_workspace).", parameters: obj({ query: S("string", "What to search for"), site: S("string", "Where to search", { enum: SEARCH_SITES }), background }, ["query"]) },
   { name: "new_document", description: `Create something new and open it in a new tab. Use this whenever the user wants to make, start or open a new file, deck, sheet, note, design, meeting or project. ${DOC_GUIDE}.`, parameters: obj({ kind: S("string", "What to create", { enum: DOC_KINDS }), background }, ["kind"]) },
-  { name: "open_workspace", description: "Set up a work area in one go: opens new documents, web pages and searches as tabs and puts them all in one named, coloured tab group. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Things to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }), background }, ["title"]) },
+  { name: "open_workspace", description: "Set up a work area in one go: opens relevant pages and searches in a named, coloured tab group. Include new documents only when the user explicitly requests them. Use for 'set up', 'get me ready for', 'prep' or study/work session requests.", parameters: obj({ title: S("string", "Group name, e.g. the task"), color: S("string", "Group colour", { enum: COLORS }), documents: S("array", "Explicitly requested files to create (new_document kinds)", { items: { type: "string", enum: DOC_KINDS }, maxItems: 3 }), urls: S("array", "https:// pages to open", { items: { type: "string" }, maxItems: 6 }), searches: S("array", "Searches to open as tabs", { items: SEARCH_ITEM, maxItems: 4 }), background }, ["title"]) },
   { name: "compose_email", description: "Open a new Gmail draft, pre-filled. The user reviews and presses Send themselves.", parameters: obj({ to: S("string", "Email address(es), comma separated"), subject: S("string", "Subject"), body: S("string", "Email text") }) },
   { name: "create_event", description: "Open a pre-filled Google Calendar event for the user to save. Times are the user's local time.", parameters: obj({ title: S("string", "Event title"), start: S("string", "Local start, YYYY-MM-DDTHH:MM (or YYYY-MM-DD for all day)"), end: S("string", "Local end, same format; default 1 hour after start"), details: S("string", "Description"), location: S("string", "Location") }, ["title"]) },
   { name: "focus_tab", description: "Switch to a tab and bring its window to the front.", parameters: obj({ tabId: S("integer", "Tab id") }, ["tabId"]) },
@@ -382,10 +382,9 @@ export function createKind(t: string): string | null {
   return null;
 }
 
-/** What a work/study session on a task needs: what to create, what to research, how to group it. */
+/** Resource tabs and searches for a work or study session. */
 export function workspaceFor(task: string) {
   const t = task.toLowerCase();
-  const documents = [createKind(t) || (/\b(code|coding|app|bug|build|deploy|program)\b/.test(t) ? "" : "doc")].filter(Boolean) as string[];
   const topic = task.replace(/\b(my|the|a|an|for|on|about|work|working|session|homework|assignment|revision|revise|revising|study|studying|essay|report|presentation|slides|deck|project|write|writing|prep|prepare|preparing)\b/gi, " ").replace(/\s+/g, " ").trim();
   const searches: { query: string; site: string }[] = [];
   const urls: string[] = [];
@@ -396,7 +395,7 @@ export function workspaceFor(task: string) {
     if (/\b(essay|report|research|paper|dissertation|thesis|history|science|biology|geography|english|literature)\b/.test(t)) searches.push({ query: topic, site: "scholar" });
   }
   if (/\b(revise|revision|exam|test|quiz|study|studying|flashcards?)\b/.test(t)) urls.push("https://quizlet.com");
-  return { documents, urls: urls.slice(0, 4), searches: searches.slice(0, 3), title: task.slice(0, 40) };
+  return { urls: urls.slice(0, 4), searches: searches.slice(0, 3), title: task.slice(0, 40) };
 }
 
 type PlannedAction = { name: string; args: Record<string, unknown> };
@@ -531,14 +530,15 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
   if (/^(?:open|create|make) (?:me )?(?:a )?new (?:blank )?tab(?: in the background)?$/.test(t)) {
     return [{ name: "open_blank_tab", args: { background: t.endsWith("in the background") } }];
   }
-  // Set up a whole work session: create, research, group, block, time.
-  if ((m = /^(?:set (?:me )?up|get (?:me )?(?:ready|set up)|prep(?:are)?(?: me)?|workspace|lock (?:me )?in|let'?s (?:start|work on|do)|start (?:working on|on)|time to (?:work on|study|do)|start my|begin my)\b\s*(?:a |my |the )?(?:workspace |session |everything )?(?:for |to |on )?(?:my |the |a )?(.*)$/.exec(t))) {
+  // Set up a work session with a timer, resources and an outline.
+  if ((m = /^(?:set (?:me )?up|get (?:me )?(?:ready|set up)|prep(?:are)?(?: me)?|workspace|lock (?:me )?in|let'?s (?:start|work on|do)|start (?:working on|writing|on)|time to (?:work on|study|do)|start my|begin my)\b\s*(?:a |my |the )?(?:workspace |session |everything )?(?:for |to |on )?(?:my |the |a )?(.*)$/.exec(t))) {
     const p = rulePlan(`start ${m[1]}`, ctxTask);
     const dm = /(\d{1,3})\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/.exec(t);
     const duration = dm ? Math.min(90, Math.max(1, +dm[1] * (/^h/.test(dm[2]) ? 60 : 1))) : 25;
     const task = (m[1].replace(/\b(for )?\d{1,3}\s*(min|mins|minutes|m|h|hr|hrs|hours?)\b/g, "").replace(/\s+/g, " ").trim() || ctxTask || "Focus session").replace(/\b\w/g, (x) => x.toUpperCase()).slice(0, 80);
     const ws = workspaceFor(task);
-    const out: Planned[] = [{ name: "start_focus", args: { task, duration } }, { name: "open_workspace", args: { ...ws, color: "blue" } }];
+    const out: Planned[] = [{ name: "start_focus", args: { task, duration } }];
+    if (ws.urls.length || ws.searches.length) out.push({ name: "open_workspace", args: { ...ws, color: "blue" } });
     for (const d of FOCUS_BLOCKS) if (!(d === "youtube.com" && ws.searches.some((x) => x.site === "youtube"))) out.push({ name: "block_site", args: { domain: d } });
     if (p.ok && Array.isArray(p.command.payload.outline)) out.push({ name: "set_outline", args: { items: p.command.payload.outline } });
     return out;
@@ -576,8 +576,9 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
   // "open notion" opens the app; "open a notion page" / "new notion page" creates one.
   if ((m = /^(?:open|go to|launch|pull up)\s+(?:my\s+)?([a-z0-9 .]+?)$/.exec(t)) && SITES[m[1]]) return [{ name: "open_url", args: { url: SITES[m[1]] } }];
   // Create something new (also "open a powerpoint", "I need a spreadsheet").
-  const kind = createKind(t);
-  if (kind && (/\b(new|create|make|start|open|need|want|blank|fresh|give me|build|draft|write)\b/.test(t) || t.split(/\s+/).length <= 3) && !/\b(search|look up|find)\b/.test(t)) {
+  const timerRequest = /^start (?:a |my |the )?(?:\d+[ -]*(?:min(?:ute)?s?|m)[ -]+)?(?:focus\b|timer\b)/.test(t);
+  const kind = timerRequest ? null : createKind(t);
+  if (kind && /\b(new|create|make|start|open|need|want|blank|fresh|give me|build|draft)\b/.test(t) && !/\b(search|look up|find)\b/.test(t)) {
     return [{ name: "new_document", args: { kind } }];
   }
   // Play music / video
@@ -641,7 +642,8 @@ function planClause(raw: string, ctxTask?: string, now = new Date()): Planned[] 
     const task = String(payload.task);
     const out: Planned[] = [{ name: "start_focus", args: { task, duration: payload.duration } }];
     if (type === "setup_workspace") {
-      out.push({ name: "open_workspace", args: { ...workspaceFor(task), color: "blue" } });
+      const ws = workspaceFor(task);
+      if (ws.urls.length || ws.searches.length) out.push({ name: "open_workspace", args: { ...ws, color: "blue" } });
       if (Array.isArray(payload.outline)) out.push({ name: "set_outline", args: { items: payload.outline } });
     }
     return out;

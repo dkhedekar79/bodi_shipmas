@@ -47,7 +47,7 @@ describe("web planner provider routing", () => {
 
     const response = await demoPlan(post("demo/plan", { text: prompt }));
     expect(await response.json()).toMatchObject({
-      engine: "groq", simulated: false, command: { type: "setup_workspace", payload: { urls: ["https://docs.new/"] } },
+      engine: "groq", simulated: false, command: { type: "setup_workspace", payload: { urls: [] } },
       telemetry: { provider: "groq", model: "openai/gpt-oss-20b", totalTokens: 100 },
     });
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(groqUrl, expect.objectContaining({
@@ -84,7 +84,10 @@ describe("web planner provider routing", () => {
     vi.stubGlobal("fetch", fetcher);
 
     const response = await demoPlan(post("demo/plan", { text: prompt }));
-    expect(await response.json()).toMatchObject({ engine: "rules", simulated: true, fallbackReason: "groq_unavailable" });
+    expect(await response.json()).toMatchObject({
+      engine: "rules", simulated: true, fallbackReason: "groq_unavailable",
+      command: { type: "setup_workspace", payload: { urls: [] } },
+    });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
