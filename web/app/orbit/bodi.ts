@@ -37,7 +37,8 @@ function finish(base: string, rim: string, gloss = 0.1, fabric = 0, glow = false
         col+=vec3(.315,.52,1.)*gloss*pow(max(0.,dot(n,normalize(key+vec3(0.,0.,1.)))),16.);
         col+=vec3(.11,.33,.93)*gloss*pow(max(0.,dot(n,normalize(vec3(1.,.34,.4)))),8.);
         col+=rim*pow(edge,2.1)*(.32+.85*max(0.,dot(n.xy,vec2(.94,.78)))+.3*fabric*noise);
-        col+=vec3(.25,.6,1.)*pow(max(0.,dot(n,normalize(vec3(.76,.44,.12)))),12.)*.84;
+        col+=vec3(.51,.35,1.)*pow(max(0.,dot(n,normalize(vec3(.76,.44,.12)))),12.)*.51;
+        col+=vec3(1.,.58,.29)*pow(max(0.,dot(n,normalize(vec3(-.82,.54,.18)))),20.)*.62;
         col+=vec3(.33,.41,.86)*max(0.,-n.y)*(.034+gloss*.16);
         if(glow) col=col*.31+vec3(.72,.58,.36);
         gl_FragColor=vec4(col,1.);
@@ -60,14 +61,14 @@ function puff(x: number, y: number, z: number, power = 1, pear = 0) {
 
 export function makeBodi() {
   const figure = new T.Group();
-  const fur = finish("#111934", "#7ebeff", .045, 1);
-  const cream = finish("#ffebd5", "#a3cfff", .07, .6);
+  const fur = finish("#17162b", "#9c9bf1", .048, .38);
+  const cream = finish("#ffdfc9", "#ccaefc", .05, .26);
   const orange = finish("#ff9632", "#ffa965", .13);
-  const indigo = finish("#243365", "#9dd8ff", .45);
-  const band = finish("#151f45", "#71baff", .22);
+  const indigo = finish("#393965", "#9dd8ff", .45);
+  const band = finish("#1b1a39", "#71baff", .22);
   const cushion = finish("#090e22", "#486196", .046, 1);
-  const accent = finish("#6689bb", "#addfff", .83);
-  const ice = new T.MeshBasicMaterial({ color: 0x97e5ff });
+  const accent = finish("#726a97", "#addfff", .83);
+  const ice = new T.MeshBasicMaterial({ color: 0xa49dda });
   const luminous = finish("#ffdfae", "#ffd59a", .16, 0, true);
   const eyes: T.Mesh[] = [];
   const wings: T.Group[] = [];
@@ -80,8 +81,8 @@ export function makeBodi() {
     return part;
   }
 
-  place(figure, puff(1.17, 1.4, 1, .88, .14), fur, 0, -.8, 0);
-  place(figure, puff(.901, 1.12, .42, .79, .13), cream, 0, -.865, .66).rotation.x = .1;
+  place(figure, puff(1.26, 1.43, 1.05, .88, .14), fur, 0, -.8, 0);
+  place(figure, puff(.895, 1.12, .44, .70, .17), cream, 0, -.785, .696).rotation.x = .1;
   const head = new T.Group();
   head.position.y = .89;
   figure.add(head);
@@ -104,7 +105,7 @@ export function makeBodi() {
   place(head, new T.TubeGeometry(arc, 70, .015, 8), accent, 0, .106, .228);
 
   for (const side of [-1, 1]) {
-    const eye = place(head, new T.CapsuleGeometry(.118, .353, 12, 28), luminous, side * .372, -.026, 1.048);
+    const eye = place(head, new T.CapsuleGeometry(.133, .39, 12, 28), luminous, side * .372, -.026, 1.048);
     eye.rotation.y = side * .204;
     eyes.push(eye);
     const cup = new T.Group();
@@ -127,15 +128,12 @@ export function makeBodi() {
     disc(.529, .095, .38, indigo);
     place(cup, new T.TorusGeometry(.5, .015, 8, 80), ice, side * .477, 0, 0).rotation.y = Math.PI / 2;
     place(cup, puff(.055, .466, .466), band, side * .464, 0, 0);
-    for (let j = -1; j <= 1; j++) {
-      place(cup, new T.CapsuleGeometry(.024, j === 0 ? .275 : .121, 6, 10), ice, side * .52, 0, j * .101);
-    }
     const wing = new T.Group();
     wing.position.set(side * .913, -.04, 0);
     figure.add(wing);
     place(wing, puff(.311, .868, .435, 1, -.12), fur, 0, -.64, .058);
     wings.push(wing);
-    const boot = place(figure, puff(.48, .295, .61, .89), orange, side * .629, -2.048, .429);
+    const boot = place(figure, puff(.46, .245, .52, .89), orange, side * .629, -2.048, .429);
     boot.rotation.y = side * .24;
     boots.push(boot);
   }
@@ -145,8 +143,12 @@ export function makeBodi() {
     const blink = Math.pow(Math.max(0, Math.cos(1.55 * t - 3)), 160);
     eyes.forEach(eye => { eye.scale.y = 1 - .93 * blink; });
     wings[0].rotation.set(-.26, 0, -.75 - .13 * Math.sin(t * 1.55) + lift * .48);
-    wings[1].rotation.set(-.21, 0, 1.07 + .12 * Math.sin(t * 1.55 + .85) - lift * .76);
-    boots[0].rotation.x = -.46 + .075 * Math.sin(t * 1.5);
+    // Three quick waves, then a relaxed flipper between greetings.
+    const wave = (1 - lift) * (1 - T.MathUtils.smoothstep(Math.abs(t % 5.8 - 1.48), .96, 1.7));
+    wings[1].rotation.set(-.21, 0, .47 + wave * (1.56 + .26 * Math.sin(t * 7.8)));
+    head.rotation.z += wave * .085;
+    head.position.y = .89 + wave * .046 * Math.sin(t * 7.8);
+    boots[0].rotation.x = -.22 + .075 * Math.sin(t * 1.5);
     boots[1].rotation.x = -.13 + .08 * Math.cos(t * 1.5);
   }
   return { figure, pose };

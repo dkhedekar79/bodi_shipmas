@@ -36,6 +36,9 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
       const local = p - i;
       const show = Math.abs(local) < .81;
       if (show !== s.hasAttribute("data-visible")) s.toggleAttribute("data-visible", show);
+      // Start the spring when the caption becomes legible, even on a slow scroll.
+      const cued = Math.abs(local) < .31;
+      if (cued !== s.hasAttribute("data-cued")) s.toggleAttribute("data-cued", cued);
       if (!show) continue;
       const incoming = ease(-.79, -.055, local);
       const outgoing = ease(.16, .81, local);
@@ -87,13 +90,17 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     if (reduced.matches) position = Math.round(target);
     else position = Math.abs(target - before) < .0005 ? target : before + (target - before) * (1 - Math.exp(-10.5 * dt));
     if (position !== before || current < 0) seek(position);
-    mx += (x - mx) * .07;
-    my += (y - my) * .07;
+    if (Math.abs(x - mx) + Math.abs(y - my) > .001 || reduced.matches) {
+      mx += (x - mx) * .12;
+      my += (y - my) * .12;
+      stage.style.setProperty("--mx", mx.toFixed(4));
+      stage.style.setProperty("--my", my.toFixed(4));
+    }
     if (!suspended && (position !== before || reduced.matches || now - lastDraw >= 1000 / 32)) {
       world?.draw(position, elapsed, mx, my, mobile.matches);
       lastDraw = now;
     }
-    if ((!reduced.matches && !suspended && world) || playing || position !== target && !reduced.matches) schedule();
+    if ((!reduced.matches && !suspended && world) || playing || (position !== target || Math.abs(x - mx) + Math.abs(y - my) > .001) && !reduced.matches) schedule();
   }
   function schedule() {
     if (!frame && !document.hidden && !destroyed) frame = requestAnimationFrame(advance);
@@ -106,6 +113,7 @@ export function timeline(root: HTMLElement, change: (i: number) => void, onPlay:
     if (event.pointerType !== "mouse" || reduced.matches) return;
     x = event.clientX / innerWidth * 2 - 1;
     y = 1 - event.clientY / innerHeight * 2;
+    schedule();
   }
   function stop(event?: Event) {
     if (event instanceof KeyboardEvent && !["ArrowDown", "ArrowUp", "PageUp", "PageDown", "Home", "End"].includes(event.key)) return;

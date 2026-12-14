@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FilmLinks } from "./auth-links";
-import { Distractions, Laptop, Phone, Tracking } from "./orbit/demo";
+import { Blocking, Distractions, Laptop, Phone, Tracking } from "./orbit/demo";
 import { timeline } from "./orbit/timeline";
 import "./reel.css";
 
 const shots = [
   { name: "Overview", title: <>Meet <em>Bodi.</em></>, text: "Your focus companion. Text Bodi a task and it sets up your workspace, blocks distractions, and nudges you back on track." },
-  { name: "Distractions", title: <><span>One quick scroll.</span> <em>20 minutes gone.</em></>, text: "", art: <Distractions /> },
-  { name: "Text to start", title: <>One text. <br/><em>Locked in.</em></>, text: "Tell Bodi your task and how long you want to focus. It starts a session in Chrome.", art: <Phone /> },
-  { name: "Your workspace", title: <><span>Tabs open.</span> <span>Plan made.</span> <em>Timer on.</em></>, text: "", art: <Laptop /> },
+  { name: "Distractions", title: <><span>Distractions are everywhere.</span> <em>Hours of focus lost.</em></>, text: "", art: <Distractions /> },
+  { name: "Text to start", title: <><span>Text Bodi anytime</span> <em>Sets your work up, locked in.</em></>, text: "Text Bodi what you want to get done. It opens up your work on your computer and starts a focus session.", art: <Phone /> },
+  { name: "Your workspace", title: <><span>Work set up</span> <em>for you.</em></>, text: "", art: <Laptop /> },
   { name: "Bodi Vision", title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement and can text you when it spots phone use. Camera video stays on your device.", art: <Tracking /> },
-  { name: "Smart blocking", title: <>Keep the lesson. <br/><em>Skip the feed.</em></>, text: "Bodi blocks off-task pages, even on a site you need. Tap Back to work to close the distraction and return to your notes.", art: <Laptop block /> },
+  { name: "Smart blocking", title: <>Block distractions, <em>keep useful tabs.</em></>, text: "Bodi checks each page against your task. If you’re studying biology, it keeps your YouTube lesson open and blocks Shorts.", art: <Blocking /> },
   { name: "Setup", title: <>Ready to <br/><em>lock in?</em></>, text: "" },
 ];
 

@@ -41,36 +41,40 @@ export function Phone() {
   );
 }
 
-export function Laptop({ block = false }: { block?: boolean }) {
+export function Blocking() {
   return (
-    <div className={`computer-motion ${block ? "blocking" : ""}`} aria-hidden="true">
+    <div className="comparison" aria-hidden="true">
+      <div className="lesson">
+        <div className="url">youtube.com/watch</div>
+        <span className="nucleus"/><strong>How cells work</strong>
+        <small>✓ &nbsp; Allowed for biology</small>
+      </div>
+      <div className="shorts">
+        <div className="url">youtube.com/shorts</div>
+        <Avatar /><strong>Shorts blocked</strong><small>Back to work ↗</small>
+      </div>
+    </div>
+  );
+}
+
+export function Laptop() {
+  return (
+    <div className="computer-motion" aria-hidden="true">
       <div className="notebook">
         <div className="lid">
           <div className="display">
             <div className="tabs">
-              <i/><i/><i/><span>Biology notes</span><span>Cell biology</span><span>{block ? "Shorts" : "Bodi"}</span>
+              <i/><i/><i/><span>Biology notes</span><span>Cell biology</span><span>Bodi</span>
             </div>
-            {block ? (
-              <div className="videos">
-                <div className="lesson">
-                  <span className="nucleus"/><strong>How cells work</strong>
-                  <small>✓ &nbsp; On task</small>
-                </div>
-                <div className="shorts">
-                  <Avatar /><strong>Shorts blocked</strong><small>Back to work ↗</small>
-                </div>
+            <div className="workspace">
+              <div className="dial"><strong>25:00</strong><span>Focus session</span></div>
+              <div className="tasks">
+                <strong>Cell biology</strong>
+                <span>Review class notes</span>
+                <span>Watch the lesson</span>
+                <span>Sketch a cell</span>
               </div>
-            ) : (
-              <div className="workspace">
-                <div className="dial"><strong>25:00</strong><span>Focus session</span></div>
-                <div className="tasks">
-                  <strong>Cell biology</strong>
-                  <span>Review class notes</span>
-                  <span>Watch the lesson</span>
-                  <span>Sketch a cell</span>
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
         <div className="keyboard"><div className="keys"/><div className="touchpad"/></div>

@@ -161,7 +161,7 @@ export function orbitScene(canvas: HTMLCanvasElement) {
     figure.visible = size > .003;
     figure.position.set(x + mouseX * .105, y + mouseY * .065, z);
     figure.scale.setScalar(Math.max(.001, size));
-    figure.rotation.set(-.095 + mouseY * .074 + fly * .2, -.57 + Math.sin(t * .61) * .081 + mouseX * .19 + drift * .65 + dive * 2.14 + back * 3.57, .165 + .033 * Math.cos(t * 1.2) - drift * .28 + .14 * back - .36 * fly);
+    figure.rotation.set(-.095 + mouseY * .074 + fly * .2, -.39 + Math.sin(t * .61) * .081 + mouseX * .19 + drift * .47 + dive * 2.14 + back * 3.57, .095 + .033 * Math.cos(t * 1.2) - drift * .28 + .14 * back - .36 * fly);
     pose(t, mouseX * .066 - .022, drift - back);
 
     rings.visible = figure.visible;
@@ -202,7 +202,7 @@ export function orbitScene(canvas: HTMLCanvasElement) {
       const projectedY = shard.position.y / (1 - depth / distance);
       const projectedX = shard.position.x / (1 - depth / distance);
       const clear = mobile ? projectedY > .05 : p > .5 && p < 5.6 || projectedX > .24;
-      const edge = ease(4.13 - Math.abs(projectedY), 0, .75) * ease(11 - depth, 0, 2);
+      const edge = ease(3.16 - Math.abs(projectedY), 0, .75) * ease(11 - depth, 0, 2);
       const size = edge * (mobile ? .47 : 1);
       shard.scale.setScalar(size * shard.userData.radius);
       shard.scale.y *= 1.37 + Math.sin(i) * .37;
