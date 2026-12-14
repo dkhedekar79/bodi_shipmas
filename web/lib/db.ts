@@ -20,6 +20,8 @@ export interface UserRow {
   id: string; name: string | null;
   terms_version: string; terms_accepted_at: string; onboarded_at: string | null;
   current_session_id: string | null; created_at: string;
+  /** How the user wants Bodi to sound (free text, up to 300 characters). Absent until the column exists. */
+  personality?: string | null;
 }
 export interface ConnectionRow {
   id: string; session_id: string; device: "extension" | "phone"; token_hash: string | null;
@@ -82,7 +84,9 @@ export interface Store {
   /** Returns null when the email is already registered. */
   createUser(r: Omit<UserRow, "id" | "created_at" | "onboarded_at" | "current_session_id">): Promise<UserRow>;
   userById(id: string): Promise<UserRow | null>;
-  updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id">>): Promise<void>;
+  updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id" | "personality">>): Promise<void>;
+  /** The chosen personality of the user who owns a session, in one query; null if none (or not set up). */
+  personalityForSession(sessionId: string): Promise<string | null>;
   deleteUser(id: string): Promise<void>;
   createLogin(tokenHash: string, userId: string, expiresIso: string): Promise<void>;
   userByLogin(tokenHash: string, nowIso: string): Promise<UserRow | null>;
@@ -219,6 +223,13 @@ class SupaStore implements Store {
   }
   async userById(id: string) { return this.one<UserRow>(await this.sb.from("users").select().eq("id", id).limit(1)); }
   async updateUser(id: string, patch: any) { const r = await this.sb.from("users").update(patch).eq("id", id); if (r.error) throw new Error(r.error.message); }
+  async personalityForSession(sessionId: string) {
+    // sessions and users reference each other twice (user_id, current_session_id): name the join column.
+    const r = await this.sb.from("sessions").select("users!user_id(personality)").eq("id", sessionId).limit(1);
+    if (r.error) return null; // e.g. the personality column hasn't been added yet: Bodi keeps its default voice
+    const u = (r.data?.[0] as unknown as { users?: { personality?: string | null } | { personality?: string | null }[] | null } | undefined)?.users;
+    return (Array.isArray(u) ? u[0] : u)?.personality ?? null;
+  }
   async deleteUser(id: string) {
     const r1 = await this.sb.from("sessions").delete().eq("user_id", id); if (r1.error) throw new Error(r1.error.message);
     const r2 = await this.sb.from("users").delete().eq("id", id); if (r2.error) throw new Error(r2.error.message);
@@ -375,6 +386,10 @@ export class MemStore implements Store {
   }
   async userById(id: string) { const u = this.users.get(id); return u ? { ...u } : null; }
   async updateUser(id: string, patch: any) { const u = this.users.get(id); if (u) Object.assign(u, patch); }
+  async personalityForSession(sessionId: string) {
+    const userId = this.m.sessions.get(sessionId)?.user_id;
+    return (userId && this.users.get(userId)?.personality) || null;
+  }
   async deleteUser(id: string) {
     for (const s of [...this.m.sessions.values()]) if (s.user_id === id) {
       this.m.sessions.delete(s.id);

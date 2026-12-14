@@ -169,6 +169,8 @@ alter table users drop column if exists email;
 alter table users drop column if exists password_hash;
 alter table users alter column name drop not null;
 
+-- How the user wants Bodi to sound (Settings → Bodi's personality). Optional; Bodi's default voice when null.
+alter table users add column if not exists personality text check (personality is null or char_length(personality) between 1 and 300);
 alter table sessions add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists sessions_user on sessions(user_id) where user_id is not null;
 create index if not exists events_session_occurred on events(session_id, occurred_at desc);

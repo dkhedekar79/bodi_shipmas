@@ -182,6 +182,10 @@ function storeContract(name: string, make: () => Promise<Store>) {
       await store.updateUser(user.id, { name: "Sam", onboarded_at: at(0), current_session_id: s.id });
       expect(await store.userById(user.id)).toMatchObject({ name: "Sam", current_session_id: s.id });
       expect(await store.sessionIdsForUser(user.id)).toEqual([s.id]);
+      expect(await store.personalityForSession(s.id)).toBeNull();
+      await store.updateUser(user.id, { personality: "Hype coach" });
+      expect(await store.personalityForSession(s.id)).toBe("Hype coach");
+      expect(await store.personalityForSession(randomUUID())).toBeNull();
       await store.insertEvent({ session_id: s.id, event_id: randomUUID(), type: "focus_started", data: {}, occurred_at: at(0) });
 
       await store.deleteUser(user.id);

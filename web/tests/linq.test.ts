@@ -18,6 +18,7 @@ const bodiLine = "+15550101234";
 const chatId = randomUUID();
 const transcript: { url: string; text: string; key: string }[] = [];
 const prompts: Record<string, unknown>[] = [];
+const typing: { url: string; body: unknown }[] = [];
 let providerStatus: number;
 let chatLine: string;
 let aiAnswer: unknown;
@@ -110,11 +111,16 @@ beforeEach(() => {
   chatLine = bodiLine;
   transcript.length = 0;
   prompts.length = 0;
+  typing.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (url, opts) => {
     if (url === `https://api.linqapp.com/api/partner/v3/chats/${chatId}`) {
       return Response.json({ is_group: false, handles: [{ handle: chatLine, is_me: true }, { handle: phone, is_me: false }] });
     }
     if (String(url).startsWith("https://api.elevenlabs.io/")) return new Response(null, { status: 401 });
+    if (/\/chats\/[^/]+\/(?:typing|read)$/.test(String(url))) {
+      typing.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null });
+      return new Response(null, { status: url.includes("whatsapp") ? 202 : 204 });
+    }
     const body = JSON.parse(opts.body);
     if (url === "https://api.groq.com/openai/v1/chat/completions") {
       expect(body.model).toBe("openai/gpt-oss-20b");
@@ -159,6 +165,7 @@ describe("Linq to the Bodi Chrome agent", () => {
     const commands = await pairFixture();
     expect((await receive(inbound("hi"))).status).toBe(200);
     expect(transcript[0].text).toBe("hey! how's the revision going?");
+    expect(typing).toEqual([{ url: `https://api.linqapp.com/api/partner/v3/chats/${chatId}/typing`, body: null }]); // shown before the AI answers
     expect(await commands()).toEqual([]);
     expect((await receive(inbound("Help me revise cell biology"))).status).toBe(200);
     expect(transcript).toHaveLength(1); // No provisional reply for a browser action.
@@ -188,7 +195,7 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect(transcript.map(m => m.text)).toEqual([reply]);
     expect(await session()).toEqual([]);
     expect(vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).hostname))
-      .toEqual(["api.elevenlabs.io", "api.groq.com", "api.linqapp.com"]);
+      .toEqual(["api.linqapp.com", "api.elevenlabs.io", "api.groq.com", "api.linqapp.com"]); // typing…, AI, AI, reply
   });
 
   it("reports a model outage for chat and still handles a direct Chrome command", async () => {
@@ -230,7 +237,9 @@ describe("Linq to the Bodi Chrome agent", () => {
     const goal = "Open Docs";
     await receive(inbound(goal));
     const [cmd] = await session();
+    typing.length = 0;
     await receive(inbound("STOP"));
+    expect(typing).toEqual([]); // no "typing…" for an opt-out
     expect(await session()).toEqual([]);
     expect((await session.askAgent(goal, cmd.id)).status).toBe(409);
   });
@@ -319,6 +328,8 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect((await (await send(`CONNECT ${code}`)).json()).connected).toBe(true);
     expect((await db().activePhoneByAddress("whatsapp", "user_opaque"))?.session_id).toBe(session.sessionId);
     expect((await send("Help me revise cell biology")).status).toBe(200);
+    // WhatsApp marks the text read and shows "typing…" while the request goes to Chrome.
+    expect(typing).toEqual([{ url: "https://whatsapp.messages.api.linqapp.com/v1/chats/chat_test/read", body: { typing: true } }]);
     // CONNECT gets the welcome series (4 texts), then the request is answered.
     expect(transcript.map(m => m.text)).toEqual([WELCOME]);
     expect(await session()).toMatchObject([{ type: "agent_task", source: "sms" }]);

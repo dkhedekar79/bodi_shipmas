@@ -22,6 +22,15 @@ export function cleanName(v: unknown): string | null {
   return n || null;
 }
 
+export const MAX_PERSONALITY = 300;
+/** How the user wants Bodi to sound. One line of plain text; empty means Bodi's default voice. */
+export function cleanPersonality(v: unknown): string | null {
+  if (v !== null && v !== undefined && typeof v !== "string") throw new HttpError(400, "invalid_personality", "Describe the personality in words.");
+  const p = (v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (p.length > MAX_PERSONALITY) throw new HttpError(400, "invalid_personality", `Keep the personality under ${MAX_PERSONALITY} characters.`);
+  return p || null;
+}
+
 // ---------- cookies ----------
 function readCookie(req: Request, name: string): string | null {
   const raw = req.headers.get("cookie") || "";
@@ -106,5 +115,5 @@ export async function workspace(user: UserRow): Promise<SessionRow> {
 }
 
 export function publicUser(u: UserRow) {
-  return { id: u.id, name: u.name ?? "", firstName: u.name?.split(" ")[0] ?? "", onboarded: !!u.onboarded_at, memberSince: u.created_at };
+  return { id: u.id, name: u.name ?? "", firstName: u.name?.split(" ")[0] ?? "", onboarded: !!u.onboarded_at, memberSince: u.created_at, personality: u.personality ?? "" };
 }

@@ -301,6 +301,21 @@
 .account { display: grid; gap: 16px; max-width: 760px; }
 .account h1 { font-size: clamp(28px, 3.4vw, 40px); margin-bottom: 6px; }
 .account form { display: grid; gap: 12px; }
+.persona { display: grid; gap: 14px; }
+.persona-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.persona-card { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid var(--line2); background: var(--card); text-align: left; transition: border-color .2s, background .2s, transform .15s var(--motion-ease); }
+.persona-card img { width: 48px; height: 48px; margin-bottom: 2px; transition: transform .25s var(--motion-ease); }
+.persona-card strong { font-size: 14px; color: var(--ink); }
+.persona-sample { font-size: 12.5px; line-height: 1.35; color: var(--mut); padding: 6px 9px; border-radius: 10px 10px 10px 4px; background: var(--soft); }
+.persona-card:hover { border-color: var(--accent); }
+.persona-card:hover img { transform: rotate(-6deg) scale(1.06); }
+.persona-card:active { transform: scale(.98); }
+.persona-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.persona-card[aria-checked="true"] { border-color: var(--accent); background: var(--tint); box-shadow: inset 0 0 0 1px var(--accent); }
+.persona-card[aria-checked="true"] .persona-sample { background: #fff; color: var(--ink2); }
+.persona textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line2); background: #fbfcfc; color: var(--ink); font: inherit; font-size: 15px; resize: vertical; min-height: 84px; transition: border-color .2s, box-shadow .2s; }
+.persona textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px #0b6b7520; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .persona-card, .persona-card img { transition: none; } .persona-card:hover img { transform: none; } }
 .device-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .device-row:last-child { border-bottom: 0; }
 .device-row strong { display: block; }

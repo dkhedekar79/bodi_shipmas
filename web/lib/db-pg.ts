@@ -20,7 +20,7 @@ const CONNECTION_COLS = new Set(["id", "session_id", "device", "token_hash", "ph
 const EVENT_COLS = new Set(["id", "session_id", "event_id", "type", "data", "occurred_at", "created_at"]);
 const COMMAND_COLS = new Set(["id", "session_id", "type", "payload", "status", "source", "created_at", "expires_at",
   "acked_at", "error", "provider_message_id"]);
-const USER_COLS = new Set(["id", "name", "terms_version", "terms_accepted_at", "onboarded_at", "current_session_id", "created_at"]);
+const USER_COLS = new Set(["id", "name", "terms_version", "terms_accepted_at", "onboarded_at", "current_session_id", "created_at", "personality"]);
 const JSON_COLS = new Set(["data", "payload"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string) => UUID.test(v);
@@ -187,8 +187,14 @@ export class PgStore implements Store {
     return this.insert<UserRow>("users", r, USER_COLS);
   }
   async userById(id: string) { return isUuid(id) ? this.one<UserRow>("select * from users where id = $1", [id]) : null; }
-  async updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id">>) {
+  async updateUser(id: string, patch: Partial<Pick<UserRow, "name" | "onboarded_at" | "current_session_id" | "personality">>) {
     await this.update("users", patch, USER_COLS, "id = $1", [id]);
+  }
+  async personalityForSession(sessionId: string) {
+    if (!isUuid(sessionId)) return null;
+    const row = await this.one<{ personality: string | null }>(
+      "select u.personality from sessions s join users u on u.id = s.user_id where s.id = $1", [sessionId]).catch(() => null);
+    return row?.personality ?? null;
   }
   /** Sessions, their connections, events, commands and invites, and logins all go with the user (on delete cascade). */
   async deleteUser(id: string) { await this.sql.query("delete from users where id = $1", [id]); }

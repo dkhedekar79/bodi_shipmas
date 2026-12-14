@@ -63,6 +63,31 @@ export async function replyInChat(channel: MessagingChannel, chatId: string, tex
   } catch (error) { return { ok: false, error: (error as Error).name }; }
 }
 
+/**
+ * Show "typing…" in the chat straight away, so a text that needs the AI or Chrome doesn't sit on
+ * "Delivered" while Bodi works. WhatsApp marks the message read and types; iMessage types (Linq
+ * ignores it on SMS/RCS). Best effort: never throws, and the next message clears it.
+ */
+export async function showTyping(channel: MessagingChannel, chatId: string): Promise<void> {
+  const chat = encodeURIComponent(chatId);
+  try {
+    if (channel === "whatsapp") {
+      if (!whatsappEnabled()) return;
+      await fetch(`${WHATSAPP_BASE}/chats/${chat}/read`, {
+        method: "POST", signal: AbortSignal.timeout(4000), redirect: "error",
+        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.LINQ_WHATSAPP_API_KEY}` },
+        body: JSON.stringify({ typing: true }),
+      });
+    } else {
+      if (!liveMessaging()) return;
+      await fetch(`${LINQ_BASE}/v3/chats/${chat}/typing`, {
+        method: "POST", signal: AbortSignal.timeout(4000), redirect: "error",
+        headers: { authorization: `Bearer ${process.env.LINQ_API_KEY}` },
+      });
+    }
+  } catch { /* cosmetic: the reply still goes */ }
+}
+
 // Linq signs deliveries Standard Webhooks style: HMAC-SHA256 over "id.timestamp.body" with the
 // base64 key after "whsec_", sent as "v1,<base64>". Older subscriptions and copy-pasted secrets vary,
 // so we also accept the legacy X-Webhook-* headers, "timestamp.body", hex digests, raw-text keys,

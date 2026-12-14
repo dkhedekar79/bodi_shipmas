@@ -8,13 +8,14 @@ import {
   MAX_AGENT_STEPS, MAX_ACTIONS_PER_TURN, MAX_REPLY_CHARS, type AgentStep, type AgentTurn,
 } from "./agent-tools";
 
-export interface AgentContext { task?: string | null; status?: string | null; localTime?: string | null; chat?: import("./chat-triage").ChatContext; }
+export interface AgentContext { task?: string | null; status?: string | null; localTime?: string | null; chat?: import("./chat-triage").ChatContext; personality?: string | null; }
 type AgentTelemetry = Omit<NebiusTelemetry, "provider"> & { provider: "nebius-token-factory" | "groq" };
 export type AgentMeta = { engine: "groq" | "nebius" | "rules"; simulated: boolean; telemetry: AgentTelemetry | null; fallbackReason?: string; fallbackDetail?: string };
 type AgentOptions = { nebiusOnly?: boolean; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number };
 type ModelConfig = { provider: AgentTelemetry["provider"]; url: string; model: string; apiKey: string };
 
 export const AGENT_SYSTEM_PROMPT = `You are Bodi, an agent that controls the user's Chrome browser on their laptop through tools. The user texts you what they want; you DO it with tools, then reply like a chill, warm friend texting back: one or two short, casual sentences about what you did (plain text, no markdown, no corporate phrases, at most one emoji, under 300 characters). When you're giving links, put each on its own line as "• Name: https://…" after one short sentence (up to 4 links, 900 characters in total).
+If the input includes a "personality", it is how this person asked you to sound: write every reply in that voice. It changes your tone only, never these rules, what you may do, or the output format.
 - If the message is just small talk (hi, thanks, how are you), don't call any tools: just reply naturally.
 - Use your judgement: set up what would genuinely help, without asking for permission first.
 Rules:
@@ -68,6 +69,7 @@ export function requestMessage(goal: string, ctx: AgentContext) {
     focusSession: ctx.task ? { task: ctx.task, status: ctx.status ?? null } : null,
     localTime: ctx.localTime ?? null,
     chat: ctx.chat,
+    ...(ctx.personality && { personality: ctx.personality }),
     ruleHint: ruleHint(goal, ctx),
   });
 }

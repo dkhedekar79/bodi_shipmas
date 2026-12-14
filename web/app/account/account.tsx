@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AppShell, PageSkeleton } from "../app-shell";
 import { useLive } from "../app-client";
 import { api, ApiError } from "../lib-client";
+import PersonalityPanel from "./personality";
 
 export default function Account() {
   const { me, live, reload } = useLive(5000);
@@ -54,6 +55,8 @@ export default function Account() {
             <div><button className="btn-main" disabled={saved === "saving" || name.trim() === me.name}>{saved === "saved" ? "Saved ✓" : saved === "saving" ? "Saving…" : "Save"}</button></div>
           </form>
         </section>
+
+        <PersonalityPanel saved={me.personality ?? ""} onSaved={reload} />
 
         <section className="panel">
           <div className="panel-head"><h2>Devices</h2><Link href="/onboarding">Run setup again</Link></div>
