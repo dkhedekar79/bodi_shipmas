@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, DeviceChips, Spinner } from "../app-shell";
+import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
 import StartForm from "../start-form";
@@ -10,7 +10,7 @@ import MessageText from "./message-text";
 
 export default function LockIn() {
   const { me, live, offline, reload } = useLive(2000);
-  if (!me || !live) return <AppShell me={me} active="lockin"><Spinner label="Getting your session" /></AppShell>;
+  if (!me || !live) return <AppShell me={me} active="lockin"><PageSkeleton kind="lockin" label="Getting your session" /></AppShell>;
   const status = live.session.status;
   const running = status === "active" || status === "break";
   return (

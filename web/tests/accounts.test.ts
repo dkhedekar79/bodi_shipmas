@@ -26,12 +26,14 @@ describe("workspace flow", () => {
   let me: typeof import("@/app/api/me/route");
   let events: typeof import("@/app/api/events/route").POST;
   let history: typeof import("@/app/api/history/route").GET;
+  let session: typeof import("@/app/api/session/route").GET;
   beforeAll(async () => {
     delete process.env.SUPABASE_URL;
     start = (await import("@/app/api/start/route")).POST;
     me = await import("@/app/api/me/route");
     events = (await import("@/app/api/events/route")).POST;
     history = (await import("@/app/api/history/route")).GET;
+    session = (await import("@/app/api/session/route")).GET;
   });
 
   it("requires agreeing to the terms", async () => {
@@ -72,6 +74,12 @@ describe("workspace flow", () => {
       { eventId: crypto.randomUUID(), type, occurredAt: new Date(Date.now() - ago).toISOString(), data }, cookie));
     expect((await post("session_started", { task: "Chemistry", duration: 25 }, 10 * 60_000)).status).toBeLessThan(300);
     expect((await post("session_stopped")).status).toBeLessThan(300);
+    // The app's live poll is one /api/me call: it carries the same live session as /api/session.
+    const live = await (await me.GET(req("/api/me", "GET", undefined, cookie))).json();
+    const sess = await (await session(req("/api/session", "GET", undefined, cookie))).json();
+    expect(live.user).toMatchObject({ firstName: "Sam", onboarded: true });
+    expect({ session: live.session, events: live.events, connections: live.connections }).toEqual(sess);
+    expect(live.events.map((e: { type: string }) => e.type)).toEqual(expect.arrayContaining(["session_started", "session_stopped"]));
     const h = await (await history(req("/api/history?tz=0", "GET", undefined, cookie))).json();
     expect(h.blocks).toHaveLength(1);
     expect(h.blocks[0]).toMatchObject({ task: "Chemistry", outcome: "stopped" });

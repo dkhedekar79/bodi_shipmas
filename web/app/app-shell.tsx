@@ -1,13 +1,17 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Me } from "./app-client";
 import "./app.css";
 
 export function AppShell({ me, active, children, wide }: { me: Me | null; active?: "dashboard" | "lockin" | "account"; children: ReactNode; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  // Settings sits in the closed menu, so its link never scrolls into view to prefetch itself.
+  useEffect(() => { router.prefetch("/account"); }, [router]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
@@ -52,6 +56,35 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
 
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return <div className="app-loading" role="status"><i aria-hidden="true" /><span>{label}…</span></div>;
+}
+
+/** The page's layout in grey while its first data loads, so the frame appears at once instead of a spinner. */
+export function PageSkeleton({ kind, label }: { kind: "dashboard" | "lockin" | "account"; label: string }) {
+  const block = (height: CSSProperties["height"], extra: CSSProperties = {}) => <i className="skel-block" style={{ height, ...extra }} />;
+  const head = (
+    <div className="dash-head"><div className="skel-head">{block(40, { width: "min(420px, 80vw)" })}{block(16, { width: 220 })}</div></div>
+  );
+  return (
+    <div className="skel" role="status" aria-busy="true">
+      <span className="sr-only">{label}…</span>
+      {kind === "dashboard" ? (
+        <>
+          {head}
+          <div className="dash-grid">
+            <div className="dash-col">{block(250, { borderRadius: 22 })}<div className="stats">{[0, 1, 2, 3].map((i) => <i key={i} className="skel-block" style={{ height: 92, borderRadius: 16 }} />)}</div>{block(280)}</div>
+            <div className="dash-col">{block(230)}{block(170)}</div>
+          </div>
+        </>
+      ) : kind === "lockin" ? (
+        <div className="lock">
+          <div className="lock-main">{block(430, { borderRadius: 24 })}{block(140)}</div>
+          <div className="lock-side">{block("min(640px, calc(100vh - 120px))")}</div>
+        </div>
+      ) : (
+        <>{head}<div className="dash-col">{block(170)}{block(260)}{block(140)}</div></>
+      )}
+    </div>
+  );
 }
 
 export function DeviceChips({ conns }: { conns: { extensionConnected: boolean; extensionPaired: boolean; visionEnabled: boolean; visionCalibrated?: boolean; phoneVerified: boolean } | null }) {

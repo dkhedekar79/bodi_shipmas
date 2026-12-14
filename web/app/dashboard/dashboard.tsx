@@ -3,13 +3,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppShell, Spinner } from "../app-shell";
+import { AppShell, PageSkeleton, Spinner } from "../app-shell";
 import { clock, greeting, minutesLabel, noWorkspace, useLive, useNow, type FocusBlock, type Stats } from "../app-client";
 import { api, ApiError, type Conns } from "../lib-client";
 import StartForm from "../start-form";
 
 export default function Dashboard() {
-  const { me, live, offline } = useLive(4000);
+  const { me, live, offline, reload } = useLive(4000);
   const [history, setHistory] = useState<{ blocks: FocusBlock[]; stats: Stats } | null>(null);
   const status = live?.session.status;
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function Dashboard() {
     return () => { stop = true; clearInterval(id); };
   }, [status]);
 
-  if (!me || !live) return <AppShell me={me} active="dashboard"><Spinner label="Loading your dashboard" /></AppShell>;
+  if (!me || !live) return <AppShell me={me} active="dashboard"><PageSkeleton kind="dashboard" label="Loading your dashboard" /></AppShell>;
   const running = status === "active" || status === "break";
   const conns = live.connections;
   return (
@@ -43,7 +43,7 @@ export default function Dashboard() {
             <section className="start-card" aria-labelledby="start-title">
               <Image className="mascot" src="/bodi/mood/mood-focus-256.webp" width={240} height={240} alt="" />
               <div><h2 id="start-title">Start a lock-in session</h2><p>Tell Bodi what you’re working on. It starts the timer, and can open your tabs and block what would distract you.</p></div>
-              <StartForm conns={conns} onStarted={() => router.push("/lockin")} />
+              <StartForm conns={conns} onStarted={async () => { await reload(); router.push("/lockin"); }} />
             </section>
           )}
           <StatTiles stats={history?.stats} />

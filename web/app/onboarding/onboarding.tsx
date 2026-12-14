@@ -60,6 +60,7 @@ export default function Onboarding() {
 
   const finish = async () => {
     await api("/api/me", { method: "PATCH", body: { onboarded: true } }).catch(() => undefined);
+    await reload(); // the dashboard reads this shared copy first, so it must already say onboarded
     sessionStorage.removeItem(SKIPPED);
     router.push("/dashboard");
   };
