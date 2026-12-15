@@ -3,12 +3,16 @@ import { POST as agent } from "@/app/api/agent/route";
 import { POST as start } from "@/app/api/session/route";
 import { POST as pair } from "@/app/api/pair/route";
 import { POST as queueCommand } from "@/app/api/commands/route";
+import { POST as startWorkspace } from "@/app/api/start/route";
+import { POST as askVision } from "@/app/api/vision/ask/route";
 import { blindSteps, parseImages, seenSteps, toAction, type AgentStep } from "@/lib/agent-tools";
 
 const signedUrl = "wss://api.elevenlabs.io/v1/convai/conversation?token=test-token";
 const uploadUrl = "https://api.elevenlabs.io/v1/convai/conversations/conv_123/files";
 const groqUrl = "https://api.groq.com/openai/v1/chat/completions";
 const PIXEL = Buffer.from("fake-jpeg-bytes").toString("base64");
+const CAMERA_PHOTO = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+const QUESTION = "Is the direction of the arrow in my diagram right?";
 
 function post(route: string, body: unknown, token?: string) {
   return new Request(`https://bodi.test/api/${route}`, {
@@ -26,8 +30,17 @@ async function pairedCommand(goal: string) {
   return { token, commandId: command.id as string };
 }
 
+async function visionRequest(body: unknown) {
+  const workspace = await startWorkspace(post("start", { acceptTerms: true }));
+  const req = post("vision/ask", body);
+  req.headers.set("cookie", workspace.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; "));
+  req.headers.set("host", "bodi.test");
+  req.headers.set("origin", "https://bodi.test");
+  return req;
+}
+
 /** An ElevenLabs conversation that reports conv_123 and answers whatever arrives. */
-function mockConversation(reply: unknown, { uploadStatus = 200 } = {}) {
+function mockConversation(reply: unknown, { uploadStatus = 200, greeting = false } = {}) {
   const inputs: Record<string, unknown>[] = [];
   const uploads: { url: string; init?: RequestInit }[] = [];
   class MockSocket extends EventTarget {
@@ -37,8 +50,9 @@ function mockConversation(reply: unknown, { uploadStatus = 200 } = {}) {
       inputs.push(message);
       if (message.type === "conversation_initiation_client_data") {
         this.emit({ type: "conversation_initiation_metadata", conversation_initiation_metadata_event: { conversation_id: "conv_123" } });
+        if (greeting) this.emit({ type: "agent_response", agent_response_event: { agent_response: "Hi, I’m Bodi!" } });
       } else if (message.type === "user_message" || message.type === "multimodal_message") {
-        this.emit({ type: "agent_response", agent_response_event: { agent_response: JSON.stringify(reply) } });
+        this.emit({ type: "agent_response", agent_response_event: { agent_response: typeof reply === "string" ? reply : JSON.stringify(reply) } });
       }
     }
     close() {}
@@ -118,6 +132,43 @@ describe("screenshots", () => {
     const sent = mock.inputs.find((m) => m.type === "user_message")!;
     expect(String(sent.text)).toContain("File Input");
     expect(mock.inputs.some((m) => m.type === "multimodal_message")).toBe(false);
+  });
+
+  it("answers a camera question using its JPEG and ignores replies before the photo is submitted", async () => {
+    const req = await visionRequest({ question: QUESTION, photo: CAMERA_PHOTO });
+    const mock = mockConversation("Reverse the arrow so it points toward B.", { greeting: true });
+    const res = await askVision(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reply: "Reverse the arrow so it points toward B." });
+    expect(mock.uploads).toHaveLength(1);
+    const photo = (mock.uploads[0].init?.body as FormData).get("file") as Blob;
+    expect(photo.type).toBe("image/jpeg");
+    expect(Buffer.from(await photo.arrayBuffer()).toString("base64")).toBe(CAMERA_PHOTO);
+    expect(mock.inputs[1]).toMatchObject({
+      type: "multimodal_message",
+      text: { type: "user_message", text: JSON.stringify({ question: QUESTION }) },
+      files: [{ type: "file_input", file_id: "file_abc" }],
+    });
+  });
+
+  it("rejects unauthenticated and invalid photo requests before calling the AI", async () => {
+    const invalid = await visionRequest({ question: QUESTION, photo: PIXEL });
+    const mockedFetch = vi.fn();
+    vi.stubGlobal("fetch", mockedFetch);
+    expect((await askVision(post("vision/ask", { question: QUESTION, photo: CAMERA_PHOTO }))).status).toBe(401);
+    const res = await askVision(invalid);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "invalid_photo" });
+    expect(mockedFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns an error for a rejected camera upload without asking the model to guess", async () => {
+    const req = await visionRequest({ question: QUESTION, photo: CAMERA_PHOTO });
+    const mock = mockConversation("This must not be returned.", { uploadStatus: 422 });
+    const res = await askVision(req);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: "vision_failed" });
+    expect(mock.inputs.map((message) => message.type)).toEqual(["conversation_initiation_client_data"]);
   });
 
   it("never sends the image to Groq and says the model can't see it", async () => {

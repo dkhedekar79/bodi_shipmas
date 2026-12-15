@@ -10,12 +10,12 @@ export default function Privacy() {
     <>
       <SiteHeader />
       <main className="site-width policy">
-        <PolicyHeading title="Privacy policy" updated="14 December 2026">
+        <PolicyHeading title="Privacy policy" updated="15 December 2026">
           This covers the website bodi-shipmas.vercel.app, the Bodi Chrome extension and texting Bodi.
         </PolicyHeading>
         <div className="policy-body">
           <S title="The short version">
-            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Your camera never leaves your computer. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. There are no accounts or passwords. Planner tasks are saved in local storage in this browser until you remove them, delete your data or clear site storage. You can delete everything at any time from <Link className="link" href="/account">Settings</Link>.</p>
+            <p>Bodi keeps what it needs to run your focus sessions and show you your history. Live focus detection runs on your computer. Asking a question about your work in Vision shares one photo with Bodi and its AI provider. Bodi reads a web page only when a focus check or a request you made needs it. We don&apos;t sell data, show ads or use analytics trackers. There are no accounts or passwords. Planner tasks are saved in local storage in this browser until you remove them, delete your data or clear site storage. You can delete everything at any time from <Link className="link" href="/account">Settings</Link>.</p>
           </S>
           <S title="No account needed">
             <p>Bodi doesn&apos;t ask for an email or a password. When you start, we create a private workspace and link it to your browser with a secure, HTTP-only cookie. We store only a hash of that cookie&apos;s token. The cookie lasts up to about a year and renews while you use Bodi. We also store the version and time of the Terms you agreed to and, if you give one, the name Bodi calls you. Clearing this site&apos;s cookies disconnects your browser from the workspace.</p>
@@ -34,7 +34,8 @@ export default function Privacy() {
             <p>Bodi never types into password, payment or security-code fields and never sends what is in them. It won&apos;t press buy, pay, delete, post or send unless your request asks for exactly that, and closing tabs asks you first. For typing into rich editors, real clicks and scrolls, screenshots and keeping a background tab drawing while it works, Bodi briefly uses Chrome&apos;s debugger connection on that one tab; Chrome shows a bar while it does.</p>
           </S>
           <S title="Camera (Bodi Vision)">
-            <p>Off by default. It turns on only after you start it on the Bodi Vision page and allow camera access. Frames are analysed in memory on your computer with models bundled in the extension, then discarded. No video, images, faces or landmarks are uploaded, stored or logged. Bodi measures head angle and eye direction; there is no face recognition, identity recognition or emotion inference. Calibration saves a few angle ranges in your browser. Pause or Stop turns the camera off.</p>
+            <p>Off by default. It turns on only after you start it on the Bodi Vision page and allow camera access. Focus detection analyses frames in memory on your computer with MediaPipe and discards them. Bodi measures head angle and eye direction without recognising your identity or emotions. Calibration saves a few angle ranges in your browser. Pause or Stop turns the camera off.</p>
+            <p>When you submit a question about your work in Vision, the website captures one camera photo and sends it with your question through Bodi&apos;s servers to ElevenLabs. The photo includes everything visible in the camera frame. Bodi keeps the reply in the open tab and does not save the photo or question to your history. ElevenLabs may retain the photo and question according to the agent&apos;s privacy settings.</p>
           </S>
           <S title="Your phone">
             <p>If you connect a phone, we store the number with your consent so Bodi can text you reminders and you can text it requests. To keep the chat natural, Bodi keeps a short copy (up to 200 characters) of recent texts and replies and may send them to its AI provider to write a reply. Text STOP or press Disconnect to remove the number immediately. We share a one-way keyed hash of your number (never the number) with the Merry Shipmas hackathon so it can count real users.</p>

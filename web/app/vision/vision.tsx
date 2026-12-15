@@ -1,17 +1,18 @@
 "use client";
-// Bodi Vision on the website. The camera, models and detection run in /vision/app.js (plain JS that
-// binds to the elements below by id), entirely on this device. Check-ins go to the Chrome extension
-// through the site bridge when it's installed, otherwise to this browser's Bodi workspace.
+// Bodi Vision on the website. /vision/app.js handles the camera and on-device focus detection.
+// Check-ins go to the extension through the site bridge or directly to the browser's Bodi workspace.
 import Image from "next/image";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppShell, PageSkeleton } from "../app-shell";
 import { useLive } from "../app-client";
+import AskPhoto from "./ask-photo";
 import "./vision.css";
 
 let mounts = 0;
 
 export default function Vision() {
   const { me } = useLive(5000);
+  const video = useRef<HTMLVideoElement>(null);
   const ready = !!me;
   useEffect(() => {
     if (!ready) return;
@@ -31,12 +32,12 @@ export default function Vision() {
         <header className="vision-head">
           <p className="eyebrow">Bodi Vision</p>
           <h1>Keep your phone out of your focus.</h1>
-          <p className="start-hint">Bodi watches for your phone and your head dropping, using your camera on this computer. Video never leaves this device.</p>
+          <p className="start-hint">Bodi watches for your phone and your head dropping. Live focus detection runs on this device.</p>
         </header>
         <div className="vision-grid">
           <section className="vision-main">
             <div className="stage" id="stage">
-              <video id="video" playsInline muted />
+              <video id="video" ref={video} playsInline muted />
               <canvas id="overlay" />
               <div className="placeholder" id="placeholder">
                 <Image src="/bodi/mood/mood-peek-256.webp" alt="" width={110} height={110} />
@@ -46,18 +47,6 @@ export default function Vision() {
               <div className="fps num" id="fps" />
             </div>
 
-            <div className="vstatus panel" id="statusCard" data-status="off" role="status">
-              <div className="status-main">
-                <span className="status-dot" />
-                <div><b id="statusLabel">Camera off</b><span id="statusSub">Turn on the camera, then calibrate so Bodi learns how you look when you’re focused.</span></div>
-              </div>
-              <div className="meter" title="How much your head and eyes are on the screen"><span>Attention</span><div className="bar"><i id="attnBar" /></div><b className="num" id="attnNum">–</b></div>
-              <div className="meter" title="How likely this looks like phone use or your head craned down"><span>Distraction</span><div className="bar warn"><i id="phoneBar" /></div><b className="num" id="phoneNum">–</b></div>
-              <div className="meter" title="Progress toward a check-in"><span>Check-in</span><div className="bar"><i id="persist" /></div><b className="num" id="persistNum">–</b></div>
-              <p className="start-hint" id="persistText" />
-              <p className="tip" id="writeTip"><b>Writing notes?</b> Tilt your laptop lid down a little so the camera sees your hand and the page. Bodi then knows you’re writing and won’t count looking down as distracted.</p>
-            </div>
-
             <div className="vision-controls">
               <button className="btn-main" id="startBtn">Turn on camera</button>
               <button className="btn-quiet" id="pauseBtn" hidden>Pause</button>
@@ -65,7 +54,7 @@ export default function Vision() {
               <button className="btn-quiet" id="calibrateBtn" hidden>Calibrate</button>
               <button className="btn-quiet btn-danger" id="stopBtn" hidden>Stop and turn camera off</button>
             </div>
-            <p className="start-hint" id="statusLine">Your video stays on this device.</p>
+            <p className="start-hint" id="statusLine">Live focus detection stays on this device.</p>
             <p className="sendline" id="sendLine" hidden role="status" />
 
             <div className="nudge panel" id="nudge" hidden role="status">
@@ -84,6 +73,20 @@ export default function Vision() {
               <b id="errorTitle">Camera problem</b>
               <p id="errorBody" />
               <button className="btn-quiet" id="retryBtn">Try again</button>
+            </div>
+
+            <AskPhoto video={video} />
+
+            <div className="vstatus panel" id="statusCard" data-status="off" role="status">
+              <div className="status-main">
+                <span className="status-dot" />
+                <div><b id="statusLabel">Camera off</b><span id="statusSub">Turn on the camera, then calibrate so Bodi learns how you look when you’re focused.</span></div>
+              </div>
+              <div className="meter" title="How much your head and eyes are on the screen"><span>Attention</span><div className="bar"><i id="attnBar" /></div><b className="num" id="attnNum">–</b></div>
+              <div className="meter" title="How likely this looks like phone use or your head craned down"><span>Distraction</span><div className="bar warn"><i id="phoneBar" /></div><b className="num" id="phoneNum">–</b></div>
+              <div className="meter" title="Progress toward a check-in"><span>Check-in</span><div className="bar"><i id="persist" /></div><b className="num" id="persistNum">–</b></div>
+              <p className="start-hint" id="persistText" />
+              <p className="tip" id="writeTip"><b>Writing notes?</b> Tilt your laptop lid down a little so the camera sees your hand and the page. Bodi then knows you’re writing and won’t count looking down as distracted.</p>
             </div>
           </section>
 
@@ -135,7 +138,7 @@ export default function Vision() {
 
             <section className="panel">
               <div className="panel-head"><h2>Privacy</h2></div>
-              <p className="start-hint">All detection runs in this tab with open MediaPipe models. No video or images are uploaded or stored. Head angle and eye direction come from face landmarks only: no face recognition, identity or emotion. Your calibration stays in this browser. Bodi only receives the check-in type, confidence and duration.</p>
+              <p className="start-hint">Focus detection runs in this tab with MediaPipe. Your calibration stays in this browser, and check-ins share only the type, confidence and duration. When you ask about your work, Bodi sends one photo and your question to ElevenLabs and keeps the answer in this tab.</p>
             </section>
           </aside>
         </div>

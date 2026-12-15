@@ -1,0 +1,2 @@
+export const MAX_VISION_QUESTION = 500;
+export const MAX_VISION_PHOTO_CHARS = 1_400_000;

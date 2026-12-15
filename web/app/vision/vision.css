@@ -43,6 +43,11 @@
 .tip b { color:var(--ink); }
 .vision-controls { display:flex; flex-wrap:wrap; gap:10px; }
 .vision-controls .btn-quiet { min-height:51px; padding:0 22px; }
+.vision-ask { display:grid; gap:10px; }
+.vision-ask form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
+.vision-ask .field { flex:1 1 220px; }
+.vision-ask-reply { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink2); line-height:1.5; }
+.vision-ask-reply:empty { display:none; }
 .sendline { font-size:13px; padding:9px 12px; border-radius:12px; background:var(--soft); color:var(--ink2); }
 .sendline[data-tone=ok] { color:var(--good); } .sendline[data-tone=warn] { color:var(--warn); } .sendline[data-tone=bad] { color:var(--bad); }
 .nudge { display:flex; gap:14px; align-items:flex-start; border-color:#ffda9c80 !important; }
