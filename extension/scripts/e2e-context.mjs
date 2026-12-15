@@ -27,7 +27,6 @@ const id = new URL(sw.url()).host;
 const popup = await ctx.newPage();
 await popup.goto(`chrome-extension://${id}/popup/popup.html`);
 await popup.fill("#task", "History essay on the French Revolution");
-await popup.uncheck("#workspace");
 await popup.click("#startBtn");
 await popup.waitForSelector("#paired:not([hidden])", { timeout: 20000 });
 console.log("session started");

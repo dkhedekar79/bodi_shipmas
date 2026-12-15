@@ -95,7 +95,6 @@
     if (typeof id !== "string") return { ok: false };
     clearTimeout(captures.get(id));
     captures.delete(id);
-    globalThis.__bodiPet?.hold(id, mode);
     if (mode === "capture") {
       arrow?.classList.remove("on");
       if (cursor) cursor.style.visibility = "hidden";

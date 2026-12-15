@@ -152,7 +152,7 @@
 @keyframes dot { 0%, 100% { transform: translate(-120px, -40px); } 25% { transform: translate(120px, -40px); } 50% { transform: translate(120px, 40px); } 75% { transform: translate(-120px, 40px); } }
 .persona-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
 .persona-card { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 4px; border-radius:20px; border:1px solid transparent; font-size:13px; }
-.persona-card img { width:min(6vw,86px); transition:transform .35s; }
+.persona-card img { width:min(6vw,86px); height:auto; transition:transform .35s; }
 .persona-card:hover img,.persona-card[aria-checked=true] img { transform:translateY(-5px) scale(1.09); }
 .persona-card[aria-checked=true] { border-color:var(--line2); background:var(--soft); }
 .persona-card strong { font-weight:500; }
@@ -403,9 +403,6 @@
 .plan-row input:hover { border-color:var(--accent); }
 .plan-row input:checked { background:var(--good); box-shadow:inset 0 0 0 4px #030b18; }
 .plan-row:not(:last-child)::after { position:absolute; content:""; left:8.5px; top:calc(50% + 16px); height:calc(100% - 30px); width:1px; background:var(--line2); }
-.tools .sound[aria-pressed=true] i { animation:orbit-swell 1.1s ease-in-out infinite alternate; }
-.tools .sound i:nth-child(2n) { animation-delay:-.6s; }
-@keyframes orbit-swell { to { transform:scaleY(.28); } }
 
 /* The cockpit glass and the ship share the artwork's cover projection. */
 .space-frame { position:absolute; inset:0; overflow:hidden; container-type:size; }

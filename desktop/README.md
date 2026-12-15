@@ -1,6 +1,6 @@
 # Bodi Pet for macOS
 
-Bodi floats over your apps. Click the mascot to chat, drag it anywhere on your screen, and press Escape to close the bubble. The headphones icon in the menu bar opens chat, hides Bodi, or quits the app.
+Bodi floats over your apps. On a Mac with Bodi Pet installed, **Ask Bodi** on the website opens it and **Put Bodi away** hides it. Click the mascot to chat, drag it anywhere on your screen, and press Escape to close the bubble. The headphones icon in the menu bar opens chat, hides Bodi, or quits the app.
 
 Build and launch from this folder with `./build.sh --open`. The build uses the macOS 26 SDK or later and bundles the mascot art from the web app. Finder can reopen `.build/Bodi Pet.app` after you quit. The local build is ad-hoc signed.
 

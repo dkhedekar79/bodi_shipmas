@@ -40,7 +40,7 @@ export default function Privacy() {
             <p>Bodi runs on Vercel (hosting) and Supabase (database). Requests to the agent go to the AI provider configured at the time: ElevenLabs, Groq or Nebius Token Factory. Texts go through our messaging provider. They process data only to provide the service to us.</p>
           </S>
           <S title="Stored in your browser">
-            <p>The extension keeps its pairing token, Vision settings and recent nudges in <code>chrome.storage.local</code>; disconnecting removes the token. The website keeps your workspace cookie and your lock-in chat in the tab. The floating pet keeps recent chat in Chrome for the browser session and sends recent turns to Bodi’s AI provider when you chat.</p>
+            <p>The extension keeps its pairing token, Vision settings and recent nudges in <code>chrome.storage.local</code>; disconnecting removes the token. The website keeps your workspace cookie and your lock-in chat in the tab. The Mac pet keeps recent chat in memory and sends recent turns to Bodi’s AI provider when you chat.</p>
           </S>
           <S title="Your choices">
             <p>You can see your history on the dashboard, change or remove your name, disconnect Chrome or your phone, and delete your data at any time. Deleting permanently removes your workspace, sessions, events and device connections straight away. Questions or requests: open an issue on the project&apos;s GitHub page.</p>

@@ -1,5 +1,5 @@
 // Full user flow against a Bodi API (default: a local `next dev` of web/ on :3999):
-// start a session from the popup (create + pair + planner workspace) and let the 1-minute focus timer roll into a break.
+// start a session from the popup (create and pair) and let the 1-minute focus timer roll into a break.
 // Usage: BODI_API=http://localhost:3999/api node scripts/e2e-flow.mjs [--timer]
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";

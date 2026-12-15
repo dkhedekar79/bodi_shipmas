@@ -147,9 +147,6 @@ async function run(conns: Conns | null | undefined, command: { type: string; pay
 export const controls = {
   start: (conns: Conns | null | undefined, task: string, duration: number) =>
     run(conns, { type: "start_focus", payload: { task, duration } }, { type: "session_started", data: { task, duration } }),
-  /** Let the agent set the laptop up for the task too (opens the right tabs, blocks distractions, starts the timer). */
-  startWithSetup: (task: string, duration: number, actions: string[] = []) =>
-    queue({ type: "agent_task", payload: { text: `Set me up for ${task} for ${duration} minutes${actions.length ? " and then " + actions.join(" and then ") : ""}` } }),
   break: (conns: Conns | null | undefined, duration: number) =>
     run(conns, { type: "start_break", payload: { duration } }, { type: "break_started", data: { duration } }),
   stop: async (session: PubSession) => {

@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi } from "vitest";
 import { agentTurn, nebiusAgentTurn, buildMessages } from "@/lib/agent";
-import { ruleAgentTurn, validateToolArgs, toAction, parseSteps, MAX_AGENT_STEPS, type AgentStep, type AgentAction } from "@/lib/agent-tools";
+import { lockInActions, ruleAgentTurn, validateToolArgs, toAction, parseSteps, MAX_AGENT_STEPS, type AgentStep, type AgentAction } from "@/lib/agent-tools";
 
 const ENV = { NEBIUS_API_KEY: "test-key-not-real", NEBIUS_MODEL_ID: "zai-org/GLM-test" };
 const USAGE = { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 };
@@ -152,10 +152,10 @@ describe("rule-based agent (no key)", () => {
       'set_reminder {"minutes":20,"message":"stretch"}',
     ]);
   });
-  it("sets up a focus workspace from a plain study request", async () => {
+  it("starts a focus block from a plain study request", async () => {
     const r = await drive("help me start my history essay for 45 minutes", noKey);
     expect(r.log[0]).toMatch(/^start_focus .*"duration":45/);
-    expect(r.log.some((l) => l.startsWith('open_workspace {"title":"History Essay"') && l.includes('"documents":[]'))).toBe(true);
+    expect(r.log.map(line => line.split(" ")[0])).toEqual(["start_focus", "set_outline"]);
     expect(r.log.some((l) => l.startsWith("set_outline"))).toBe(true);
   });
   it("explains what it can do when it doesn't understand", () => {
@@ -185,11 +185,25 @@ describe("smarter intents (rule agent)", () => {
     expect(first("email bob@example.com about the project deadline")).toEqual([{ name: "compose_email", args: { to: "bob@example.com", subject: "The project deadline", body: "" } }]);
     expect(first("schedule study group tomorrow at 3pm")).toEqual([{ name: "create_event", args: { title: "study group", details: "", location: "", start: "2026-12-13T15:00" } }]);
   });
-  it("sets up a whole study session", () => {
-    const a = first("set me up for my history essay for 45 minutes");
-    expect(a[0]).toEqual({ name: "start_focus", args: { task: "History Essay", duration: 45 } });
-    expect(a[1]).toMatchObject({ name: "open_workspace", args: { title: "History Essay", documents: [], searches: [{ query: "History", site: "wikipedia" }, { query: "History", site: "scholar" }] } });
-    expect(a.filter((x) => x.name === "block_site").map((x) => x.args.domain)).toContain("youtube.com");
+  it("starts a study session with an outline", () => {
+    const actions = first("set me up for my history essay for 45 minutes");
+    expect(actions).toEqual([
+      { name: "start_focus", args: { task: "History Essay", duration: 45 } },
+      { name: "set_outline", args: { items: ["Introduction", "Evidence", "Conclusion"] } },
+    ]);
+  });
+  it("drops model-suggested tabs and persistent rules from a plain lock-in, before or after the timer starts", () => {
+    const focus = toAction("focus", "start_focus", { task: "Chemistry", duration: 25 });
+    const tabs = toAction("tabs", "open_workspace", { title: "Chemistry", urls: ["https://www.khanacademy.org/"] });
+    const block = toAction("block", "block_site", { domain: "youtube.com" });
+    const request = "open up a study session for chemistry";
+    expect(lockInActions(request, [], [focus, tabs, block])).toEqual({ done: false, actions: [focus] });
+    const later = lockInActions(request, [{ ...focus, result: { ok: true } }], [tabs, block]);
+    expect(later.done ? [] : later.actions.map(action => action.name)).toEqual(["set_outline"]);
+    expect(lockInActions("start my chemistry revision and open Khan Academy", [], [focus, tabs]))
+      .toEqual({ done: false, actions: [focus, tabs] });
+    const early = lockInActions(request, [], [tabs]);
+    expect(!early.done && early.actions.map(action => action.name)).toEqual(["start_focus", "set_outline"]);
   });
   it.each([
     "set me up for my PowerPoint presentation",

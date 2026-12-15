@@ -6,7 +6,7 @@
 //    compared with the session task (keyword overlap + a few subject expansions).
 //  - How it's being used: Shorts/Reels/feeds, rapid switching between videos, fast
 //    scrolling without typing, entertainment cues.
-// Verdicts: "on_task" (leave alone), "unsure" (gentle in-page question), "off_task" (block or nudge).
+// Verdicts: "on_task" (leave alone), "unsure" (gentle in-page question), "off_task" (block during focus).
 
 export const SOFT_DISTRACTING = ["youtube.com", "tiktok.com", "instagram.com", "x.com", "twitter.com", "reddit.com", "facebook.com", "netflix.com", "twitch.tv", "pinterest.com", "snapchat.com", "9gag.com", "primevideo.com", "disneyplus.com"];
 export const PRODUCTIVE = ["docs.google.com", "sheets.google.com", "slides.google.com", "drive.google.com", "classroom.google.com", "scholar.google.com", "wikipedia.org", "khanacademy.org", "github.com", "stackoverflow.com", "notion.so", "overleaf.com", "quizlet.com", "bbc.co.uk", "coursera.org", "edx.org", "desmos.com", "wolframalpha.com", "chatgpt.com", "claude.ai", "bodi-shipmas.vercel.app", "office.com", "canva.com", "figma.com", "seneca.ac.uk", "savemyexams.com", "physicsandmathstutor.com", "mathsgenie.co.uk", "corbettmaths.com"];

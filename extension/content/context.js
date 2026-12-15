@@ -7,6 +7,7 @@
   const connected = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
   if (window.top !== window || !connected() || (typeof window.__bodiContext === "function" && window.__bodiContext())) return;
   window.__bodiContext = connected;
+  document.querySelector("bodi-floating-pet")?.remove(); // Remove the widget from an older Chrome build.
   const lifecycle = new AbortController();
   const signal = lifecycle.signal;
   const send = async message => {
@@ -83,10 +84,9 @@
   }
 
   addEventListener("scroll", () => { scrollPx += Math.abs(window.scrollY - lastY); lastY = window.scrollY; }, { passive: true, signal });
-  const fromPet = (event) => event.target?.localName === "bodi-floating-pet";
-  addEventListener("wheel", (e) => { if (!fromPet(e) && window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true, signal }); // feeds that scroll inner panes
-  addEventListener("click", (e) => { if (!fromPet(e)) clicks++; }, { capture:true, signal });
-  addEventListener("keydown", (e) => { if (!fromPet(e)) keys++; }, { capture:true, signal }); // counts only; never which key
+  addEventListener("wheel", (e) => { if (window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true, signal }); // feeds that scroll inner panes
+  addEventListener("click", () => { clicks++; }, { capture:true, signal });
+  addEventListener("keydown", () => { keys++; }, { capture:true, signal }); // counts only; never which key
 
   async function report(reason) {
     let r;
@@ -99,14 +99,17 @@
     banner(d);
   }
 
-  // ---------- in-page question / nudge (shadow DOM so the site can't style or read it) ----------
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (connected() && sender.id === chrome.runtime.id && message?.type === "bodi:review-focus") void report("lock-in");
+  });
+
+  // ---------- in-page question (shadow DOM so the site can't style or read it) ----------
   let host$ = null;
   function banner(d) {
     host$?.remove();
     host$ = document.createElement("div");
     host$.style.cssText = "position:fixed;z-index:2147483647;right:20px;bottom:20px;";
     const root = host$.attachShadow({ mode: "closed" });
-    const off = d.show === "nudge";
     root.innerHTML = `<style>
       .b{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f8fbff;background:#091322fa;border-radius:22px;padding:19px;box-sizing:border-box;width:min(360px,90vw);overflow-wrap:anywhere;box-shadow:0 0 0 1px #c8deff42,0 18px 60px #0007}
       .t{font-weight:600;margin-bottom:4px} .w{color:#cdd9ea;font-size:12.5px;margin:6px 0 12px} .w li{margin-left:16px}
@@ -116,12 +119,12 @@
     </style>
     <div class="b" role="dialog" aria-label="Bodi">
       <button class="x" data-a="close" aria-label="Dismiss">✕</button>
-      <div class="e">Bodi · ${off ? "looks off task" : "quick check"}</div>
+      <div class="e">Bodi · quick check</div>
       <div class="t"></div>
       <ul class="w"></ul>
       <div class="r"><button class="p" data-a="back">Back to work</button><button class="s" data-a="allow">It's for my task</button></div>
     </div>`;
-    root.querySelector(".t").textContent = off ? `This doesn't look like “${d.task}”.` : `Is this for “${d.task}”?`;
+    root.querySelector(".t").textContent = `Is this for “${d.task}”?`;
     const ul = root.querySelector(".w");
     for (const why of d.reasons || []) { const li = document.createElement("li"); li.textContent = why; ul.append(li); }
     root.addEventListener("click", async (e) => {
@@ -132,7 +135,7 @@
       if (a === "back") await send({ type: "context:back" });
     });
     document.documentElement.append(host$);
-    if (!off) setTimeout(() => { host$?.remove(); host$ = null; }, 20000);
+    setTimeout(() => { host$?.remove(); host$ = null; }, 20000);
   }
 
   // SPA navigation (YouTube, Reddit, X…) doesn't reload the page.
@@ -197,5 +200,8 @@
     document.documentElement.append(host);
     root.querySelector("button").focus({ preventScroll:true });
   }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void report("visible");
+  }, { signal });
   report("load");
 })();

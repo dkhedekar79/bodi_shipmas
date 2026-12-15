@@ -214,7 +214,7 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
   return (
     <>
       <div><p className="eyebrow">Browser</p><h1>Add Bodi to Chrome</h1>
-        <p className="lede" style={{ marginTop: 10 }}>The extension opens work tabs, blocks distractions and lets you chat with Bodi.</p></div>
+        <p className="lede" style={{ marginTop: 10 }}>The extension blocks distractions during focus and lets you chat with Bodi.</p></div>
       {version && isExtensionOutdated(version) ? (
         <>
           <div className="onb-status" data-tone="warn" role="status">Bodi {version} is installed, but connecting needs {MIN_EXTENSION_VERSION} or newer.</div>

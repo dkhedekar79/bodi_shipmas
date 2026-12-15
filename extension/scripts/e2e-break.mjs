@@ -28,7 +28,7 @@ const vtab = () => ctx.pages().find((p) => p.url().includes("vision/vision.html"
 let fails = 0;
 const check = (name, ok) => { console.log(ok ? "PASS" : "FAIL", name); if (!ok) fails++; };
 
-await send({ type: "start-session", task: "e2e break", duration: 25, workspace: false });
+await send({ type: "start-session", task: "e2e break", duration: 25 });
 for (const path of ["tab kept open", "tab closed during break"]) {
   let v = vtab();
   if (!v) { v = await ctx.newPage(); await v.goto(`chrome-extension://${id}/vision/vision.html?autostart`); }

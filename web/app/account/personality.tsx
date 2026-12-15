@@ -56,7 +56,7 @@ export function PersonalityForm({ saved, onSaved, continueLabel, extra }: FormPr
       <div className="persona-grid" role="radiogroup" aria-label="Personality">
         {PRESETS.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={chosen?.id === p.id} className="persona-card" onClick={() => setDraft(p.text)}>
-            <Image src={`/bodi/mood/mood-${p.mood}-256.webp`} width={56} height={56} alt="" />
+            <Image src={`/bodi/personality/${p.mood}.svg`} width={86} height={86} alt="" unoptimized />
             <strong>{p.name}</strong>
 
           </button>

@@ -8,7 +8,7 @@ const updatePhoneConnection = bindPhoneConnection($("phoneBtn"), $("phoneConnect
 const BREAK_MIN = 5;
 const RING = 2 * Math.PI * 98;
 
-let ses = null, conns = null, minutes = 25;
+let ses = null, conns = null, minutes = 25, startingBlock = false;
 
 const sentence = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : "Focus session"; };
 const clock = (ms) => {
@@ -33,7 +33,7 @@ async function render() {
   const p = s.pairing;
   $("unpair").hidden = !p;
   updatePhoneConnection(p?.connections);
-  if (!p) { ses = null; show("setup"); return; }
+  if (!p || startingBlock) { ses = null; show("setup"); return; }
   ses = p.session || {};
   conns = p.connections || {};
   show("live");
@@ -157,7 +157,7 @@ for (const c of document.querySelectorAll(".chip")) c.addEventListener("click", 
 // ---------- session controls ----------
 $("primary").addEventListener("click", async () => {
   const m = mode();
-  if (m === "over") { await bg({ type: "unpair" }); return render(); }
+  if (m === "over") { startingBlock = true; return render(); }
   if (m === "active") await bg({ type: "session-event", eventType: "break_started", data: { duration: BREAK_MIN } });
   else {
     const back = (await chrome.storage.local.get("breakResume")).breakResume;
@@ -198,12 +198,13 @@ for (const b of document.querySelectorAll("#dur button")) b.addEventListener("cl
 $("startForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("startErr").hidden = true; $("startBtn").disabled = true; $("startBtn").textContent = "Starting…";
-  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes, workspace: $("workspace").checked });
+  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes });
   $("startBtn").disabled = false; $("startBtn").textContent = "Lock in";
   if (!r?.ok) {
     $("startErr").textContent = missingRoute(r?.request) || (r?.error === "network" ? "Couldn’t reach Bodi. Check your connection." : r?.message || `Couldn’t start (${r?.error || "unknown"}).`);
     $("startErr").hidden = false; return;
   }
+  startingBlock = false;
   render();
 });
 $("pairForm").addEventListener("submit", async (e) => {

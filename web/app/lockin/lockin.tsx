@@ -7,12 +7,13 @@ import { useEffect, useState } from "react";
 import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLaunchTime, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
-import Sound from "../sound";
 import StartForm from "../start-form";
 import Chat from "../chat";
+import PetLauncher, { useMacPet } from "../pet-launcher";
 
 export default function LockIn() {
   const [quiet, setQuiet] = useState(false);
+  const mac = useMacPet();
   const [tool, setTool] = useState<"chat" | "activity" | null>(null);
   const { me, live, offline, reload } = useLive(2000);
   useEffect(() => {
@@ -31,18 +32,17 @@ export default function LockIn() {
       <div className="lock" data-quiet={quiet && running}>
         {running ? <Timer live={live} reload={reload} /> : <StartPanel owner={me.id} live={live} reload={reload} />}
         <div className="tools">
-          <button aria-expanded={tool === "chat"} onClick={() => setTool(tool === "chat" ? null : "chat")}>
+          {mac ? <PetLauncher><Image src="/bodi/scene/reel-bodi.webp" width={44} height={44} alt="" /></PetLauncher> : <button aria-expanded={tool === "chat"} onClick={() => setTool(tool === "chat" ? null : "chat")}>
             <Image src="/bodi/scene/reel-bodi.webp" width={44} height={44} alt="" /> Ask Bodi
-          </button>
+          </button>}
           {running && <button aria-expanded={tool === "activity"} onClick={() => setTool(tool === "activity" ? null : "activity")}>Activity</button>}
-          <Sound />
           {running && <button aria-pressed={quiet} onClick={() => { setQuiet(!quiet); setTool(null); }}>
             {quiet ? "Show controls" : "Hide controls"}
           </button>}
         </div>
         <div className="tool-pane" hidden={!tool || (!running && tool === "activity")}>
           <button className="close-tool" aria-label="Close panel" onClick={() => setTool(null)}>×</button>
-          <div hidden={tool !== "chat"}><Chat key={live.session.id} live={live} /></div>
+          {!mac && tool === "chat" && <Chat key={live.session.id} live={live} />}
           {tool === "activity" && running && <SessionPanel live={live} />}
         </div>
       </div>
