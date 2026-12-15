@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { RankedChallenge, RankedMember } from "@/lib/challenges";
 import {
-  DAILY_TARGET_MINUTES, DISTRACTION_CEILING_PER_HOUR, SCORE_WEIGHTS,
+  DAILY_TARGET_MINUTES, SCORE_WEIGHTS, UNMEASURED_CREDIT,
   type ChallengePeriod, type MemberStats, type ScoreComponent, type ScoreKey,
 } from "@/lib/challenge-score";
 
@@ -38,7 +38,7 @@ const displayName = (m: RankedMember, viewerId: string) => m.name || (m.id === v
 
 export function GroupBoard({ group, viewerId }: { group: RankedChallenge; viewerId: string }) {
   const [period, setPeriod] = useState<ChallengePeriod>("week");
-  const [open, setOpen] = useState<Set<string>>(() => new Set([viewerId]));
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [copyStatus, setCopyStatus] = useState("");
   useEffect(() => {
     const saved = localStorage.getItem(PERIOD_KEY);
@@ -92,15 +92,11 @@ export function GroupBoard({ group, viewerId }: { group: RankedChallenge; viewer
         </div>
       </header>
 
-      <GroupSummary ranked={ranked} viewerId={viewerId} />
+      <GroupSummary ranked={ranked} active={active} />
 
       <div className="challenge-board-grid">
         <section className="challenge-ranking" aria-labelledby="challenge-ranking-title">
-          <div className="challenge-ranking-head">
-            <h3 id="challenge-ranking-title">Leaderboard</h3>
-            <p>Ranked by Focus Score. Open anyone to see how their score is built.</p>
-          </div>
-          <ScoreLegend />
+          <h3 id="challenge-ranking-title">Leaderboard</h3>
           <ol>
             {ranked.map(({ member, rank, s }) => {
               const isYou = member.id === viewerId;
@@ -125,14 +121,15 @@ export function GroupBoard({ group, viewerId }: { group: RankedChallenge; viewer
                     <ScoreRing score={s.score} />
                     <span className="challenge-chevron" aria-hidden="true" />
                   </button>
-                  {expanded && <MemberDetail id={panel} stats={s} lockIns={member.lockIns} period={period} />}
+                  <div id={panel} hidden={!expanded}>
+                    {expanded && <MemberDetail stats={s} lockIns={member.lockIns} />}
+                  </div>
                 </li>
               );
             })}
           </ol>
         </section>
         <aside className="challenge-side">
-          <ScoreExplainer />
           <section className="challenge-invite" aria-labelledby="challenge-invite-title">
             <h3 id="challenge-invite-title">Invite friends</h3>
             <div className="field">
@@ -145,6 +142,7 @@ export function GroupBoard({ group, viewerId }: { group: RankedChallenge; viewer
             </div>
             <p className="challenge-message" role="status">{copyStatus}</p>
           </section>
+          <ScoreExplainer />
         </aside>
       </div>
     </section>
@@ -153,57 +151,23 @@ export function GroupBoard({ group, viewerId }: { group: RankedChallenge; viewer
 
 type Ranked = { member: RankedMember; rank: number; s: MemberStats };
 
-function GroupSummary({ ranked, viewerId }: { ranked: Ranked[]; viewerId: string }) {
+function GroupSummary({ ranked, active }: { ranked: Ranked[]; active: number }) {
   const total = ranked.reduce((sum, r) => sum + r.s.creditedMinutes, 0);
   const sessions = ranked.reduce((sum, r) => sum + r.s.sessions, 0);
   const measured = ranked.reduce((a, r) => ({ working: a.working + r.s.activity.working, all: a.all + r.s.activity.working + r.s.activity.distracted + r.s.activity.idle + r.s.activity.away }), { working: 0, all: 0 });
   const groupPercent = measured.all >= 60 ? Math.round((measured.working / measured.all) * 100) : null;
   const avg = ranked.length ? Math.round(ranked.reduce((sum, r) => sum + r.s.score, 0) / ranked.length) : 0;
-  const best = <K extends keyof MemberStats>(key: K, valid: (s: MemberStats) => boolean, lowest = false) => {
-    const pool = ranked.filter(r => valid(r.s));
-    if (!pool.length) return null;
-    return pool.reduce((a, b) => {
-      const av = a.s[key] as number, bv = b.s[key] as number;
-      return (lowest ? bv < av : bv > av) ? b : a;
-    });
-  };
-  const highlights = [
-    { label: "Top score", winner: best("score", s => s.score > 0), value: (s: MemberStats) => `${s.score}` },
-    { label: "Sharpest focus", winner: best("focusPercent", s => s.focusPercent !== null), value: (s: MemberStats) => pct(s.focusPercent) },
-    { label: "Most focus time", winner: best("creditedMinutes", s => s.creditedMinutes > 0), value: (s: MemberStats) => minutes(s.creditedMinutes) },
-    { label: "Longest streak", winner: best("streakDays", s => s.streakDays > 0), value: (s: MemberStats) => plural(s.streakDays, "day") },
-    { label: "Fewest distractions", winner: best("distractionsPerHour", s => s.distractionsPerHour !== null, true), value: (s: MemberStats) => `${s.distractionsPerHour}/h` },
-  ];
 
   return (
-    <div className="challenge-summary">
-      <dl className="challenge-tiles">
-        <div><dt>Group focus time</dt><dd>{minutes(total)}</dd><small>{plural(sessions, "lock-in")}</small></div>
-        <div><dt>Group focus %</dt><dd>{pct(groupPercent)}</dd><small>{groupPercent === null ? "Not measured yet" : "of measured time working"}</small></div>
-        <div><dt>Average score</dt><dd>{avg}</dd><small>out of 100</small></div>
-        <div><dt>Focusing now</dt><dd>{ranked.filter(r => r.member.focusing).length}</dd><small>of {ranked.length}</small></div>
-      </dl>
-      <ul className="challenge-highlights" aria-label="Highlights">
-        {highlights.map(h => (
-          <li key={h.label}>
-            <span>{h.label}</span>
-            {h.winner
-              ? <strong>{displayName(h.winner.member, viewerId)} <em>{h.value(h.winner.s)}</em></strong>
-              : <strong className="is-empty">Up for grabs</strong>}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <dl className="challenge-tiles">
+      <div><dt>Group focus time</dt><dd>{minutes(total)}</dd><small>{plural(sessions, "lock-in")}</small></div>
+      <div><dt>Group focus %</dt><dd>{pct(groupPercent)}</dd>{groupPercent === null && <small>Unmeasured</small>}</div>
+      <div><dt>Average score</dt><dd>{avg}<small> / 100</small></dd></div>
+      <div><dt>Focusing now</dt><dd>{active}<small> / {ranked.length}</small></dd></div>
+    </dl>
   );
 }
 
-function ScoreLegend() {
-  return (
-    <ul className="challenge-legend" aria-label="Score parts">
-      {KEYS.map(k => <li key={k}><i style={{ background: SERIES[k] }} aria-hidden="true" />{LABELS[k]}</li>)}
-    </ul>
-  );
-}
 const LABELS: Record<ScoreKey, string> = {
   quality: "Focus quality", volume: "Focus time", followThrough: "Follow-through", control: "Distraction control", consistency: "Consistency",
 };
@@ -222,7 +186,7 @@ function ScoreBar({ components }: { components: ScoreComponent[] }) {
 function ScoreRing({ score }: { score: number }) {
   const r = 21, c = 2 * Math.PI * r;
   return (
-    <span className="challenge-ring" aria-label={`Focus Score ${score} out of 100`}>
+    <span className="challenge-ring" role="img" aria-label={`Focus Score ${score} out of 100`}>
       <svg viewBox="0 0 50 50" aria-hidden="true">
         <circle cx="25" cy="25" r={r} className="track" />
         <circle cx="25" cy="25" r={r} className="value" strokeDasharray={`${(score / 100) * c} ${c}`} />
@@ -232,8 +196,7 @@ function ScoreRing({ score }: { score: number }) {
   );
 }
 
-function MemberDetail({ id, stats: s, lockIns, period }: { id: string; stats: MemberStats; lockIns: number; period: ChallengePeriod }) {
-  const unmeasured = s.components.some(c => c.ratio === null) && s.sessions > 0;
+function MemberDetail({ stats: s, lockIns }: { stats: MemberStats; lockIns: number }) {
   const measuredTotal = s.activity.working + s.activity.distracted + s.activity.idle + s.activity.away;
   const maxDay = Math.max(DAILY_TARGET_MINUTES, ...s.daily.map(d => d.minutes));
   const facts: [string, string][] = [
@@ -250,48 +213,41 @@ function MemberDetail({ id, stats: s, lockIns, period }: { id: string; stats: Me
   ];
 
   return (
-    <div className="challenge-detail" id={id}>
-      <section className="challenge-breakdown" aria-label="How this score is calculated">
-        <h4>How the score adds up <small>{period === "week" ? "last 7 days" : `last ${plural(s.days, "day")} in this group`}</small></h4>
+    <div className="challenge-detail">
+      <section className="challenge-breakdown" aria-label="Score breakdown">
+        <h4>Score breakdown</h4>
         <table>
-          <thead><tr><th scope="col">Part</th><th scope="col">Earned</th><th scope="col" className="num">Points</th></tr></thead>
+          <thead><tr><th scope="col">Part</th><th scope="col" className="num">Points</th></tr></thead>
           <tbody>
             {s.components.map(c => (
-              <tr key={c.key} data-missing={c.ratio === null}>
+              <tr key={c.key}>
                 <th scope="row">
                   <span className="challenge-part"><i style={{ background: SERIES[c.key] }} aria-hidden="true" />{c.label}</span>
-                  <small>{c.detail}</small>
+                  {c.ratio === null && <small>Unmeasured</small>}
                 </th>
-                <td>
-                  <span className="challenge-meter" aria-hidden="true"><i style={{ width: `${(c.ratio ?? 0) * 100}%`, background: SERIES[c.key] }} /></span>
-                  <span className="challenge-meter-label">{c.ratio === null ? "Not measured · 50%" : `${Math.round(c.ratio * 100)}%`}</span>
-                </td>
                 <td className="num"><b>{s.sessions ? c.points.toFixed(1) : "0"}</b><small> / {c.weight}</small></td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><th scope="row">Focus Score</th><td /><td className="num"><b>{s.score}</b><small> / 100</small></td></tr></tfoot>
+          <tfoot><tr><th scope="row">Focus Score</th><td className="num"><b>{s.score}</b><small> / 100</small></td></tr></tfoot>
         </table>
-        {unmeasured && <p className="challenge-note">Parts Bodi couldn’t measure yet count at 50% of their points. Lock in with the extension running to earn the rest.</p>}
       </section>
 
       <div className="challenge-detail-side">
-        <section aria-label="Where the time went">
-          <h4>Where the time went <small>{measuredTotal >= 60 ? `${minutes(measuredTotal / 60)} measured` : "not measured yet"}</small></h4>
-          {measuredTotal >= 60 ? (
-            <>
-              <span className="challenge-split" role="img" aria-label={ACTIVITY.map(([k, l]) => `${l} ${minutes(s.activity[k] / 60)}`).join(", ")}>
-                {ACTIVITY.map(([k, l]) => s.activity[k] > 0 && <i key={k} data-kind={k} style={{ width: `${(s.activity[k] / measuredTotal) * 100}%` }} title={`${l}: ${minutes(s.activity[k] / 60)}`} />)}
-              </span>
-              <ul className="challenge-split-legend">
-                {ACTIVITY.map(([k, l]) => <li key={k} data-kind={k}><i aria-hidden="true" />{l}<b>{minutes(s.activity[k] / 60)}</b></li>)}
-              </ul>
-            </>
-          ) : <p className="challenge-note">Run the Bodi extension while you lock in to measure working, distracted, idle and away time.</p>}
-        </section>
+        {measuredTotal >= 60 && (
+          <section aria-label="Measured time">
+            <h4>Measured time <small>{minutes(measuredTotal / 60)}</small></h4>
+            <span className="challenge-split" role="img" aria-label={ACTIVITY.map(([k, l]) => `${l} ${minutes(s.activity[k] / 60)}`).join(", ")}>
+              {ACTIVITY.map(([k, l]) => s.activity[k] > 0 && <i key={k} data-kind={k} style={{ width: `${(s.activity[k] / measuredTotal) * 100}%` }} title={`${l}: ${minutes(s.activity[k] / 60)}`} />)}
+            </span>
+            <ul className="challenge-split-legend">
+              {ACTIVITY.map(([k, l]) => <li key={k} data-kind={k}><i aria-hidden="true" />{l}<b>{minutes(s.activity[k] / 60)}</b></li>)}
+            </ul>
+          </section>
+        )}
 
         <section aria-label="Distractions">
-          <h4>Distractions <small>{s.distractionsPerHour === null ? "need 15 focused min" : `${s.distractionsPerHour} an hour`}</small></h4>
+          <h4>Distractions {s.distractionsPerHour !== null && <small>{s.distractionsPerHour}/h</small>}</h4>
           <ul className="challenge-distractions">
             <li><b>{s.distractions.tabs}</b>Blocked sites</li>
             <li><b>{s.distractions.phone}</b>Phone pickups</li>
@@ -299,8 +255,8 @@ function MemberDetail({ id, stats: s, lockIns, period }: { id: string; stats: Me
           </ul>
         </section>
 
-        <section aria-label="Last 7 days">
-          <h4>Last 7 days <small>bar = focus time, line = {DAILY_TARGET_MINUTES}m goal</small></h4>
+        <section aria-label="Focus time over the last 7 days">
+          <h4>Weekly focus <small>{DAILY_TARGET_MINUTES}m/day goal</small></h4>
           <div className="challenge-days" style={{ ["--goal" as string]: `${(DAILY_TARGET_MINUTES / maxDay) * 100}%` }}>
             {s.daily.map((d, i) => {
               const label = i === 6 ? "Today" : new Date(`${d.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short" });
@@ -315,34 +271,36 @@ function MemberDetail({ id, stats: s, lockIns, period }: { id: string; stats: Me
         </section>
       </div>
 
-      <dl className="challenge-facts">
-        {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-      </dl>
+      <details className="challenge-session-stats">
+        <summary>Session stats</summary>
+        <dl className="challenge-facts">
+          {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      </details>
     </div>
   );
 }
 
 function ScoreExplainer() {
-  const rows: [ScoreKey, string][] = [
-    ["quality", "Share of measured lock-in time spent working, not distracted, idle or away (Bodi extension)."],
-    ["volume", `Focused minutes against ${DAILY_TARGET_MINUTES} min a day. Measured working time counts where Bodi tracked it, timer time otherwise.`],
-    ["followThrough", "Lock-ins that ran to their planned end instead of being stopped early."],
-    ["control", `Blocked-site visits, phone pickups and attention drifts per measured hour. ${DISTRACTION_CEILING_PER_HOUR}+ an hour scores zero.`],
-    ["consistency", "Days you focused out of the last 7. Showing up daily beats one long cram."],
-  ];
+  const descriptions: Record<ScoreKey, string> = {
+    quality: "Share of measured time spent working",
+    volume: `Focus time toward ${DAILY_TARGET_MINUTES} min/day`,
+    followThrough: "Lock-ins finished on time",
+    control: "Distractions per measured hour",
+    consistency: "Days you focused",
+  };
   return (
-    <details className="challenge-explainer" open>
-      <summary><h3>How the Focus Score works</h3></summary>
-      <p>Every lock-in feeds one score out of 100. Each part earns its share of its points:</p>
+    <details className="challenge-explainer">
+      <summary>How scoring works</summary>
       <ul>
-        {rows.map(([k, text]) => (
+        {KEYS.map(k => (
           <li key={k}>
             <span className="challenge-part"><i style={{ background: SERIES[k] }} aria-hidden="true" />{LABELS[k]}<b>{SCORE_WEIGHTS[k]} pts</b></span>
-            <small>{text}</small>
+            <small>{descriptions[k]}</small>
           </li>
         ))}
       </ul>
-      <p className="challenge-note">A part Bodi can’t measure yet counts at 50%, so timer-only members stay in the race, but measured focus is how you top the board. No lock-ins means a score of 0.</p>
+      <p className="challenge-note">Unmeasured parts earn {UNMEASURED_CREDIT * 100}% once you lock in. Use the Bodi extension to measure focus.</p>
     </details>
   );
 }

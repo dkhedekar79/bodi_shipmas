@@ -103,10 +103,7 @@ export default function Challenges() {
     <AppShell me={data?.user ?? null} active="challenges">
       <div className="challenges">
         <header className="challenges-header">
-          <div>
-            <h1>Group Challenges</h1>
-            <p className="lede">Lock in with friends and compete on one Focus Score, built from how well you actually focus.</p>
-          </div>
+          <h1>Group Challenges</h1>
           {group && invite === null && (
             <button type="button" className="btn-quiet" aria-expanded={showForms} aria-controls="challenge-forms"
               onClick={() => { setManage(!manage); setNotice(""); }}>
