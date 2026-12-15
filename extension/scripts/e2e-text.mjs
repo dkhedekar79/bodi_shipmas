@@ -155,6 +155,7 @@ try {
   await mobile.close();
   await whatsApp.close();
 
+  await studio.getByRole("button", { name: "Connect", exact: true, expanded: false }).click();
   const [messages] = await Promise.all([
     ctx.waitForEvent("page"),
     studio.getByRole("button", { name: "iMessage", exact: true }).click(),
