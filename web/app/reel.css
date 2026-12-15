@@ -7,7 +7,7 @@
   position: relative;
   height: 700svh;
   color: white;
-  background: #273e88;
+  background: #060a22;
   font-family: "Mona Sans", system-ui, sans-serif;
   isolation: isolate;
 }
@@ -18,24 +18,24 @@
   height: 100dvh;
   overflow: hidden;
   isolation: isolate;
-  background: #273e88;
+  background: #060a22;
 }
 .glacier, .aurora, .space, .poster, .chapter, .demo { position: absolute; inset: 0; pointer-events: none; }
 .glacier {
-  background: #323f90 url(/orbit/stratosphere.webp) center 36% / cover no-repeat;
+  background: #070c28 url(/orbit/nebula.webp) center 36% / cover no-repeat;
   transform: translate3d(var(--sky-x,0%),calc(var(--travel) * 17%),0) rotate(var(--sky-turn,0deg)) scale(calc(1 + .79 * var(--travel)));
   will-change: transform;
 }
 .aurora::before {
   content: ""; position: absolute; inset: 0;
-  background: radial-gradient(ellipse at 71% 82%, #f6a5bf80, transparent 56%), linear-gradient(110deg, #425fb655, #40286755);
+  background: radial-gradient(ellipse at 71% 82%, #9655b845, transparent 56%), linear-gradient(110deg, #060e2855, #351c5c55);
   opacity: var(--travel);
 }
 .orbit-stage::before {
   content:""; position:absolute; inset:0; pointer-events:none;
-  background:linear-gradient(160deg,#1f337c,#5366bb 65%,#b579ac);
+  background:linear-gradient(160deg,#04091a,#090e2a 65%,#1d1648);
 }
-.aurora { background:linear-gradient(96deg,#1422599c 3%,#2a38754f 40%,transparent 74%),linear-gradient(0deg,#152354cc,transparent 27%); }
+.aurora { background:linear-gradient(96deg,#060b1ebd 3%,#090e2f6b 40%,transparent 74%),linear-gradient(0deg,#152354cc,transparent 27%); }
 .shot-0 .play span { background:#fff4dd; border-color:transparent; box-shadow:0 4px 24px #30245b26; }
 .shot-0 .play svg { fill:#263564; }
 .orbit .script>p,.orbit .policies { color:#fffaf4; }

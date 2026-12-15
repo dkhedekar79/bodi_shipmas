@@ -1,26 +1,26 @@
-/* Bodi Vision, in daylight. */
+/* Bodi Vision, in the app's night-sky design. */
 .vision { padding-block:clamp(20px,4svh,48px) 120px; display:grid; gap:28px; }
 .vision-head h1 { font-size:clamp(34px,4vw,64px); }
 .vision-head .start-hint { max-width:62ch; }
 .vision-grid { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:28px; align-items:start; }
 .vision-main,.vision-side { display:grid; gap:16px; min-width:0; }
-.vision .panel { padding:20px 22px; border-radius:22px; background:#ffffffc9; border:1px solid var(--line); backdrop-filter:blur(20px); }
+.vision .panel { padding:20px 22px; border-radius:22px; background:#060f1ccc; border:1px solid var(--line); backdrop-filter:blur(20px); }
 .vision .panel h2 { font-size:17px; letter-spacing:-.02em; }
 .vision .panel-head { margin-bottom:12px; }
-.stage { position:relative; aspect-ratio:16/9; border-radius:24px; overflow:hidden; background:linear-gradient(#f9f6ffe0,#fff2e3ba),url(/orbit/summit.webp) center/cover; border:1px solid var(--line2); }
+.stage { position:relative; aspect-ratio:16/9; border-radius:24px; overflow:hidden; background:#030913; border:1px solid var(--line2); }
 .stage video,.stage canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .stage video { transform:scaleX(-1); }
 .placeholder { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:14px; text-align:center; padding:24px; color:var(--ink2); }
 .placeholder p { max-width:380px; font-size:15px; line-height:1.5; }
 .placeholder b { color:var(--ink); }
 .stage.live .placeholder { display:none; }
-.vpill { position:absolute; top:14px; left:14px; display:flex; gap:8px; align-items:center; padding:7px 12px; border-radius:999px; background:#ffffffe6; border:1px solid var(--line2); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
+.vpill { position:absolute; top:14px; left:14px; display:flex; gap:8px; align-items:center; padding:7px 12px; border-radius:999px; background:#050d1acc; border:1px solid var(--line2); font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; }
 .vpill .dot,.status-dot { width:8px; height:8px; border-radius:50%; background:#7f90a6; }
 .vpill[data-state=monitoring] .dot { background:var(--good); box-shadow:0 0 10px #71ffd6a3; }
 .vpill[data-state=possible_distraction] .dot { background:var(--warn); }
 .vpill[data-state=distraction_detected] .dot,.vpill[data-state=error] .dot { background:var(--bad); }
 .vpill[data-state=cooldown] .dot { background:var(--accent); }
-.fps { position:absolute; top:14px; right:14px; padding:6px 10px; border-radius:999px; background:#ffffffe6; font-size:11px; color:var(--ink2); }
+.fps { position:absolute; top:14px; right:14px; padding:6px 10px; border-radius:999px; background:#050d1acc; font-size:11px; color:var(--ink2); }
 .fps:empty { display:none; }
 .num { font-variant-numeric:tabular-nums; }
 .vstatus { display:grid; gap:12px; }
@@ -51,10 +51,10 @@
 .vision-voice .start-hint { flex:1 1 200px; }
 .vision-ask-reply { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink2); line-height:1.5; }
 .vision-ask-reply:empty { position:absolute; }
-.vision-diagram { display:grid; gap:10px; margin:4px 0 0; padding:16px; background:#f3f7ff; border:1px solid var(--line2); border-radius:14px; }
+.vision-diagram { display:grid; gap:10px; margin:4px 0 0; padding:16px; background:#08162a; border:1px solid var(--line2); border-radius:14px; }
 .vision-diagram figcaption { color:var(--ink); font-size:14px; font-weight:600; overflow-wrap:anywhere; }
 .vision-diagram svg { display:block; width:100%; max-height:350px; color:var(--accent); }
-.vision-diagram rect { fill:#dde5ff; stroke:currentColor; stroke-opacity:.45; }
+.vision-diagram rect { fill:#152d47; stroke:currentColor; stroke-opacity:.45; }
 .vision-diagram text { fill:var(--ink); font-family:inherit; font-size:17px; }
 .sendline { font-size:13px; padding:9px 12px; border-radius:12px; background:var(--soft); color:var(--ink2); }
 .sendline[data-tone=ok] { color:var(--good); } .sendline[data-tone=warn] { color:var(--warn); } .sendline[data-tone=bad] { color:var(--bad); }
@@ -83,8 +83,8 @@
 .vsettings .toggle { justify-content:space-between; }
 .vsettings .toggle span { display:grid; gap:2px; font-size:13.5px; }
 .vsettings .toggle small { color:var(--mut); font-size:12px; }
-/* Preserve the high-contrast calibration target. */
-.calib { color:white; --ink2:#dceaff; --glow:#9fdfff; position:fixed; inset:0; z-index:60; background:radial-gradient(ellipse at 50% 40%,#0b1c33,#01040b 70%); }
+/* calibration: full screen, in the same night palette */
+.calib { position:fixed; inset:0; z-index:60; background:radial-gradient(ellipse at 50% 40%,#0b1c33,#01040b 70%); }
 .calib-dot { position:absolute; width:28px; height:28px; margin:-14px 0 0 -14px; border-radius:50%; background:var(--glow); box-shadow:0 0 0 10px #9fdfff26,0 0 40px #9fdfff80; transition:left .5s ease,top .5s ease,opacity .2s; }
 .calib-text { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; width:min(440px,82vw); pointer-events:none; }
 .calib-text b { font-size:30px; font-weight:600; letter-spacing:-.05em; }

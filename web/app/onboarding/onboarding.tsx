@@ -1,4 +1,5 @@
 "use client";
+import Scenery from "../scenery";
 import { Launch, useLaunch } from "./launch";
 import { Brand } from "../brand";
 import Link from "next/link";
@@ -97,6 +98,7 @@ export default function Onboarding() {
 
   return (
     <div className="onb" data-step={step} data-launching={flight.launching} data-saving={saving}>
+      <Scenery />
       <Launch {...flight} />
       <div className="onb-top" inert={busy}>
         <Link className="app-brand" href="/" aria-label="Bodi home"><Brand /></Link>

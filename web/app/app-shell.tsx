@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "./instrument-icon";
 import Scenery from "./scenery";
 import { Brand } from "./brand";
 import Image from "next/image";
@@ -10,7 +11,7 @@ import "./app.css";
 
 const pages = [
   ["dashboard", "Home"], ["planner", "Planner"], ["lockin", "Focus"], ["progress", "Progress"],
-  ["challenges", "Group Challenges"], ["account", "Settings"],
+  ["challenges", "Groups"], ["account", "Settings"],
 ] as const;
 
 export function AppShell({ me, active, children, wide }: { me: Me | null; active?: typeof pages[number][0]; children: ReactNode; wide?: boolean }) {
@@ -36,7 +37,8 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
           <nav className="app-nav" aria-label="App">
             {pages.map(([id, title]) => (
               <Link key={id} href={`/${id}`} aria-current={active === id ? "page" : undefined}>
-                {id === "challenges" ? <><span className="app-nav-full">{title}</span><span className="app-nav-short">Groups</span></> : title}
+                <Icon name={id} />
+                {title}
               </Link>
             ))}
           </nav>

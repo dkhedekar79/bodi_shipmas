@@ -32,13 +32,13 @@ export default function Progress() {
     <AppShell me={me} active="progress">
       <div className="logbook">
         <p className="eyebrow">Flight log</p>
-        <h1>Your progress.</h1>
+        <h1>Your progress</h1>
         {(offline || failed) && <p role="status">Couldn’t refresh your history. Retrying…</p>}
         <StatTiles stats={history?.stats} />
         {history && <FocusPanel stats={history.stats} />}
-        {history && history.stats.weekMinutes > 0 && <div className="insights">
+        {history && <div className="insights">
           <section className="panel" aria-labelledby="week-title">
-            <div className="panel-head"><h2 id="week-title">Last 7 days</h2></div>
+            <div className="panel-head"><h2 id="week-title">Last 7 days</h2><p>Focus time</p></div>
             <WeekChart days={history.stats.days} />
           </section>
           {history && history.stats.topTasks.length > 0 && (
@@ -73,18 +73,29 @@ function StatTiles({ stats }: { stats?: Stats }) {
   return <div className="stats">{tiles.map((t) => <div className="stat" key={t.label}><span>{t.label}</span><strong>{t.value}</strong><small>{t.note}</small></div>)}</div>;
 }
 
-/** Seven columns of focus minutes. One series: no legend; value shown on hover/focus and on today. */
+/** Plot one waypoint per day with the same scale for the line and its labels. */
 function WeekChart({ days }: { days: Stats["days"] }) {
   const [tip, setTip] = useState<number | null>(null);
   const max = Math.max(30, ...days.map((d) => d.minutes));
   const top = Math.ceil(max / 30) * 30;
+  const points = days.map((d, i) => `${i + .5},${top - d.minutes}`).join(" ");
   return (
     <div className="chart">
-      <div className="chart-plot" role="img" aria-label={`Focus minutes for the last 7 days: ${days.map((d) => `${d.label} ${d.minutes} minutes`).join(", ")}`}>
+      <div className="chart-plot" role="group" aria-label={`Focus minutes for the last 7 days: ${days.map((d) => `${d.label} ${d.minutes} minutes`).join(", ")}`}>
+        <svg viewBox={`0 0 ${days.length} ${top}`} preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="week-fill" x2="0" y2="1">
+              <stop stopColor="#9891ff" stopOpacity={.32} />
+              <stop offset="1" stopColor="#9086ff" stopOpacity={.02} />
+            </linearGradient>
+          </defs>
+          <polygon points={`.5,${top} ${points} ${days.length - .5},${top}`} fill="url(#week-fill)" />
+          <polyline points={points} stroke="#bbb6ff" strokeWidth={1.6} vectorEffect="non-scaling-stroke" fill="none" />
+        </svg>
         {days.map((d, i) => (
-          <div key={d.date} className="chart-col" tabIndex={0} onMouseEnter={() => setTip(i)} onMouseLeave={() => setTip(null)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}>
+          <div key={d.date} className="chart-col" tabIndex={0} role="group" aria-label={`${d.label}, ${minutesLabel(d.minutes)}`} onMouseEnter={() => setTip(i)} onMouseLeave={() => setTip(null)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}>
             {(i === days.length - 1 && d.minutes > 0 && tip === null) && <span className="val" style={{ bottom: `${(d.minutes / top) * 100}%` }}>{minutesLabel(d.minutes)}</span>}
-            <div className={`bar${d.minutes ? "" : " is-empty"}`} style={{ height: d.minutes ? `${Math.max(3, (d.minutes / top) * 100)}%` : 2 }} />
+            <div className="waypoint" data-active={!!d.minutes} style={{ bottom: `${100 * d.minutes / top}%` }} />
             {tip === i && (
               <div className={`chart-tip${i >= days.length - 2 ? " edge" : ""}`} style={{ left: "50%", bottom: `calc(${Math.max(3, (d.minutes / top) * 100)}% + 8px)` }}>
                 <b>{minutesLabel(d.minutes)}</b>{d.blocks} session{d.blocks === 1 ? "" : "s"} · {d.label}

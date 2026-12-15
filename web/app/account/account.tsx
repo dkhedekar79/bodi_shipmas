@@ -41,12 +41,21 @@ export default function Account() {
   return (
     <AppShell me={me} active="account">
       <div className="account">
-        <div><h1>Settings.</h1><p className="start-hint">Your Bodi is saved in this browser · using Bodi since {since}</p></div>
+        <header className="preferences">
+          <h1>Settings</h1>
+          <p className="start-hint">Using Bodi since {since}</p>
+          <nav aria-label="Settings sections">
+            <a href="#devices">Devices</a><a href="#blocking">Site blocking</a>
+            <a href="#bodi">Companion</a><a href="#profile">Profile</a>
+            <a href="#persona-title">Personality</a><a href="#data">Your data</a>
+          </nav>
+        </header>
+        <div className="preferences-content">
 
         <Devices c={live.connections} reload={reload} />
         <ExtensionSettings />
         <BodiPetPanel />
-        <section className="panel">
+        <section className="panel" id="profile">
           <div className="panel-head"><h2>Profile</h2></div>
           <form onSubmit={saveName}>
             <div className="field"><label htmlFor="acc-name">What Bodi calls you</label>
@@ -57,7 +66,7 @@ export default function Account() {
 
         <PersonalityPanel saved={me.personality ?? ""} onSaved={reload} />
 
-        <section className="panel">
+        <section className="panel" id="data">
           <div className="panel-head"><h2>Your data</h2></div>
           <p className="start-hint">There’s no account or password. Your sessions are linked to this browser by a private cookie, so clearing this site’s cookies starts you fresh. You agreed to the <Link className="link" href="/terms">Terms of Service</Link> and <Link className="link" href="/privacy">Privacy Policy</Link> when you started.</p>
         </section>
@@ -78,6 +87,7 @@ export default function Account() {
             </div>
           )}
         </section>
+        </div>
       </div>
     </AppShell>
   );

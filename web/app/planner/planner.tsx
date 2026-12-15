@@ -42,9 +42,10 @@ export default function Planner() {
   return (
     <AppShell active="planner" me={me}>
       {!me || !live ? <Spinner /> : <div className="station">
-        <p className="eyebrow">Planner</p>
-        <h1>Flight plan.</h1>
-        <p className="lede">Line up your tasks, then pick one to focus on. Saved in this browser.</p>
+        <header className="plan-heading">
+        <h1>Flight plan</h1>
+        <p className="lede">Line up a task for each orbit. Your plan is saved in this browser.</p>
+        </header>
         <form className="plan-add" onSubmit={e => {
           e.preventDefault();
           if (!task.trim()) return;
@@ -59,9 +60,11 @@ export default function Planner() {
         {editing && <button className="link" onClick={() => prepare()}>Cancel edit</button>}
         {error && <p role="alert">Couldn’t save your plan. Check browser storage.</p>}
         {running && <Link className="link" href="/lockin">Return to your current session <span className="arrow-icon arrow-up" aria-hidden="true" /></Link>}
+        <section className="route-list">
         <div className="panel-head"><h2>Up next</h2><span>{minutesLabel(open.reduce((n,p) => n+p.minutes,0))} planned</span></div>
         {open.length ? <ul>{open.map(row)}</ul> : <p className="start-hint">{closed.length ? "All caught up." : "Try a small first step, like “Outline the essay”."}</p>}
         {!!closed.length && <details><summary>Completed ({closed.length})</summary><ul>{closed.map(row)}</ul></details>}
+        </section>
       </div>}
     </AppShell>
   );

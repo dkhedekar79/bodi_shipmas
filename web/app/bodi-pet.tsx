@@ -55,6 +55,7 @@ function readPlace(): Place | null {
 function applyPlace(el: HTMLElement, body: HTMLElement, place: Place | null) {
   for (const side of ["left", "right", "top", "bottom"] as const) el.style[side] = "";
   delete el.dataset.left; delete el.dataset.top;
+  el.dataset.docked = String(!place);
   if (!place) return;
   const size = body.offsetWidth || 92, margin = 8, vw = innerWidth, vh = innerHeight;
   const cx = Math.min(Math.max(place.fx * vw, size / 2 + margin), vw - size / 2 - margin);

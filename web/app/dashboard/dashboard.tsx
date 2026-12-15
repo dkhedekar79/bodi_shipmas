@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AppShell, DeviceChips, Spinner } from "../app-shell";
+import { Icon } from "../instrument-icon";
+import { AppShell, Spinner } from "../app-shell";
 import { clock, greeting, useLive, useNow, type Live } from "../app-client";
 import { usePlans } from "../planner/plans";
 import StartForm from "../start-form";
@@ -15,6 +16,8 @@ export default function Dashboard() {
   const next = plans.find(p => !p.done);
   const router = useRouter();
   useEffect(() => { if (me && !me.onboarded) router.replace("/onboarding"); }, [me, router]);
+  const devices = live?.connections;
+  const configured = devices ? [devices.extensionPaired, devices.visionCalibrated, devices.phoneVerified].filter(Boolean).length : 0;
   const running = live?.session.status === "active" || live?.session.status === "break";
   return (
     <AppShell me={me} active="dashboard">
@@ -23,18 +26,18 @@ export default function Dashboard() {
 
         <div className="welcome">
           <p className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</p>
-          <h1>{greeting()}{me.firstName ? <>, <br/>{me.firstName}</> : null}.</h1>
+          <h1>{greeting()}{me.firstName ? <>, {me.firstName}</> : null}.</h1>
           {running ? <LiveSession live={live} /> : <>
             <StartForm key={plan?.id} initial={plan} conns={live.connections} onStarted={async (task) => {
               await reload();
               router.push(plan && task === plan.task ? `/lockin?plan=${plan.id}` : "/lockin");
             }}/>
             <Link className="queue-link" href={next && !plan ? `/dashboard?plan=${next.id}` : "/planner"}>
-              {next && !plan ? `Use next task · ${next.task}` : plan ? "Back to planner" : "Plan your tasks"} <span className="arrow-icon arrow-up" aria-hidden="true" />
+              <Icon name="planner" size={16}/><span>{next && !plan ? `Use next task · ${next.task}` : plan ? "Back to planner" : "Plan your tasks"}</span><Icon name="arrow" size={15}/>
             </Link>
           </>}
         </div>
-        <Link href="/account#devices" className="systems"><DeviceChips conns={live.connections}/><span>Devices <span className="arrow-icon arrow-up" aria-hidden="true" /></span></Link>
+        <Link href="/account#devices" className="systems"><Icon name="devices" size={18}/> Devices <span>{configured} of 3 set up</span></Link>
       </div>}
     </AppShell>
   );

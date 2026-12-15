@@ -38,28 +38,9 @@ export function useLaunch() {
 }
 
 export function Launch({ film, launching, skip }: ReturnType<typeof useLaunch>) {
-  const harbor = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => {
-      const view = harbor.current;
-      if (!view) return;
-      if (motion.matches || launching || document.hidden) view.pause();
-      else void view.play().catch(() => { /* Keep the poster in low-power mode. */ });
-    };
-    update();
-    motion.addEventListener("change", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      motion.removeEventListener("change", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [launching]);
-
   return (
     <>
       <div className="launch-view" aria-hidden="true">
-        <video ref={harbor} muted playsInline loop preload="none" poster="/orbit/harbor.webp" src="/orbit/harbor.mp4" />
         <video ref={film} muted playsInline preload="auto" poster="/orbit/harbor.webp" src="/orbit/ascent.mp4" />
       </div>
       {launching && <div className="launching" role="status">

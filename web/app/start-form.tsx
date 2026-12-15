@@ -5,10 +5,13 @@ import { chromeOnline, controls, markLaunchQueued, useLaunchTime, useNow } from 
 import { ApiError, type Conns } from "./lib-client";
 import { openBodiPlan } from "./bodi-pet";
 
+import { OrbitDial } from "./orbit-dial";
+import { Icon } from "./instrument-icon";
+
 const LENGTHS = [25, 45, 60];
 
 /** Start a focus block from the dashboard or the lock-in tab. */
-export default function StartForm({ conns, onStarted, initial, onDraft, submitLabel = "Start orbit", idPrefix = "start" }: { conns: Conns | null; onStarted: (task: string) => void | Promise<void>; onDraft?: (task: string) => void; initial?: { task: string; minutes: number }; submitLabel?: string; idPrefix?: string }) {
+export default function StartForm({ conns, onStarted, initial, onDraft, submitLabel = "Start orbit", idPrefix = "start", preview = false }: { preview?: boolean; conns: Conns | null; onStarted: (task: string) => void | Promise<void>; onDraft?: (task: string) => void; initial?: { task: string; minutes: number }; submitLabel?: string; idPrefix?: string }) {
   const [task, setTask] = useState(initial?.task ?? "");
   const [minutes, setMinutes] = useState(initial?.minutes ?? 25);
   const [custom, setCustom] = useState(initial && !LENGTHS.includes(initial.minutes) ? String(initial.minutes) : "");
@@ -51,24 +54,25 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
   return (
     <form id={`${idPrefix}-orbit`} className="launch-form" onSubmit={submit}>
       {waiting >= 45000 && waiting < 300000 && <p role="status">Chrome hasn’t confirmed yet. Check your browser before retrying.</p>}
-      <label className="task-label" htmlFor={`${idPrefix}-task`}>What do you want to get done?</label>
-      <input id={`${idPrefix}-task`} className="task-input" value={task} onChange={(e) => setTask(e.target.value)} maxLength={200}
-        placeholder="e.g. Review cell respiration" autoComplete="off" required />
-      <div className="seg-pick" role="group" aria-label="Session length">
-        {LENGTHS.map((m) => <button key={m} type="button" aria-pressed={!custom && minutes === m} onClick={() => { setMinutes(m); setCustom(""); }}>{m} min</button>)}
-        <label aria-label="Custom length in minutes"><input aria-label="Custom minutes" type="number" min={1} max={90} inputMode="numeric" placeholder="Other" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 2))} />min</label>
-      </div>
-      <div className="start-row">
-        {online && <span>Distraction blocking is on during focus.</span>}
-        {!online && <span>Timer only · <Link className="link" href="/onboarding?step=chrome">Connect Chrome</Link> for blocking</span>}
-        <div className="start-buttons">
-          <button className="btn-main" disabled={busy || !task.trim()}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : <>{submitLabel} <span className="arrow-icon arrow-up" aria-hidden="true" /></>}</button>
-          {task.trim().length > 1 && <button type="button" className="btn-quiet bodi-plan-btn" disabled={busy || !duration}
-            onClick={() => openBodiPlan({ task: task.replace(/\s+/g, " ").trim(), minutes: duration })}>
-            <span className="spark" aria-hidden="true">✦</span> See what Bodi can do for you
-          </button>}
+      {preview && <OrbitDial status="preview" pct={duration/90} time={`${String(duration).padStart(2, "0")}:00`} caption="Focus time" />}
+      <div className="composer">
+        <label className="sr-only" htmlFor={`${idPrefix}-task`}>What do you want to get done?</label>
+        <input id={`${idPrefix}-task`} className="task-input" value={task} onChange={(e) => setTask(e.target.value)} maxLength={200}
+          placeholder="What do you want to get done?" autoComplete="off" required />
+        <div className="start-row">
+          <div className="seg-pick" role="group" aria-label="Session length">
+            <Icon name="time" />
+            {LENGTHS.map((m) => <button key={m} type="button" aria-pressed={!custom && minutes === m} onClick={() => { setMinutes(m); setCustom(""); }}>{m} min</button>)}
+            <label><input aria-label="Custom minutes" type="number" min={1} max={90} inputMode="numeric" placeholder="Other" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 2))} />{custom && " min"}</label>
+          </div>
+          <button className="btn-main" disabled={busy || !task.trim()}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : <>{submitLabel} <Icon name="arrow" /></>}</button>
         </div>
       </div>
+      {task.trim().length > 1 && <button type="button" className="btn-quiet bodi-plan-btn" disabled={busy || !duration}
+        onClick={() => openBodiPlan({ task: task.replace(/\s+/g, " ").trim(), minutes: duration })}>
+        <Icon name="star" /> See what Bodi can do for you
+      </button>}
+      <span className="blocking-note">{online ? "Distraction blocking is on during focus." : <>Timer only · <Link className="link" href="/onboarding?step=chrome">Connect Chrome</Link> for blocking</>}</span>
       {error && <p className="form-error" role="alert">{error}</p>}
     </form>
   );

@@ -59,8 +59,8 @@ export function satellite(scene:T.Scene) {
   return {
     move(time:number,aspect:number,compact:boolean) {
       const turn=time*.15;
-      bus.scale.setScalar(Math.min(compact?.066:.074,aspect*.058));
-      bus.position.set(aspect*((compact?.637:.758)+.05*Math.sin(turn)),.622+.047*Math.cos(turn*.83),0);
+      bus.scale.setScalar(Math.min(compact ? .062 : .074,aspect*.05));
+      bus.position.set(aspect*((aspect < 2.25 ? .74 : .827)+.042*Math.sin(turn)),.622+.047*Math.cos(turn*.83),0);
       bus.rotation.set(.21+.23*Math.sin(turn),-.45+.32*Math.sin(turn*.68),-.42+.18*Math.cos(turn),"ZXY");
       dish.rotation.set(.68,.1,.59+.23*Math.sin(time*.42));
       wings[0].rotation.x=wings[1].rotation.x=-.72+.33*Math.cos(turn);

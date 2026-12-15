@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLaunchTime, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
+import { OrbitDial } from "../orbit-dial";
 import StartForm from "../start-form";
 import { FocusBreakdown, useCurrentBlock } from "../focus-breakdown";
 
@@ -56,7 +57,6 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
   const breakEv = onBreak ? lastOf(events, "break_started") : null;
   const total = onBreak ? (Number(breakEv?.data.duration) || 5) * 60_000 : session.duration * 60_000;
   const left = now ? Math.max(0, Date.parse(session.endsAt) - now) : total;
-  const C = 2 * Math.PI * 140;
   const pct = Math.min(1, Math.max(0, left / total));
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -76,18 +76,8 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
     <section className="timer-card" aria-label="Focus timer">
       <span className="status-pill" data-status={session.status}>{onBreak ? "On a break" : "In orbit · Focus"}</span>
       <h1>{session.task}</h1>
-      <div className="timer-ring" data-status={session.status}>
-        <svg viewBox="0 0 300 300" aria-hidden="true">
-          <circle cx="150" cy="150" r="131" fill="none" stroke="#deefff80" strokeWidth="5" strokeDasharray="1 5.859" />
-          <circle className="track" cx="150" cy="150" r="140" fill="none" strokeWidth="2" />
-          <circle className="prog" cx="150" cy="150" r="140" fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
-          <circle className="beacon" cx="290" cy="150" r="4.5" fill="white" transform={`rotate(${360 * pct} 150 150)`}/>
-        </svg>
-        <div className="ring-center" role="timer" aria-live="off">
-          <strong>{clock(left)}</strong>
-          <span>{left === 0 && now ? "Wrapping up…" : onBreak ? `Back to it at ${endsLabel}` : `Ends at ${endsLabel}`}</span>
-        </div>
-      </div>
+      <OrbitDial status={session.status} pct={pct} time={clock(left)}
+        caption={left === 0 && now ? "Wrapping up…" : onBreak ? `Back to it at ${endsLabel}` : `Ends at ${endsLabel}`} />
       <div className="timer-actions">
         {onBreak ? (
           <button className="primary" disabled={!!busy} onClick={() => act("resume", () => controls.start(connections, session.task, Math.max(5, session.duration)))}>{busy === "resume" ? "Starting…" : "End break, lock back in"}</button>
@@ -139,13 +129,9 @@ function StartPanel({ owner, live, reload }: { owner: string; live: Live; reload
           <button className="link" onClick={() => setAgain(!again)}>{again ? "Clear task" : "Use the same task again"}</button>
         </>
       ) : (
-        <>
-          <Image src="/bodi/mood/mood-focus-256.webp" width={120} height={120} alt="" />
-          <h1>Ready to lock in?</h1>
-          <p className="start-hint">Choose one task and how long you want to focus.</p>
-        </>
+        <h1 className="sr-only">Set your focus timer</h1>
       )}
-      <StartForm key={String(again)} initial={again ? { task:session.task, minutes:session.duration } : undefined} conns={connections} onStarted={reload} idPrefix="lock" />
+      <StartForm preview={!review} key={String(again)} initial={again ? { task:session.task, minutes:session.duration } : undefined} conns={connections} onStarted={reload} idPrefix="lock" />
       <DeviceChips conns={connections} />
     </section>
   );

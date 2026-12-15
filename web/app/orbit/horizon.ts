@@ -3,27 +3,16 @@ import { satellite } from "./satellite";
 
 const fragment = /* glsl */ `
   varying vec2 v;
-  uniform vec2 origin, span;
-  uniform float time, pixel;
+  uniform float aspect;
+  uniform float time;
   uniform sampler2D ground, detail, lights;
-  uniform bool cabin;
+
 
   vec3 hash(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031,.11369,.13787));
     q += dot(q,q.yzx+19.19);
     return fract((q.xxy+q.yzz)*q.zyx);
   }
-  vec3 stars(vec2 point, float density) {
-    vec2 cell=point*density;
-    vec3 r=hash(floor(cell));
-    vec2 d=(fract(cell)-.12-.76*r.xy)/density;
-    float size=max(pixel*.65,.00044+.00052*r.z);
-    float radius=dot(d,d)/(size*size);
-    float power=pow(r.z,16.);
-    return mix(vec3(.55,.74,1.),vec3(1.,.89,.72),r.y*r.y)
-      *power*(exp(-radius*1.6)+.087*power*exp(-radius*.08));
-  }
-
   // Rotate the pole away from the camera. The visible latitudes fit in a
   // 1664-row strip of an 8192 x 4096 globe, starting at row 512 from the north.
   vec2 coords(vec3 n) {
@@ -53,7 +42,7 @@ const fragment = /* glsl */ `
   }
   #else
   vec3 surface(vec3 n, float limb, float dawn) {
-    vec2 uv=coords(n)+vec2((cabin?.602:.57)+time*.0032,0.);
+    vec2 uv=coords(n)+vec2(.59+time*.0032,0.);
     vec3 land=texture2D(ground,uv).rgb;
     float water=smoothstep(.025,.19,land.b-land.r);
     float cities=texture2D(lights,uv).r;
@@ -61,7 +50,7 @@ const fragment = /* glsl */ `
     // of the cloud deck, stretching out as the sun approaches the horizon.
     vec2 p=n.xy/1.002;
     vec3 cap=vec3(p,sqrt(max(0.,1.-dot(p,p))));
-    vec2 weather=coords(cap)+vec2((cabin?.323:.241)+time*.00346,0.);
+    vec2 weather=coords(cap)+vec2(.323+time*.00346,0.);
     float vapor=texture2D(detail,weather).r;
     float broad=texture2D(detail,weather,2.4).r;
     float shade=texture2D(detail,weather+vec2(.0011,.0017)).r;
@@ -89,62 +78,53 @@ const fragment = /* glsl */ `
   #endif
 
   void main() {
-    vec2 point=(origin+span*v)*vec2(1.77683,1.);
-    float drift=sin(time*.081);
+    // The lower portion of the sky is a transparent atmosphere over the
+    // nebula. The planet stays centered on portrait and ultrawide screens.
+    vec2 point=vec2((v.x-.5)*aspect,v.y);
+    float drift=sin(time*.052);
+    float radius=max(3.3,aspect*aspect*.46);
     #ifdef LUNAR
-      vec2 center=vec2(2.023,-1.51);
-      float radius=2.066;
+      vec2 center=vec2(-aspect*.22,.39-radius);
     #else
-      float portrait=1.-smoothstep(.34,.66,span.x);
-      vec2 center=cabin ? vec2(1.578,-1.423) : vec2(1.32,-1.595-.078*portrait);
-      float radius=cabin ? 2.0 : 1.897;
+      vec2 center=vec2(.04*drift,.52-radius);
     #endif
-    center+=vec2(.047*drift,.021*sin(time*.105));
     vec2 offset=point-center;
     float limb=radius-length(offset);
-    float sunrise=(cabin?1.462:1.551)+.048*sin(time*.05);
-    if (!cabin) sunrise=min(sunrise,(origin.x+.92*span.x)*1.777);
+    float sunrise=aspect*(.124+.028*sin(time*.061));
     vec2 source=vec2(sunrise,center.y+sqrt(radius*radius-pow(abs(sunrise-center.x),2.)));
-    float dawn=exp(-abs(point.x-sunrise)*1.8);
-    vec3 color;
-    if(limb<0.) {
-      vec2 pos=point+vec2(.00094*time,.00017*time);
-      // Twilight sky through the cabin glass. The haze follows the moving limb.
-      float twilight=exp(limb*3.8);
-      vec3 sky=mix(vec3(.094,.14,.42),vec3(.42,.49,.92),smoothstep(-.86,.0,limb));
-      #ifdef LUNAR
-        sky=mix(vec3(.24,.38,.81),vec3(.95,.63,.73),exp(limb*2.65));
-      #endif
-      color=sky+vec3(.31,.09,.025)*twilight+.84*stars(pos,67.)+.4*stars(pos+.18,151.);
-      color+=vec3(.008,.017,.031)*exp(limb*4.);
-    } else {
+    float dawn=exp(-abs(point.x-sunrise)*1.6);
+    float h=abs(limb);
+    vec3 color=vec3(0.);
+    float alpha=step(0.,limb);
+    if(limb>0.) {
       vec2 p=offset/radius;
       vec3 n=vec3(p,sqrt(max(0.,1.-dot(p,p))));
-      color=surface(n,limb,dawn)*vec3(.95,.95,.97)+vec3(.063,.086,.178);
+      color=surface(n,limb,dawn);
     }
     #ifdef LUNAR
-      color+=vec3(.25,.33,.46)*exp(-abs(limb)/max(.00094,pixel))*.4;
+      color=color*vec3(.62,.61,.82)+vec3(.26,.22,.41)*exp(-h*49.);
+      alpha=max(alpha,exp(-h*12.));
     #else
-      float shade=smoothstep(cabin?.65:.26,sunrise,point.x);
-      float h=abs(limb);
-      color+=vec3(.05,.31,.89)*(.19+.81*shade)*(.77*exp(-h*112.)+.23*exp(-h*20.));
-      color+=vec3(.69,.89,1.)*(.09+.91*shade)*exp(-h*390.);
+      float shade=.31+.69*dawn;
+      color*=vec3(.64,.67,.85);
+      color+=vec3(.055,.21,.85)*shade*exp(-h*9.);
+      color+=vec3(.09,.43,.94)*shade*exp(-h*49.);
+      color+=vec3(.58,.85,1.)*shade*exp(-h*168.);
       vec2 ray=point-source;
-      ray.y+=.009*sin(.13*time);
       float d=length(ray);
-      vec3 gold=vec3(1.,.66,.34);
-      color+=gold*(1.85*exp(-d*68.)+.31*exp(-d*12.)+.083*exp(-d*3.6));
-      color+=gold*.55*exp(-abs(ray.y)*810.-abs(ray.x)*12.);
-      color+=vec3(.74,.88,1.)*.25*exp(-abs(ray.y)*210.-abs(ray.x)*4.);
+      color+=vec3(1.,.52,.34)*(2.6*exp(-d*43.)+.55*exp(-d*9.)+.09*exp(-d*3.6));
+      color+=vec3(1.,.8,.63)*.65*exp(-abs(ray.y)*390.-abs(ray.x)*5.);
+      alpha=max(alpha,exp(-h*6.));
     #endif
-    // Fine dither preserves the faint falloff above the limb on 8-bit displays.
-    gl_FragColor=vec4(color+(hash(gl_FragCoord.xy).x-.5)/255.,1.);
+    // The context uses premultiplied alpha, so the scattered light adds
+    // to the stars while the solid surface fully occludes them.
+    float fade=1.-smoothstep(.85,1.,v.y);
+    gl_FragColor=vec4(color+(hash(gl_FragCoord.xy).x-.5)/255.,alpha)*fade;
   }
 `;
 
-export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolean) {
+export function horizon(canvas: HTMLCanvasElement, lunar: boolean) {
   const projection = canvas.parentElement!;
-  const frame = projection.parentElement!;
   const context = canvas.getContext("webgl2", { alpha: true, powerPreference: "low-power" });
   if (!context) return;
   // Switching reduced motion off can reuse a context after texture uploads.
@@ -178,13 +158,11 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
   const ground = load(colorMap[compact ? 1 : 0]);
   const detail = load(lunar ? "relief" : compact ? "clouds-4k" : "clouds");
   const lights = lunar ? null : load("lights");
-  const origin = new T.Vector2(), span = new T.Vector2();
   const material = new T.ShaderMaterial({
     defines: lunar ? { LUNAR: 1, ...(compact && { FULL_MOON_MAP: 1 }) } : {},
     uniforms: {
       ground: { value: ground }, detail: { value: detail }, lights: { value: lights },
-      time: { value: 0 }, cabin: { value: cabin }, pixel: { value: 0 },
-      origin: { value: origin }, span: { value: span },
+      time: { value: 0 }, aspect: { value: 1 },
     },
     vertexShader: `
       varying vec2 v;
@@ -198,27 +176,16 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
   plane.frustumCulled = false;
   scene.add(plane);
 
-  // Only shade the visible crop of the cover projection, excluding the solid
-  // left side of the cabin. Respect Retina density within a 4 MP frame budget.
   function resize() {
-    const w = frame.clientWidth, h = frame.clientHeight;
-    const pw = projection.clientWidth, ph = projection.clientHeight;
-    if (!w || !h || !pw || !ph) return;
-    const anchor = parseFloat(getComputedStyle(frame).getPropertyValue("--anchor") || "50") / 100;
-    const top = (ph-h)/2, left = (pw-w)*anchor;
-    const start = cabin ? Math.max(left, pw*.439) : left;
-    const width = w+left-start;
-    const scale = Math.min(devicePixelRatio, 2.5, Math.sqrt(4_000_000/(width*h)));
-    canvas.style.cssText = `left:${start}px;top:${top}px;width:${width}px;height:${h}px`;
-    origin.set(start/pw,top/ph);
-    span.set(width/pw,h/ph);
-    camera.right=width/h;
+    const w = projection.clientWidth, h = projection.clientHeight;
+    if (!w || !h) return;
+    const scale = Math.min(devicePixelRatio, 2, Math.sqrt(2_400_000/(w*h)));
+    material.uniforms.aspect.value = camera.right = w/h;
     camera.updateProjectionMatrix();
-    renderer.setSize(Math.round(width*scale),Math.round(h*scale),false);
-    material.uniforms.pixel.value = 1/(scale*ph);
+    renderer.setSize(Math.round(w*scale),Math.round(h*scale),false);
   }
   const observer = new ResizeObserver(resize);
-  observer.observe(frame);
+  observer.observe(projection);
   function draw(now: number) {
     if (disposed || document.hidden) return;
     raf = requestAnimationFrame(draw);
