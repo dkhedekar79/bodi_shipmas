@@ -64,3 +64,13 @@ export function buildChatContext(session: SessionRow, eventsNewestFirst: EventRo
     recentMessages: conversation.filter((c) => c.from === "bodi").slice(-4).map((c) => c.text),
   };
 }
+
+/** Recent answers sent with an extension chat turn. Only the current goal can request actions. */
+export function parseExtensionConversation(value: unknown): NonNullable<ChatContext["conversation"]> {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-8).flatMap(entry => {
+    if (!entry || (entry.from !== "them" && entry.from !== "bodi") || typeof entry.text !== "string") return [];
+    const text = entry.text.trim().slice(0, 900);
+    return text ? [{ from: entry.from, text }] : [];
+  });
+}

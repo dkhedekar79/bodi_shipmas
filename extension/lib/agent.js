@@ -52,16 +52,16 @@ export function takeImage(result) {
 /**
  * Run one request to completion.
  * @param {string} goal   what the user asked for
- * @param {object} o      { token, tools, source, commandId, onUpdate(state), step?, timeouts? }
+ * @param {object} o      { token, tools, source, commandId, conversation, onUpdate(state), step?, timeouts? }
  * @returns {Promise<{ reply, steps, engine, simulated }>}
  */
-export async function runAgent(goal, { token, tools, source, commandId, onUpdate = () => {}, step = api.agentStep, timeouts }) {
+export async function runAgent(goal, { token, tools, source, commandId, conversation, onUpdate = () => {}, step = api.agentStep, timeouts }) {
   const steps = [];
   const log = [];
   let engine = "rules", simulated = true;
   let images = []; // screenshots taken since the last server call, sent exactly once
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const r = await step(token, { goal, steps, source, commandId, previousEngine: engine, localTime: new Date().toString(), ...(images.length && { images }) });
+    const r = await step(token, { goal, steps, source, commandId, previousEngine: engine, localTime: new Date().toString(), ...(conversation?.length && { conversation }), ...(images.length && { images }) });
     images = [];
     engine = r.engine || engine; simulated = r.simulated !== false;
     if (r.done) return { reply: String(r.reply || "Done."), steps: log, engine, simulated };

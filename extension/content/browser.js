@@ -34,6 +34,82 @@
     const t = setTimeout(r, FRAME_WAIT_MS);
     requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); }));
   });
+  // Paint the agent cursor at the same viewport coordinates used by its page action.
+  let cursor, arrow, pulse, cursorTimer;
+  const captures = new Map();
+  function makeCursor() {
+    document.querySelector("bodi-agent-cursor")?.remove();
+    cursor = document.createElement("bodi-agent-cursor");
+    const root = cursor.attachShadow({ mode: "closed" });
+    const style = new CSSStyleSheet();
+    style.replaceSync(`
+      :host { all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483646 !important; pointer-events: none !important; }
+      .arrow { position: absolute; top: 0; left: 0; width: 25px; height: 30px; opacity: 0; pointer-events: none;
+        transition: transform 160ms cubic-bezier(.2,.8,.2,1), opacity 110ms ease; }
+      .arrow.on { opacity: 1; }
+      svg { position: absolute; inset: -3px; overflow: visible; filter: drop-shadow(0 2px 3px #102558a0); }
+      i { position: absolute; border: 2px solid #2686ff; border-radius: 50%; inset: -9px auto auto -9px; width: 20px; height: 20px; opacity: 0; }
+      @media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
+    `);
+    root.adoptedStyleSheets = [style];
+    arrow = document.createElement("div");
+    arrow.className = "arrow";
+    pulse = document.createElement("i");
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    icon.setAttribute("viewBox", "0 0 25 30");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M3 3L22 16L13.8 17.1L10.1 25.5Z");
+    path.setAttribute("fill", "#2686ff");
+    path.setAttribute("stroke", "#f4faff");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("stroke-linejoin", "round");
+    icon.append(path);
+    arrow.append(pulse, icon);
+    root.append(arrow);
+    cursor.setAttribute("aria-hidden", "true");
+    document.documentElement.append(cursor);
+  }
+
+  async function showPointer(x, y, action) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || document.visibilityState !== "visible" || captures.size) return;
+    if (!cursor?.isConnected) makeCursor();
+    const wasVisible = arrow.classList.contains("on");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    arrow.style.transform = `translate(${Math.max(0, Math.min(innerWidth - 1, x))}px,${Math.max(0, Math.min(innerHeight - 1, y))}px)`;
+    if (!wasVisible) await frames();
+    arrow.classList.add("on");
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => arrow.classList.remove("on"), 950);
+    if (action === "click") {
+      if (!reduced) await sleep(wasVisible ? 160 : 120);
+      pulse.getAnimations().forEach(animation => animation.cancel());
+      pulse.animate(
+        reduced ? [{ opacity: .85 }, { opacity: 0 }] : [{ opacity: .9, transform: "scale(.65)" }, { opacity: 0, transform: "scale(1.8)" }],
+        { duration: reduced ? 200 : 400, easing: "ease-out" },
+      );
+    }
+  }
+
+  async function pageSurface({ id, mode }) {
+    if (typeof id !== "string") return { ok: false };
+    clearTimeout(captures.get(id));
+    captures.delete(id);
+    globalThis.__bodiPet?.hold(id, mode);
+    if (mode === "capture") {
+      arrow?.classList.remove("on");
+      if (cursor) cursor.style.visibility = "hidden";
+      captures.set(id, setTimeout(() => {
+        captures.delete(id);
+        if (cursor && !captures.size) cursor.style.visibility = "";
+      }, 45_000));
+      // A hidden overlay must have painted before Chrome captures this tab.
+      await frames();
+    }
+    if (cursor) cursor.style.visibility = captures.size ? "hidden" : "";
+    return { ok: true };
+  }
+
   const KEEP_PARAMS = ["v", "list", "t", "search_query", "q", "query", "p", "page", "id"];
   function publicUrl(href) {
     try {
@@ -220,11 +296,15 @@
       // A normal element: bring it into view. A scrollable pane: scroll inside it (below).
       target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       await frames();
+      const p = point(target);
+      void showPointer(p.x, p.y);
       return { ok: true, summary: "Scrolled the element into view.", position: position(scrollerFor(target)), visibleText: visibleText(1200) };
     }
     const sc = target || mainScroller();
     const se = document.scrollingElement || document.documentElement;
     const before = position(sc);
+    const where = sc?.getBoundingClientRect();
+    void showPointer(where ? where.left + where.width / 2 : innerWidth / 2, where ? where.top + where.height / 2 : innerHeight / 2);
     const view = sc ? sc.clientHeight : innerHeight;
     const step = Math.round(view * 0.85 * Math.min(10, Math.max(0.25, Number(amount) || 1)));
     const setTop = (y) => (sc ? sc.scrollTo({ top: y, behavior: "instant" }) : window.scrollTo({ top: y, behavior: "instant" }));
@@ -319,6 +399,7 @@
     const d = describe(el) || { kind: kindOf(el), name: nameOf(el) };
     if (d.kind === "select") return { ok: false, error: "That is a dropdown. Use select_option with the option text." };
     const p = point(el);
+    await showPointer(p.x, p.y, "click");
     // Hit the element the user would actually hit at that point (covers wrappers that own the click handler).
     let hit = document.elementFromPoint(p.x, p.y);
     if (!hit || !(el === hit || el.contains(hit) || hit.contains(el))) hit = el;
@@ -350,6 +431,8 @@
     if (!el) return { ok: false, error: "That element doesn't take text. Inspect the page and pick an input, search box or editor." };
     if (sensitive(el)) return { ok: false, error: "Bodi doesn't type into password, payment or security-code fields. Ask the user to fill that in." };
     if (el instanceof HTMLInputElement && /^(checkbox|radio|file|range|color|submit|button|image|reset)$/.test(el.type)) return { ok: false, error: "That input doesn't take typed text." };
+    const p = point(el);
+    void showPointer(p.x, p.y);
     el.focus();
     if (clear) {
       if ("select" in el && typeof el.select === "function") el.select();
@@ -422,6 +505,8 @@
         [...el.options].find((o) => o.text.toLowerCase().includes(want));
       if (!opt) return { ok: false, error: `No option like “${option}”. Options: ${[...el.options].slice(0, 15).map((o) => clip(o.text, 30)).join(", ")}` };
       el.focus();
+      const p = point(el);
+      await showPointer(p.x, p.y, "click");
       el.value = opt.value;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -496,10 +581,19 @@
     "bodi:key": keyDom,
     "bodi:select": selectOption,
     "bodi:wait": waitFor,
-    "bodi:point": async ({ ref }) => { const { el, error } = await prepare(ref); return error ? { ok: false, error } : { ok: true, ...point(el), dpr: devicePixelRatio }; },
+    "bodi:surface": pageSurface,
+    "bodi:point": async ({ ref }) => {
+      const { el, error } = await prepare(ref);
+      if (error) return { ok: false, error };
+      const p = point(el);
+      await showPointer(p.x, p.y, "click");
+      return { ok: true, ...p, dpr: devicePixelRatio };
+    },
     "bodi:focus": async ({ ref }) => {
       const { el, error } = await prepare(ref);
       if (error) return { ok: false, error };
+      const p = point(el);
+      void showPointer(p.x, p.y);
       if (typeof el.focus === "function") el.focus();
       return { ok: true };
     },

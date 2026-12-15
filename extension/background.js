@@ -34,7 +34,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     for (const tab of await chrome.tabs.query({ url: ["https://*/*", "http://*/*"] })) {
       if (!tab.id || tab.discarded) continue;
       void chrome.scripting.executeScript({
-        target: { tabId: tab.id }, files: ["content/context.js", "content/browser.js"],
+        target: { tabId: tab.id }, files: ["content/context.js", "content/browser.js", "content/pet-style.js", "content/pet.js"],
       }).catch(() => {}); // e.g. Chrome Web Store
     }
   }
@@ -64,6 +64,7 @@ async function unpair({ remote = true } = {}) {
   linkingUntil = 0;
   if (p && remote) { try { await api.disconnect(p.token); } catch { /* already revoked or offline */ } }
   await local.remove(["pairing", "commandReceipts", "eventQueue", "lastTransition", "sessionAllow", "workTabs"]);
+  await chrome.storage.session.remove("petChat");
   chrome.alarms.clear(TIMER);
 }
 
@@ -394,17 +395,17 @@ const agentToolDeps = {
 
 let agentChain = Promise.resolve();
 /** Run one request through the agent (one at a time) and report the reply. */
-function agentTask(text, { source, commandId = null }) {
+function agentTask(text, { source, commandId = null, conversation, fromSession }) {
   const run = async () => {
     const p = await pairing();
-    if (!p) throw new Error("not paired");
+    if (!p || (fromSession && p.sessionId !== fromSession)) throw new Error("Connect Bodi to your dashboard first.");
     const goal = text.replace(/\s+/g, " ").trim().slice(0, 1000);
     if (!goal) throw new Error("empty request");
     const state = { goal, source, status: "running", steps: [], reply: null, at: new Date().toISOString() };
     await set({ agentRun: state });
     let r;
     try {
-      r = await runAgent(goal, { token: p.token, tools: makeTools(agentToolDeps), source, commandId, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
+      r = await runAgent(goal, { token: p.token, tools: makeTools(agentToolDeps), source, commandId, conversation, onUpdate: (u) => set({ agentRun: { ...state, ...u } }) });
     } catch (e) {
       await set({ agentRun: { ...state, status: "error", reply: e?.status === 0 ? "Couldn't reach Bodi. Check your connection." : `Something went wrong (${e?.code || e?.message || "error"}).` } });
       await authFailed(e);
@@ -587,6 +588,67 @@ async function reminderOutcome(eventId) {
   } catch { return {}; }
 }
 
+// ---------- floating pet ----------
+let petRequest = null;
+let petSync = null, lastPetSync = 0;
+
+async function petChat(sessionId) {
+  if (!sessionId) return [];
+  const { petChat } = await chrome.storage.session.get("petChat");
+  return petChat?.sessionId === sessionId ? petChat.messages : [];
+}
+
+async function petState(sender) {
+  if (!petPage(sender)) throw new Error("Pet is only available in a browser tab.");
+  if ((await get("petEnabled")) === false) return { enabled: false };
+  let p = await pairing();
+  // All open windows share one remote refresh. Timer ticks themselves draw locally.
+  if (p && Date.now() - lastPetSync >= 4000) {
+    lastPetSync = Date.now();
+    petSync ||= refreshSession().finally(() => { petSync = null; });
+  }
+  if (petSync) {
+    await petSync;
+    p = await pairing();
+  }
+  return {
+    enabled: true, paired: !!p, session: p?.session ?? null,
+    messages: await petChat(p?.sessionId), busy: !!p && petRequest === p.sessionId,
+  };
+}
+
+function petPage(sender) {
+  return !!sender.tab && !sender.tab.incognito && sender.frameId === 0 && !!hostOf(sender.url);
+}
+
+async function askPet(text, sender) {
+  if (!petPage(sender) || (await get("petEnabled")) === false) throw new Error("Open the floating pet to chat.");
+  text = typeof text === "string" ? text.trim().slice(0, 500) : "";
+  if (!text) throw new Error("Enter a message first.");
+  const p = await pairing();
+  if (!p) throw new Error("Connect Bodi to your dashboard first.");
+  if (petRequest) throw new Error("Bodi is still working on the last request.");
+
+  petRequest = p.sessionId;
+  try {
+    const conversation = await petChat(p.sessionId);
+    const messages = [...conversation, { from: "them", text }].slice(-16);
+    await chrome.storage.session.set({ petChat: { sessionId: p.sessionId, messages } });
+    let reply;
+    try {
+      const result = await agentTask(text, { source: "popup", conversation: conversation.slice(-8), fromSession: p.sessionId });
+      reply = result.reply;
+    } catch {
+      reply = "I couldn’t complete that request. Check your Bodi connection and try again.";
+    }
+    if ((await pairing())?.token === p.token) {
+      await chrome.storage.session.set({
+        petChat: { sessionId: p.sessionId, messages: [...messages, { from: "bodi", text: reply }].slice(-16) },
+      });
+    }
+  } finally { petRequest = null; }
+}
+
 // ---------- messages from popup and Bodi Vision ----------
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
@@ -598,7 +660,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return pair(msg.code);
     },
     "unpair": () => unpair(),
-    "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
+    "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, petEnabled: (await get("petEnabled")) !== false, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
     "sync-session": async () => {
       if (!sender.url || new URL(sender.url).origin !== SITE_URL) return false;
@@ -655,6 +717,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "context:why": async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return tab ? lastJudgement.get(tab.id) || null : null;
+    },
+    "pet:state": () => petState(sender),
+    "pet:ask": () => askPet(msg.text, sender),
+    "pet:connect": () => {
+      if (!petPage(sender)) throw new Error("Open the floating pet to connect.");
+      return chrome.tabs.create({ url: new URL("/onboarding", SITE_URL).href }).then(() => true);
+    },
+    "pet:visibility": async () => {
+      const extensionPage = sender.url?.startsWith(chrome.runtime.getURL(""));
+      if (!extensionPage && !(petPage(sender) && msg.enabled === false)) throw new Error("Open Bodi’s extension menu to show the pet.");
+      await set({ petEnabled: msg.enabled === true });
+      for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
+        if (tab.id) void chrome.tabs.sendMessage(tab.id, { type: "pet:visibility-changed", enabled: msg.enabled === true }, { frameId: 0 }).catch(() => {});
+      }
     },
     "agent:run": () => agentTask(String(msg.text || ""), { source: "popup" }),
     "session-event": () => postEvent(msg.eventType, msg.data || {}).then(async (r) => { await refreshSession(); return r; }),

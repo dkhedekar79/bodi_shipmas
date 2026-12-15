@@ -83,9 +83,10 @@
   }
 
   addEventListener("scroll", () => { scrollPx += Math.abs(window.scrollY - lastY); lastY = window.scrollY; }, { passive: true, signal });
-  addEventListener("wheel", (e) => { if (window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true, signal }); // feeds that scroll inner panes
-  addEventListener("click", () => { clicks++; }, { capture:true, signal });
-  addEventListener("keydown", () => { keys++; }, { capture:true, signal }); // counts only; never which key
+  const fromPet = (event) => event.target?.localName === "bodi-floating-pet";
+  addEventListener("wheel", (e) => { if (!fromPet(e) && window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true, signal }); // feeds that scroll inner panes
+  addEventListener("click", (e) => { if (!fromPet(e)) clicks++; }, { capture:true, signal });
+  addEventListener("keydown", (e) => { if (!fromPet(e)) keys++; }, { capture:true, signal }); // counts only; never which key
 
   async function report(reason) {
     let r;
