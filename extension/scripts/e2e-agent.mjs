@@ -1,6 +1,6 @@
 // End-to-end check of the Bodi agent: a local `next dev` of web/ (BODI_API) whose Nebius base URL
 // points at the scripted fake model below, a real Chromium with the extension, and fake websites.
-// Covers the popup ask box and a web control-box request (agent_task command), including the
+// Covers the Focus Studio ask box and a web control-box request (agent_task command), including the
 // confirmation window for closing tabs.
 //   cd web && NEBIUS_API_KEY=x NEBIUS_MODEL_ID=fake NEBIUS_BASE_URL=http://127.0.0.1:4010/v1 npx next dev -p 3000
 //   cd extension && BODI_API=http://localhost:3000/api node scripts/e2e-agent.mjs
@@ -64,19 +64,23 @@ await popup.click(".paircode summary");
 await popup.fill("#code", s.pairingCode);
 await popup.click("#pairBtn");
 await popup.waitForSelector("#paired:not([hidden])", { timeout: 15000 });
+const [studio] = await Promise.all([
+  ctx.waitForEvent("page"),
+  popup.getByRole("button", { name: "Focus Studio", exact: true }).click({ noWaitAfter: true }),
+]);
 
 // Exercise the compact approval with real keyboard input on the Bodi tab.
-await popup.fill("#ask", "close youtube and group my history tabs");
+await studio.fill("#ask", "close youtube and group my history tabs");
 const confirmation = await ctx.newPage();
 await confirmation.goto(origin + "/privacy");
 await confirmation.bringToFront();
-await popup.evaluate(() => document.getElementById("askBtn").click());
+await studio.evaluate(() => document.getElementById("askBtn").click());
 await confirmation.waitForFunction(() => document.activeElement?.hasAttribute("data-bodi-approval"));
 await confirmation.keyboard.press("Tab");
 await confirmation.keyboard.press("Enter");
-await popup.waitForFunction(() => !document.getElementById("askBtn").disabled, null, { timeout: 60000 });
-console.log("popup reply:", await popup.innerText("#agentReply"), "|", await popup.innerText("#agentEngine"));
-console.log("popup steps:", (await popup.innerText("#agentSteps")).replace(/\n/g, " | "));
+await studio.waitForFunction(() => !document.getElementById("askBtn").disabled, null, { timeout: 60000 });
+console.log("Studio reply:", await studio.innerText("#resultReply"), "|", await studio.innerText("#resultMeta"));
+console.log("Studio steps:", (await studio.innerText("#resultSteps")).replace(/\n/g, " | "));
 const tabs = await sw.evaluate(async () => (await chrome.tabs.query({})).map((t) => `${new URL(t.url).hostname}${t.groupId > -1 ? "[grouped]" : ""}`));
 console.log("tabs now:", tabs.join(", "));
 console.log("block list:", JSON.stringify(await sw.evaluate(async () => (await chrome.storage.local.get("alwaysBlock")).alwaysBlock)));
@@ -84,7 +88,7 @@ console.log("block list:", JSON.stringify(await sw.evaluate(async () => (await c
 // 2) web control box → agent_task command → extension poll
 const q = await (await fetch(`${API}/commands`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${s.token}` }, body: JSON.stringify({ type: "agent_task", payload: { text: "make me a spreadsheet and remind me to stretch in 30" } }) })).json();
 console.log("queued:", JSON.stringify(q));
-await popup.evaluate(() => chrome.runtime.sendMessage({ type: "refresh" }));
+await studio.evaluate(() => chrome.runtime.sendMessage({ type: "refresh" }));
 const feed = await (await fetch(`${API}/session`, { headers: { authorization: `Bearer ${s.token}` } })).json();
 console.log("feed:", feed.events.slice(0, 5).map((e) => `${e.type}${e.data?.reply ? `: ${e.data.reply}` : ""}${e.data?.status ? `(${e.data.status})` : ""}`).join(" || "));
 console.log("alarms:", (await sw.evaluate(async () => (await chrome.alarms.getAll()).map((a) => a.name))).join(", "));

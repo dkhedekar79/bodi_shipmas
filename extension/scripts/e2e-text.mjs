@@ -129,10 +129,14 @@ try {
   await page.goto(new URL("/popup/popup.html", worker.url()).href);
   const paired = await page.evaluate(code => chrome.runtime.sendMessage({ type: "pair", code }), s.pairingCode);
   assert.ok(paired.ok);
-  await page.getByRole("button", { name: "Connect phone", exact: true }).click();
+  const [studio] = await Promise.all([
+    ctx.waitForEvent("page"),
+    page.getByRole("button", { name: "Focus Studio", exact: true }).click({ noWaitAfter: true }),
+  ]);
+  await studio.getByRole("button", { name: "Connect", exact: true }).click();
   const [whatsApp] = await Promise.all([
     ctx.waitForEvent("page"),
-    page.getByRole("button", { name: "WhatsApp", exact: true }).click(),
+    studio.getByRole("button", { name: "WhatsApp", exact: true }).click(),
   ]);
   await whatsApp.getByRole("heading", { name: "Connect with WhatsApp" }).waitFor();
   await whatsApp.locator("canvas[title='Open Bodi phone setup']").waitFor();
@@ -151,9 +155,6 @@ try {
   await mobile.close();
   await whatsApp.close();
 
-  const studio = await ctx.newPage();
-  await studio.goto(new URL("/studio/studio.html", worker.url()).href);
-  await studio.getByRole("button", { name: "Connect", exact: true }).click();
   const [messages] = await Promise.all([
     ctx.waitForEvent("page"),
     studio.getByRole("button", { name: "iMessage", exact: true }).click(),
@@ -217,7 +218,7 @@ try {
   await studio.getByRole("button", { name: "Disconnect phone" }).click();
   await studio.getByText("Not connected. Get check-in texts on your phone.").waitFor();
   await studio.getByRole("button", { name: "WhatsApp", exact: true }).waitFor();
-  console.log("Both extension entry points preserve their channel choice. A paired browser can disconnect its phone.");
+  console.log("Focus Studio opened from the toolbar, preserved each channel choice and disconnected the paired phone.");
   console.log("One real pinned tab, no manual refresh, one result per text.");
 } finally {
   await ctx?.close();
