@@ -1,3 +1,24 @@
-Earth surface and clouds from the Three.js examples texture collection:
-https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets
-earth_atmos_2048.jpg and earth_clouds_1024.png (alpha channel), converted to WebP.
+Orbital textures
+
+Earth day, clouds, night lights and lunar albedo
+Solar System Scope, based on NASA data
+https://www.solarsystemscope.com/textures/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The original 8K maps were cropped to the visible latitudes, resized for
+smaller displays, and encoded as WebP. The daytime map is sharpened.
+Clouds, lights and lunar albedo are monochrome. The landing film uses the
+full lunar map at 4K. Lighting, atmospheric scattering and color are rendered
+in the browser.
+
+Source copies
+https://github.com/astrabros/solarsystem-textures-8k
+https://github.com/DrSeedon/space-sim/tree/main/assets/textures
+
+Lunar normal map
+NASA Goddard Space Flight Center Scientific Visualization Studio, Ernie Wright
+Lunar Reconnaissance Orbiter, Lunar Orbiter Laser Altimeter (LOLA)
+https://svs.gsfc.nasa.gov/4720/
+Source copy https://github.com/y2space/moonqwake/blob/main/static/ldem_16_uint.jpg
+Cropped, resampled and converted to WebP.

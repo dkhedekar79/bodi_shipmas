@@ -10,8 +10,10 @@ const tau = Math.PI * 2;
 
 // Move past the limb of a rotating ice world on the way to the desktop.
 function icePlanet(redraw: () => void) {
-  const terrain = new T.TextureLoader().load("/orbit/ice.webp", redraw);
+  const terrain = new T.TextureLoader().load("/orbit/lunar-4k.webp", redraw);
   terrain.wrapS = T.RepeatWrapping;
+  terrain.format = T.RedFormat;
+  terrain.anisotropy = 4;
   const surface = new T.ShaderMaterial({
     uniforms: { terrain: { value: terrain } },
     vertexShader: `
@@ -31,12 +33,14 @@ function icePlanet(redraw: () => void) {
       void main(){
         vec3 n=normalize(N);
         float rim=1.-clamp(dot(n,normalize(V)),0.,1.);
-        vec3 ice=texture2D(terrain,coord).rgb;
-        float sun=max(0.,dot(n,normalize(vec3(-.35,.62,-.65))));
-        float cracks=smoothstep(.18,.96,ice.r);
-        vec3 rock=vec3(.002,.007,.025)+ice*vec3(.008,.026,.065)*cracks;
-        vec3 light=vec3(.12,.46,1.)*(sun*.58+pow(rim,4.)*.45);
-        gl_FragColor=vec4(rock+light*(.22+cracks)+vec3(.35,.67,1.)*pow(rim,15.),1.);
+        float rock=texture2D(terrain,coord).r;
+        float ridges=rock-texture2D(terrain,coord,2.5).r;
+        float sun=smoothstep(-.03,.48,dot(n,normalize(vec3(-.35,.72,-.58))));
+        float frost=clamp(rock+1.15*ridges,.01,1.);
+        vec3 shade=vec3(.004,.012,.033);
+        vec3 light=mix(shade,vec3(.44,.71,1.),sun);
+        vec3 edge=vec3(.05,.27,.66)*pow(rim,5.)+vec3(.39,.69,1.)*pow(rim,23.);
+        gl_FragColor=vec4(light*frost*frost+edge,1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -93,7 +97,7 @@ function nightSky(terrain: T.Texture) {
       varying vec2 coord;
       void main(){
         vec3 n = normalize(N);
-        float albedo = texture2D(terrain,coord * .36 + .3).r;
+        float albedo = texture2D(terrain,coord).r;
         float sun = max(0.,dot(n,normalize(vec3(.86,.45,-.47))));
         vec3 color = vec3(.004,.009,.021) + vec3(.69,.83,1.) * sun;
         gl_FragColor = vec4(color * (.15 + albedo * albedo),1.);
