@@ -139,6 +139,7 @@ export default function Vision() {
             <section className="panel">
               <div className="panel-head"><h2>Privacy</h2></div>
               <p className="start-hint">Focus detection runs in this tab with MediaPipe. Your calibration stays in this browser, and check-ins share only the type, confidence and duration. When you ask about your work, Bodi sends one photo and your question to ElevenLabs and keeps the answer in this tab.</p>
+              <p className="start-hint">Hands-free uses your browser’s speech recognition. The browser may send audio to its speech service. Bodi receives the question as text.</p>
             </section>
           </aside>
         </div>

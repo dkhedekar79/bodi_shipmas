@@ -36,6 +36,7 @@ export default function Privacy() {
           <S title="Camera (Bodi Vision)">
             <p>Off by default. It turns on only after you start it on the Bodi Vision page and allow camera access. Focus detection analyses frames in memory on your computer with MediaPipe and discards them. Bodi measures head angle and eye direction without recognising your identity or emotions. Calibration saves a few angle ranges in your browser. Pause or Stop turns the camera off.</p>
             <p>When you submit a question about your work in Vision, the website captures one camera photo and sends it with your question through Bodi&apos;s servers to ElevenLabs. The photo includes everything visible in the camera frame. Bodi keeps the reply in the open tab and does not save the photo or question to your history. ElevenLabs may retain the photo and question according to the agent&apos;s privacy settings.</p>
+            <p>Hands-free mode starts listening only when you turn it on. Your browser may send microphone audio to its speech recognition service. Bodi receives the transcribed question and one photo. Listening stops when you turn off hands-free, pause the camera, or leave the tab. When you request a new diagram without a photo, Bodi sends only your written prompt to ElevenLabs.</p>
           </S>
           <S title="Your phone">
             <p>If you connect a phone, we store the number with your consent so Bodi can text you reminders and you can text it requests. To keep the chat natural, Bodi keeps a short copy (up to 200 characters) of recent texts and replies and may send them to its AI provider to write a reply. Text STOP or press Disconnect to remove the number immediately. We share a one-way keyed hash of your number (never the number) with the Merry Shipmas hackathon so it can count real users.</p>
@@ -51,7 +52,7 @@ export default function Privacy() {
             <p>You can see your history on the dashboard, change or remove your name, disconnect Chrome or your phone, and delete your data at any time. Deleting permanently removes your workspace, sessions, events and device connections straight away. Questions or requests: open an issue on the project&apos;s GitHub page.</p>
           </S>
           <S title="Not collected">
-            <p>Browsing history beyond what is described above, keystrokes, audio, contacts, password or payment fields. No ads, no selling of data, no analytics trackers.</p>
+            <p>Bodi does not receive microphone recordings, browsing history beyond what is described above, keystrokes, contacts, passwords or payment details. No ads, no selling of data, no analytics trackers.</p>
           </S>
           <p className="text-sm text-mut">Bodi is built for Merry Shipmas 2026. See also the <Link className="link" href="/terms">Terms of Service</Link>.</p>
         </div>
