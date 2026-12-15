@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { askExtension, useExtensionInstalled, useLive, useNow } from "../app-client";
 import { api, ApiError, type Conns, type Status } from "../lib-client";
 import { MIN_EXTENSION_VERSION, isExtensionOutdated } from "../../lib/extension-version";
+import { normalizeChallengeCode } from "../../lib/challenges";
 import { PersonalityForm } from "../account/personality";
 import "../app.css";
 
@@ -25,7 +26,11 @@ const SKIPPED = "bodi.onboarding.skipped";
 
 export default function Onboarding() {
   const { me, live, missing, offline, reload } = useLive(2500, { allowMissing: true });
-  const direct = useSearchParams().get("step");
+  const params = useSearchParams();
+  const direct = params.get("step");
+  const challengeCode = normalizeChallengeCode(params.get("challenge"));
+  const destination = challengeCode ? `/challenges?invite=${challengeCode}` : direct ? "/account#devices" : "/dashboard";
+  const destinationLabel = challengeCode ? "Back to group invite" : direct ? "Back to settings" : "Back to dashboard";
   const [launching, setLaunching] = useState(false);
   const [failed, setFailed] = useState(false);
   const conns = live?.connections ?? null;
@@ -72,7 +77,7 @@ export default function Onboarding() {
 
   const finish = async () => {
     if (launching || !me) return;
-    if (me.onboarded) { router.push(direct ? "/account#devices" : "/dashboard"); return; }
+    if (me.onboarded) { router.push(destination); return; }
     setFailed(false);
     setLaunching(true);
     try {
@@ -82,7 +87,7 @@ export default function Onboarding() {
       ]);
       await reload();
       sessionStorage.removeItem(SKIPPED);
-      router.push("/dashboard");
+      router.push(challengeCode ? destination : "/dashboard");
     } catch { setLaunching(false); setFailed(true); }
   };
 
@@ -93,7 +98,7 @@ export default function Onboarding() {
       <div className="onb-top" inert={launching}>
         <Link className="app-brand" href="/" aria-label="Bodi home"><Brand /></Link>
         {missing ? <Link className="skip" href="/">Back to home</Link>
-          : me?.onboarded ? <Link className="skip" href={direct ? "/account#devices" : "/dashboard"}>{direct ? "Back to settings" : "Back to dashboard"}</Link>
+          : me?.onboarded ? <Link className="skip" href={destination}>{destinationLabel}</Link>
           : me && <button type="button" className="skip" onClick={finish}>Finish later</button>}
       </div>
       <main className="onb-wrap" inert={launching}>
@@ -117,7 +122,7 @@ export default function Onboarding() {
             {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
             {step === "vision" && <VisionStep onChrome={() => setStep("chrome")} conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
             {step === "phone" && <PhoneStep done={phoneDone} conns={conns} onNext={() => next("phone")} onSkip={() => { skip("phone"); next("phone"); }} />}
-            {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? direct ? "Back to settings" : "Back to dashboard" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
+            {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? destinationLabel : challengeCode ? "Return to group invite" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
           </div>
         )}
       </main>

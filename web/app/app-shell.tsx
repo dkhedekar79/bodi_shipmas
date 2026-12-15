@@ -9,7 +9,8 @@ import BodiPet from "./bodi-pet";
 import "./app.css";
 
 const pages = [
-  ["dashboard", "Home"], ["planner", "Planner"], ["lockin", "Focus"], ["progress", "Progress"], ["account", "Settings"],
+  ["dashboard", "Home"], ["planner", "Planner"], ["lockin", "Focus"], ["progress", "Progress"],
+  ["challenges", "Group Challenges"], ["account", "Settings"],
 ] as const;
 
 export function AppShell({ me, active, children, wide }: { me: Me | null; active?: typeof pages[number][0]; children: ReactNode; wide?: boolean }) {
@@ -34,7 +35,9 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
           </Link>
           <nav className="app-nav" aria-label="App">
             {pages.map(([id, title]) => (
-              <Link key={id} href={`/${id}`} aria-current={active === id ? "page" : undefined}>{title}</Link>
+              <Link key={id} href={`/${id}`} aria-current={active === id ? "page" : undefined}>
+                {id === "challenges" ? <><span className="app-nav-full">{title}</span><span className="app-nav-short">Groups</span></> : title}
+              </Link>
             ))}
           </nav>
           <div className="app-account" ref={menu}>
