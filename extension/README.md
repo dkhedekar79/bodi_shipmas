@@ -5,7 +5,7 @@ Manifest V3 extension: pairing with a Bodi session, heartbeat, web/SMS command e
 ## Load it
 `chrome://extensions` → Developer mode → **Load unpacked** → this `extension/` folder. (Or unzip `dist/bodi-extension.zip`; see `INSTALL.txt`.)
 
-Bodi floats in the corner of every tab (`content/pet.js`, mascot only): hover for today's focus, sessions, streak and the live timer; click to chat with the agent. Hide it from its chat; turn it back on in Settings on the Bodi website. On the Bodi website itself the site's own Bodi shows instead. Bodi shows a blue cursor where it clicks or scrolls on a visible page. On macOS, the separate [Bodi Pet](../desktop/) app floats above other apps.
+Bodi floats over every tab, and you can drag him anywhere (`content/pet.js`, mascot only): hover for today's focus, sessions, streak and the live timer; click to chat with the agent. Hide it from its chat; turn it back on in Settings on the Bodi website. On the Bodi website itself the site's own Bodi shows instead. Bodi shows a blue cursor where it clicks or scrolls on a visible page.
 
 
 ## Bodi Vision
