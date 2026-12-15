@@ -5,10 +5,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { AppShell, Spinner } from "../app-shell";
 import type { Me } from "../app-client";
 import { api, ApiError } from "../lib-client";
-import { normalizeChallengeCode, type Challenge } from "@/lib/challenges";
+import { normalizeChallengeCode, type RankedChallenge } from "@/lib/challenges";
+import { GroupBoard } from "./board";
 import "./challenges.css";
 
-type ChallengeData = { user: Me; groups: Challenge[] };
+type ChallengeData = { user: Me; groups: RankedChallenge[] };
 type LoadState = { kind: "ready"; data: ChallengeData } | { kind: "loading" | "signedOut" | "failed" };
 type Action = "create" | "join";
 
@@ -21,10 +22,6 @@ function actionError(error: unknown, action: Action) {
     if (error.status < 500) return error.message;
   }
   return action === "create" ? "Couldn’t create the group. Try again." : "Couldn’t join the group. Try again.";
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 export default function Challenges() {
@@ -108,7 +105,7 @@ export default function Challenges() {
         <header className="challenges-header">
           <div>
             <h1>Group Challenges</h1>
-            <p className="lede">Lock in with friends and see who completes the most focus sessions.</p>
+            <p className="lede">Lock in with friends and compete on one Focus Score, built from how well you actually focus.</p>
           </div>
           {group && invite === null && (
             <button type="button" className="btn-quiet" aria-expanded={showForms} aria-controls="challenge-forms"
@@ -156,7 +153,7 @@ export default function Challenges() {
                 </div>
                 <button className="btn-main" disabled={pending !== null}>{pending === "join" ? "Joining…" : "Join group"}</button>
               </form>
-              <p className="challenge-sharing">Members can see your Bodi name, completed lock-ins and when you’re focusing.</p>
+              <p className="challenge-sharing">Members see your Bodi name, your Focus Score and its numbers (focus time, focus %, distractions, streak) and when you’re focusing. Task names and sites stay private.</p>
             </div>
 
             {groups.length > 1 && (
@@ -172,74 +169,5 @@ export default function Challenges() {
         )}
       </div>
     </AppShell>
-  );
-}
-
-function GroupBoard({ group, viewerId }: { group: Challenge; viewerId: string }) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const active = group.members.filter(member => member.focusing).length;
-  const scoreRanks = new Map<number, number>();
-  group.members.forEach((member, index) => {
-    if (!scoreRanks.has(member.lockIns)) scoreRanks.set(member.lockIns, index + 1);
-  });
-  const code = group.inviteCode.match(/.{4}/g)!.join("-");
-  const copy = async (kind: "link" | "code") => {
-    const link = new URL("/challenges", window.location.origin);
-    link.searchParams.set("invite", group.inviteCode);
-    try {
-      await navigator.clipboard.writeText(kind === "link" ? link.href : code);
-      setCopyStatus(kind === "link" ? "Invite link copied." : "Invite code copied.");
-    } catch {
-      setCopyStatus("Copy the invite code from the field above.");
-    }
-  };
-
-  return (
-    <section className="challenge-board" aria-labelledby="challenge-title">
-      <header className="challenge-board-header">
-        <div>
-          <h2 id="challenge-title">{group.name}</h2>
-          <p>{plural(group.members.length, "member")} <span aria-hidden="true">·</span> <span className="challenge-presence" data-active={active > 0}>{active} focusing now</span></p>
-        </div>
-        <Link href="/lockin" className="btn-main">{group.members.find(member => member.id === viewerId)?.focusing ? "Return to focus" : "Lock in"}</Link>
-      </header>
-
-      <div className="challenge-board-grid">
-        <section className="challenge-ranking" aria-labelledby="challenge-ranking-title">
-          <h3 id="challenge-ranking-title">Leaderboard</h3>
-          <p>One point per lock-in completed since joining.</p>
-          <ol>
-            {group.members.map(member => {
-              const rank = scoreRanks.get(member.lockIns);
-              const isYou = member.id === viewerId;
-              const name = member.name || (isYou ? "You" : "Bodi member");
-              return (
-                <li key={member.id}>
-                  <span className="challenge-rank" aria-label={`Rank ${rank}`}>{rank}</span>
-                  <span className="challenge-avatar" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase()}</span>
-                  <div className="challenge-member">
-                    <strong>{name}{isYou && member.name && <small> (you)</small>}</strong>
-                    {member.focusing && <span className="challenge-presence" data-active="true">Focusing</span>}
-                  </div>
-                  <span className="challenge-score" data-leading={rank === 1 && member.lockIns > 0}>{plural(member.lockIns, "lock-in")}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-        <aside className="challenge-invite" aria-labelledby="challenge-invite-title">
-          <h3 id="challenge-invite-title">Invite friends</h3>
-          <div className="field">
-            <label htmlFor="challenge-share-code">Invite code</label>
-            <input id="challenge-share-code" value={code} readOnly onFocus={event => event.currentTarget.select()} />
-          </div>
-          <div className="challenge-copy">
-            <button type="button" className="btn-quiet" onClick={() => void copy("link")}>Copy link</button>
-            <button type="button" className="btn-quiet" onClick={() => void copy("code")}>Copy code</button>
-          </div>
-          <p className="challenge-message" role="status">{copyStatus}</p>
-        </aside>
-      </div>
-    </section>
   );
 }

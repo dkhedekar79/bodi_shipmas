@@ -1,5 +1,6 @@
 import { publicUser, renewLogin, requireUser } from "@/lib/accounts";
 import { newPairingCode } from "@/lib/auth";
+import { rankGroups } from "@/lib/challenge-board";
 import { normalizeChallengeCode } from "@/lib/challenges";
 import { db } from "@/lib/db";
 import { HttpError, json, rateLimit, readJson, route } from "@/lib/http";
@@ -7,7 +8,7 @@ import { HttpError, json, rateLimit, readJson, route } from "@/lib/http";
 export const GET = route(async (req) => {
   rateLimit(req, "challenges-read", 240, 60_000);
   const user = await requireUser(req);
-  return renewLogin(req, json({ user: publicUser(user), groups: await db().listChallenges(user.id) }));
+  return renewLogin(req, json({ user: publicUser(user), groups: await rankGroups(await db().listChallenges(user.id)) }));
 });
 
 export const POST = route(async (req) => {

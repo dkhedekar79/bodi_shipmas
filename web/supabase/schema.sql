@@ -246,7 +246,7 @@ returns jsonb language sql stable as $$
   join group_challenges g on g.id = mine.challenge_id
   cross join lateral (
     select jsonb_agg(jsonb_build_object(
-      'id', u.id, 'name', u.name, 'lockIns', score.total, 'focusing',
+      'id', u.id, 'name', u.name, 'lockIns', score.total, 'joinedAt', m.joined_at, 'focusing',
       coalesce(s.status = 'active' and s.ends_at > now() and s.expires_at > now(), false)
     ) order by score.total desc, m.joined_at, u.id) as members
     from group_challenge_members m
