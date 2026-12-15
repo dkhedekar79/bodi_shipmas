@@ -263,10 +263,10 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
 function VisionStep({ conns, chromeDone, done, onNext, onSkip, onChrome }: { onChrome: () => void; conns: Conns | null; chromeDone: boolean; done: boolean; onNext: () => void; onSkip: () => void }) {
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const open = async () => {
+  const open = () => {
     setError(null);
-    const r = await askExtension("open_vision");
-    if (r.ok) setOpened(true); else setError(r.error ?? "Couldn't open Bodi Vision.");
+    window.open("/vision?setup=1", "_blank", "noopener");
+    setOpened(true);
   };
   if (done) return (
     <>
@@ -281,15 +281,14 @@ function VisionStep({ conns, chromeDone, done, onNext, onSkip, onChrome }: { onC
         <p className="lede" style={{ marginTop: 10 }}>Vision uses your webcam to notice a phone in your hand or your head dropping. Everything runs on your laptop. No video, images or face data ever leave it.</p></div>
       <div className="vision-demo" aria-hidden="true"><i /><span>Follow the dot</span></div>
       <ol className="onb-steps">
-        <li><span>Open Bodi Vision. It opens in its own tab.</span></li>
+        <li><span>Open Bodi Vision. It opens on this site in a new tab.</span></li>
         <li><span>Turn on the camera and allow access.</span></li>
-        <li><span>Press <strong>Calibrate</strong>. In the new tab, choose <strong>Begin calibration</strong> and follow the dot for 15 seconds. Return to Vision and resume.</span></li>
+        <li><span>Follow the dot for about 15 seconds. Then keep that tab open while you work.</span></li>
       </ol>
-      {!chromeDone ? <div className="onb-status" data-tone="warn"><button className="link" onClick={onChrome}>Connect Chrome first</button>. Vision runs in the extension.</div> : (
-        <div className="onb-actions">
-          <button type="button" className="btn-main" onClick={open}>{opened ? "Open Vision again" : "Open Bodi Vision"}</button>
-        </div>
-      )}
+      <div className="onb-actions">
+        <button type="button" className="btn-main" onClick={open}>{opened ? "Open Vision again" : "Open Bodi Vision"}</button>
+      </div>
+      {!chromeDone && <div className="onb-status" data-tone="warn"><span><button className="link" onClick={onChrome}>Connect Chrome</button> too, so Vision check-ins can nudge you on any tab.</span></div>}
       {opened && <div className="onb-status"><span className="spin" aria-hidden="true" />Waiting for calibration to finish…</div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="onb-actions"><button type="button" className="later" onClick={onSkip}>Skip Vision for now</button></div>

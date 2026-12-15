@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { chromeOnline, clock, controls, markLaunchQueued, minutesLabel, useLive, useNow, type FocusBlock, type Live, type Stats } from "./app-client";
+import { askExtension, chromeOnline, clock, controls, extensionVersion, markLaunchQueued, minutesLabel, useLive, useNow, type FocusBlock, type Live, type Stats } from "./app-client";
 import { api, ApiError } from "./lib-client";
 import { agentText, type FocusPlan } from "@/lib/focus-plan";
 import Chat from "./chat";
@@ -35,9 +35,11 @@ const watchHidden = (f: () => void) => {
   return () => { hiddenSubs.delete(f); removeEventListener("storage", onStorage); };
 };
 export function usePetHidden() { return useSyncExternalStore(watchHidden, readHidden, () => false); }
+/** One switch for Bodi everywhere: this site and, through the extension, every other tab in Chrome. */
 export function setPetHidden(hidden: boolean) {
   try { if (hidden) localStorage.setItem(HIDDEN_KEY, "1"); else localStorage.removeItem(HIDDEN_KEY); } catch { /* storage off */ }
   hiddenSubs.forEach((f) => f());
+  if (extensionVersion()) void askExtension("set_settings", { settings: { petEnabled: !hidden } }, 4000);
 }
 
 // ---------- the pet ----------

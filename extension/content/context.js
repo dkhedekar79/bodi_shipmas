@@ -39,12 +39,24 @@
         // The site just queued a request (lock-in chat): pick it up now instead of on the 30 s alarm.
         else if (d.type === "sync_session") { const r = await send({ type: "sync-session" }); answer({ ok: !!r?.ok }); }
         else if (d.type === "poll") { const r = await send({ type: "poll-now" }); answer({ ok: !!r?.ok }); }
+        // Bodi Vision on the website: camera state, check-ins and calibration go to this extension.
+        else if (d.type === "vision_status") {
+          const r = await send({ type: "vision:status", active: !!d.active, state: String(d.state || "").slice(0, 40) });
+          answer({ ok: !!r?.ok });
+        }
+        else if (d.type === "vision_trigger") {
+          const r = await send({ type: "vision:trigger", kind: d.kind === "drift" ? "drift" : "phone", confidence: Number(d.confidence) || 0, duration: Number(d.duration) || 0,
+            settings: { notify: d.settings?.notify !== false, sendEvents: d.settings?.sendEvents !== false } });
+          answer({ ok: !!r?.ok, data: r?.data });
+        }
+        else if (d.type === "vision_calibrated") { const r = await send({ type: "vision:calibrated" }); answer({ ok: !!r?.ok }); }
         // Settings page: read or change blocking rules kept in this extension.
         else if (d.type === "get_settings") { const r = await send({ type: "settings:get" }); answer({ ok: !!r?.ok, data: r?.data, error: r?.ok ? undefined : r?.message }); }
         else if (d.type === "set_settings" && d.settings && typeof d.settings === "object") {
           const v = d.settings;
           const settings = {
             ...(typeof v.smartAI === "boolean" && { smartAI: v.smartAI }),
+            ...(typeof v.petEnabled === "boolean" && { petEnabled: v.petEnabled }),
             ...(typeof v.allowText === "string" && { allowText: v.allowText.slice(0, 8000) }),
             ...(typeof v.blockText === "string" && { blockText: v.blockText.slice(0, 8000) }),
           };
@@ -57,6 +69,13 @@
         }
       } catch { answer({ ok: false, error: "Reload Bodi to reconnect Chrome." }); }
     }, { signal });
+    // Breaks pause Bodi Vision and bring it back afterwards.
+    chrome.runtime.onMessage.addListener((m, sender, reply) => {
+      if (!connected() || sender.id !== chrome.runtime.id || m?.type !== "vision:control") return false;
+      window.postMessage({ source: "bodi-extension", type: "vision_control", action: m.action }, location.origin);
+      reply({ ok: true });
+      return false;
+    });
   }
 
   let active = false, url = location.href, since = Date.now(), lastAsked = "";

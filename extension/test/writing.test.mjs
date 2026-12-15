@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CalibrationRecorder } from "../vision/attention.js";
-import { analyzeFrame, FrameMemory, DEFAULT_SETTINGS, penGrip, detectWriting } from "../vision/engine.js";
+import { CalibrationRecorder } from "../../web/public/vision/attention.js";
+import { analyzeFrame, FrameMemory, DEFAULT_SETTINGS, penGrip, detectWriting } from "../../web/public/vision/engine.js";
 
 const S = { ...DEFAULT_SETTINGS };
 

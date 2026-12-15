@@ -28,8 +28,8 @@ export default function Devices({ c, reload }: { c: Conns; reload: () => Promise
           : <Link className="btn-quiet" href="/onboarding?step=chrome">Connect</Link>}
       </div>
       <div className="device-row">
-        <div><strong>Bodi Vision</strong><span>{c.visionEnabled ? "On. Video stays on your computer." : c.visionCalibrated ? "Calibrated. Turn it on from the extension" : "Not calibrated"}</span></div>
-        {!c.visionCalibrated && <Link className="btn-quiet" href="/onboarding?step=vision">Calibrate</Link>}
+        <div><strong>Bodi Vision</strong><span>{c.visionEnabled ? "On. Video stays on your computer." : c.visionCalibrated ? "Calibrated. Open Vision when you lock in" : "Not calibrated"}</span></div>
+        <a className="btn-quiet" href={c.visionCalibrated ? "/vision" : "/vision?setup=1"}>{c.visionCalibrated ? "Open" : "Calibrate"}</a>
       </div>
       <div className="device-row">
         <div><strong>Phone</strong><span>{c.phoneVerified ? `Connected${c.phoneLast4 ? ` · ending ${c.phoneLast4}` : ""}${c.phoneChannel === "whatsapp" ? " · WhatsApp" : ""}` : c.phonePending ? "Waiting for your first message" : "Not connected"}</span></div>

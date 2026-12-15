@@ -5,13 +5,7 @@
   "version": "0.2.0",
   "description": "Bodi Chrome extension (MV3) with Bodi Vision: local webcam phone and posture detection.",
   "scripts": {
-    "vendor": "node scripts/vendor.mjs",
-    "models": "node scripts/fetch-models.mjs",
     "test": "node --test test/*.test.mjs",
-    "e2e": "node scripts/e2e-vision.mjs",
     "zip": "node scripts/zip.mjs"
-  },
-  "dependencies": {
-    "@mediapipe/tasks-vision": "1.4.0"
   }
 }

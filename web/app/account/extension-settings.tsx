@@ -7,17 +7,24 @@ import { askExtension, useExtensionInstalled } from "../app-client";
 import { setPetHidden, usePetHidden } from "../bodi-pet";
 import PetLauncher, { useMacPet } from "../pet-launcher";
 
-interface ExtSettings { alwaysAllow: string[]; alwaysBlock: string[]; smartAI: boolean; }
+interface ExtSettings { alwaysAllow: string[]; alwaysBlock: string[]; smartAI: boolean; petEnabled?: boolean; }
 
 export function BodiPetPanel() {
-  const hidden = usePetHidden();
+  const siteHidden = usePetHidden();
+  const installed = useExtensionInstalled();
+  const [extOff, setExtOff] = useState(false);
+  useEffect(() => {
+    if (!installed) return;
+    void askExtension("get_settings", {}, 5000).then((r) => setExtOff((r.data as ExtSettings | undefined)?.petEnabled === false));
+  }, [installed]);
+  const hidden = siteHidden || extOff;
   const mac = useMacPet();
   return (
     <section className="panel" id="bodi">
       <div className="panel-head"><h2>Bodi on screen</h2></div>
       <label className="toggle setting-row">
-        <span><b>Show Bodi in the corner</b><small>Click Bodi to chat. Hover to see today’s focus time and your current session.</small></span>
-        <input type="checkbox" checked={!hidden} onChange={(e) => setPetHidden(!e.target.checked)} />
+        <span><b>Show Bodi in the corner</b><small>{installed ? "On this site and on every tab in Chrome." : "On this site. Add the Chrome extension to have Bodi on every tab."} Click Bodi to chat; hover to see today’s focus time and your current session.</small></span>
+        <input type="checkbox" checked={!hidden} onChange={(e) => { setPetHidden(!e.target.checked); setExtOff(!e.target.checked); }} />
       </label>
       {mac && <div className="setting-row"><span><b>Bodi Pet for Mac</b><small>If you installed the desktop app, Bodi can float over your other apps too.</small></span><PetLauncher className="btn-quiet" /></div>}
     </section>
@@ -73,7 +80,7 @@ export function ExtensionSettings() {
         <p className="start-hint">One site per line. Add a path to block part of a site, like youtube.com/shorts.</p>
         <div className="setting-actions">
           <button className="btn-main" disabled={state === "saving"} onClick={() => void save({ allowText: allow, blockText: block })}>{state === "saving" ? "Saving…" : state === "saved" ? "Saved ✓" : "Save lists"}</button>
-          <button className="btn-quiet" onClick={() => void askExtension("open_vision")}>Open Bodi Vision</button>
+          <a className="btn-quiet" href="/vision">Open Bodi Vision</a>
           {state === "error" && <span className="form-error" role="alert">Couldn’t save. Reload the page and try again.</span>}
         </div>
       </>}

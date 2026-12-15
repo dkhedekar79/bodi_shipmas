@@ -1,7 +1,8 @@
-import { sendToBodi as send } from "../shared/runtime.js";
-// Bodi Vision page: camera, local MediaPipe inference, calibration, overlay, and UI.
-// Everything runs on-device. Frames are processed in memory and dropped; nothing is stored or uploaded.
-import { FilesetResolver, ObjectDetector, PoseLandmarker, HandLandmarker, FaceLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
+// Bodi Vision on the Bodi website (/vision): camera, local MediaPipe inference, calibration, overlay and UI.
+// Everything runs on this device. Frames are processed in memory and dropped; nothing is stored or uploaded.
+// Check-ins go to the Bodi Chrome extension through the site bridge when it's installed (it adds desktop
+// nudges and the paired session), otherwise straight to this browser's Bodi workspace.
+import { FilesetResolver, ObjectDetector, PoseLandmarker, HandLandmarker, FaceLandmarker } from "./vision_bundle.mjs";
 import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, isPhone, penGrip } from "./engine.js";
 import { faceMetrics, CalibrationRecorder, provisionalZone } from "./attention.js";
 import { CROP, cropFor, toGray, findPen, penDetection } from "./pen.js";
@@ -24,15 +25,66 @@ function findPens(frame, w, h, hands) {
 }
 
 const $ = (id) => document.getElementById(id);
-const url = (p) => chrome.runtime.getURL(p);
 const pct = (x) => `${Math.round(x * 100)}%`;
 const params = new URLSearchParams(location.search);
-const setupOnly = params.get("setup") === "1";
-const visionPage = url("vision/vision.html");
-if (setupOnly) {
-  document.body.dataset.setup = "";
-  document.title = "Calibrate Bodi Vision";
-  $("setupIntro").hidden = false;
+const setupOnly = false; // calibration now runs in this same page
+const calibrateFirst = params.get("setup") === "1";
+
+// Open MediaPipe runtime and models (same version the extension bundled before).
+const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
+const MODELS = "https://storage.googleapis.com/mediapipe-models/";
+const MODEL = {
+  "face_landmarker.task": "face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+  "efficientdet_lite2.tflite": "object_detector/efficientdet_lite2/float16/latest/efficientdet_lite2.tflite",
+  "pose_landmarker_lite.task": "pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+  "hand_landmarker.task": "hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+};
+const url = (p) => p === "vendor/mediapipe/wasm" ? WASM : p.startsWith("models/") ? MODELS + MODEL[p.slice(7)] : "/vision/" + p.replace(/^vision\//, "");
+
+// ---------- storage (this browser) ----------
+const store = {
+  get(keys) { const out = {}; for (const k of keys) { try { const v = localStorage.getItem("bodi." + k); if (v !== null) out[k] = JSON.parse(v); } catch { /* ignore */ } } return out; },
+  set(obj) { for (const [k, v] of Object.entries(obj)) { try { localStorage.setItem("bodi." + k, JSON.stringify(v)); } catch { /* storage off */ } } },
+};
+
+// ---------- the Bodi extension, through the site bridge ----------
+const hasExtension = () => !!document.documentElement.dataset.bodiExtension;
+function bridge(type, extra = {}, timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    const id = crypto.randomUUID();
+    const done = (r) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(r); };
+    const onMsg = (e) => {
+      if (e.source !== window || e.origin !== location.origin || e.data?.source !== "bodi-extension" || e.data.id !== id) return;
+      done({ ok: !!e.data.ok, data: e.data.data, error: e.data.error });
+    };
+    const timer = setTimeout(() => done({ ok: false, error: "timeout" }), timeoutMs);
+    addEventListener("message", onMsg);
+    window.postMessage({ source: "bodi-site", type, id, ...extra }, location.origin);
+  });
+}
+async function send(msg) {
+  if (msg.type === "vision:status") {
+    if (hasExtension()) return bridge("vision_status", { active: msg.active, state: msg.state }, 3000);
+    return { ok: true };
+  }
+  if (msg.type === "vision:trigger") {
+    if (hasExtension()) {
+      const r = await bridge("vision_trigger", { kind: msg.kind, confidence: msg.confidence, duration: msg.duration, settings: msg.settings });
+      return r.ok ? { ok: true, data: r.data } : { ok: false, data: { ok: false, reason: r.error === "timeout" ? "queued" : "not_paired" } };
+    }
+    // No extension here: send the check-in to this browser's Bodi workspace.
+    if (msg.settings?.notify !== false && "Notification" in window && Notification.permission === "granted") {
+      new Notification("Quick check-in from Bodi", { body: msg.kind === "drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?", icon: "/bodi/mood/mood-watch-256.webp" });
+    }
+    if (msg.settings?.sendEvents === false) return { ok: true, data: { ok: false, reason: "events_off" } };
+    const type = msg.kind === "drift" ? "attention_drift" : "phone_detected";
+    try {
+      const res = await fetch("/api/events", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eventId: crypto.randomUUID(), type, occurredAt: new Date().toISOString(), data: { confidence: Math.min(1, Math.max(0, msg.confidence || 0)), duration: Math.min(3600, Math.max(0, Math.round(msg.duration || 0))) } }) });
+      const j = await res.json().catch(() => ({}));
+      return { ok: true, data: res.ok ? { ok: true, type } : { ok: false, type, reason: j.error || `http_${res.status}` } };
+    } catch { return { ok: true, data: { ok: false, type, reason: "queued" } }; }
+  }
+  return { ok: false };
 }
 
 const STATE_LABEL = {
@@ -42,17 +94,13 @@ const STATE_LABEL = {
 const DETECT_EVERY_MS = 350; // phone detector cadence (heavier model)
 
 // ---------- settings + calibration ----------
-const stored = await chrome.storage.local.get(["visionSettings", "visionCalibration"]);
+const stored = store.get(["visionSettings", "visionCalibration"]);
 let settings = sanitizeSettings(stored.visionSettings);
 // v0.5.7 brings the live overlay back on by default, even for settings saved while it was off.
-if (!(await chrome.storage.local.get("visionOverlayOn")).visionOverlayOn) {
-  settings = { ...settings, showLandmarks: true };
-  await chrome.storage.local.set({ visionSettings: settings, visionOverlayOn: true });
-}
-// v0.5.8 makes Vision strict and quick by default, replacing older saved timings.
-if (!(await chrome.storage.local.get("visionStrictV1")).visionStrictV1) {
-  settings = sanitizeSettings({ ...settings, sensitivity: 3, sustainSeconds: 2, cooldownSeconds: 45 });
-  await chrome.storage.local.set({ visionSettings: settings, visionStrictV1: true });
+if (!stored.visionSettings) {
+  // Strict and quick by default, with the live overlay on.
+  settings = sanitizeSettings({ ...settings, showLandmarks: true, sensitivity: 3, sustainSeconds: 2, cooldownSeconds: 45 });
+  store.set({ visionSettings: settings });
 }
 let zone = [2, 3].includes(stored.visionCalibration?.version) ? stored.visionCalibration : null;
 const machine = new DistractionMachine(settings);
@@ -72,7 +120,7 @@ function renderSettings() {
 async function saveSettings(patch) {
   settings = sanitizeSettings({ ...settings, ...patch });
   machine.setSettings(settings);
-  await chrome.storage.local.set({ visionSettings: settings });
+  store.set({ visionSettings: settings });
   renderSettings();
   if (ticker && running()) ticker.postMessage({ interval: 1000 / settings.fps });
 }
@@ -179,7 +227,7 @@ let calib = null; // active calibration session
 const running = () => machine.running;
 
 function startTicker() {
-  ticker ??= new Worker(url("vision/ticker.js"));
+  ticker ??= new Worker("/vision/ticker.js");
   ticker.onmessage = () => step();
   ticker.postMessage({ interval: 1000 / settings.fps });
 }
@@ -387,7 +435,6 @@ function renderState(state = machine.state, line) {
   $("startBtn").hidden = live || state === STATES.PAUSED || state === "loading";
   $("pauseBtn").hidden = setupOnly || !live;
   $("calibrateBtn").hidden = setupOnly || state === "loading";
-  $("returnBtn").hidden = !setupOnly || live || state === "loading";
   $("calibrateBtn").textContent = zone ? "Recalibrate" : "Calibrate";
   $("resumeBtn").hidden = setupOnly || state !== STATES.PAUSED;
   $("stopBtn").hidden = setupOnly || !(live || state === STATES.PAUSED);
@@ -504,12 +551,12 @@ async function startCalibration() {
     return;
   }
   zone = z;
-  await chrome.storage.local.set({ visionCalibration: z });
+  store.set({ visionCalibration: z });
   memory.reset();
-  renderState(machine.state, "Calibration saved. Go back to Vision to resume.");
-  $("statusLabel").textContent = "Calibration saved";
-  $("statusSub").textContent = "Your camera is off in this tab.";
-  $("startBtn").textContent = "Calibrate again";
+  provisionalSamples = [];
+  if (hasExtension()) void bridge("vision_calibrated", {}, 3000);
+  try { await fetch("/api/events", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ eventId: crypto.randomUUID(), type: "vision_calibrated", occurredAt: new Date().toISOString(), data: {} }) }); } catch { /* best effort */ }
+  renderState(machine.state, "Calibration saved. Bodi is watching for distractions now.");
 }
 function stopCalibration() {
   if (!calib) return;
@@ -517,31 +564,8 @@ function stopCalibration() {
   $("calib").hidden = true;
 }
 $("calibrateBtn").addEventListener("click", async () => {
-  const button = $("calibrateBtn");
-  button.disabled = true;
-  try {
-    const tab = await chrome.tabs.getCurrent();
-    const setup = new URL(visionPage);
-    setup.searchParams.set("setup", "1");
-    if (tab?.id !== undefined) setup.searchParams.set("from", String(tab.id));
-    await pause();
-    await chrome.tabs.create({ url: setup.href, active: true });
-  } catch {
-    $("statusLine").textContent = "Couldn’t open calibration. Try again.";
-  } finally {
-    button.disabled = false;
-  }
-});
-$("returnBtn").addEventListener("click", async () => {
-  const id = params.get("from");
-  const source = id && /^\d+$/.test(id) ? await chrome.tabs.get(Number(id)).catch(() => null) : null;
-  if (!source?.url || source.url.split(/[?#]/)[0] !== visionPage || new URL(source.url).searchParams.has("setup")) {
-    location.href = visionPage;
-    return;
-  }
-  await chrome.tabs.update(source.id, { active: true });
-  const tab = await chrome.tabs.getCurrent();
-  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+  if (!machine.running) await start();
+  if (machine.running) await startCalibration();
 });
 $("calibCancel").addEventListener("click", () => { calib?.cancel(); });
 
@@ -583,7 +607,7 @@ function stop() {
 
 async function startFromButton() {
   await start();
-  if (setupOnly && machine.running) await startCalibration();
+  if (machine.running && (calibrateFirst || !zone)) await startCalibration();
 }
 $("startBtn").addEventListener("click", startFromButton);
 $("retryBtn").addEventListener("click", startFromButton);
@@ -591,19 +615,24 @@ $("pauseBtn").addEventListener("click", pause);
 $("resumeBtn").addEventListener("click", resume);
 $("stopBtn").addEventListener("click", stop);
 
-// Popup controls
-chrome.runtime.onMessage.addListener((msg, _s, reply) => {
-  if (setupOnly || msg?.type !== "vision:control") return false;
-  // "resume" after a break also starts a stopped monitor, so the camera always comes back on.
+// The extension pauses Vision for a break and brings it back afterwards.
+addEventListener("message", (e) => {
+  if (unmounted || e.source !== window || e.origin !== location.origin || e.data?.source !== "bodi-extension" || e.data.type !== "vision_control") return;
   const resumeOrStart = () => (machine.state === STATES.PAUSED ? resume() : machine.running ? undefined : start());
-  ({ start, pause, resume: resumeOrStart, stop }[msg.action] || (() => {}))();
-  reply({ ok: true, state: machine.state });
-  return false;
+  ({ start, pause, resume: resumeOrStart, stop }[e.data.action] || (() => {}))();
 });
 
 navigator.mediaDevices?.addEventListener?.("devicechange", async () => {
   if (machine.state === STATES.ERROR) $("statusLine").textContent = "Camera list changed. Try again when your camera is connected.";
 });
+// Leaving /vision inside the app (no page unload): turn the camera off and stop this copy.
+let unmounted = false;
+addEventListener("bodi-vision-unmount", () => {
+  unmounted = true;
+  stop();
+  ticker?.terminate(); ticker = null;
+  send({ type: "vision:status", active: false, state: "inactive" });
+}, { once: true });
 window.addEventListener("pagehide", () => { releaseCamera(); if (!setupOnly) send({ type: "vision:status", active: false, state: "inactive" }); });
 // Housekeeping clock: advances detected → cooldown → monitoring, and drops a pending
 // timer if frames stop arriving. It never feeds a positive signal.
@@ -620,18 +649,13 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 window.__bodiVision = { get state() { return machine.state; }, get signal() { return lastSignal; }, get objects() { return lastObjects; }, get face() { return lastFace; }, get zone() { return zone; }, get delegate() { return delegate; }, machine, settings: () => settings, startCalibration };
 
 renderState(STATES.INACTIVE);
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (setupOnly || area !== "local" || !changes.visionCalibration) return;
-  const saved = changes.visionCalibration.newValue;
+// Calibrated in another tab: use it here too.
+addEventListener("storage", (e) => {
+  if (e.key !== "bodi.visionCalibration") return;
+  let saved = null; try { saved = JSON.parse(e.newValue || "null"); } catch { /* ignore */ }
   zone = [2, 3].includes(saved?.version) ? saved : null;
   memory.reset();
   provisionalSamples = [];
-  if (zone && !machine.running) {
-    renderState(machine.state, machine.state === STATES.PAUSED
-      ? "Calibration saved. Resume Vision when you’re ready."
-      : "Calibration saved. Turn on the camera when you’re ready.");
-    $("statusLabel").textContent = "Calibration saved";
-    $("statusSub").textContent = "You’re ready to turn on Vision.";
-  }
 });
-if (!setupOnly && params.has("autostart")) start();
+if (params.has("autostart")) start();
+document.documentElement.dataset.visionReady = "1";

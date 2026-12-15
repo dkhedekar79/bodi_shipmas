@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CalibrationRecorder, scoreAttention, provisionalZone, faceMetrics } from "../vision/attention.js";
-import { analyzeFrame, FrameMemory, DEFAULT_SETTINGS } from "../vision/engine.js";
+import { CalibrationRecorder, scoreAttention, provisionalZone, faceMetrics } from "../../web/public/vision/attention.js";
+import { analyzeFrame, FrameMemory, DEFAULT_SETTINGS } from "../../web/public/vision/engine.js";
 
 const m = (o = {}) => ({ pitch: 0, yaw: 0, gazeV: 0, gazeH: 0, blink: 0.05, faceY: 0.4, size: 0.35, ...o });
 
