@@ -32,15 +32,17 @@ const mock = createServer(async (req, res) => {
       <a href="${videoUrl}">${videoTitle}</a>`);
   }
   if (req.url === "/watch?v=fixture") return res.end(`<title>${videoTitle}</title><h1>${videoTitle}</h1>`);
+  const messagesPath = "/v3/chats/" + chat + "/messages";
+  if (req.url === "/v3/chats/" + chat + "/typing") return res.writeHead(204).end();
+  if (req.url !== messagesPath && req.url !== "/v1/chat/completions") return res.writeHead(404).end();
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
   res.setHeader("content-type", "application/json");
-  if (req.url === "/v3/chats/" + chat + "/messages") {
+  if (req.url === messagesPath) {
     replies.push(body.message.parts[0].value);
     return res.end("{}");
   }
-  if (req.url !== "/v1/chat/completions") { res.writeHead(404); return res.end("{}"); }
   const input = JSON.parse(body.messages[1].content);
   prompts.push(input);
   const results = body.messages.filter(m => m.role === "tool").map(m => JSON.parse(m.content));
