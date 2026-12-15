@@ -13,7 +13,7 @@ const shots = [
   { name: "Distractions", title: <><span>Distractions are everywhere.</span> <em>Hours of focus lost.</em></>, text: "", art: <Distractions /> },
   { name: "Text to start", title: <><span>Text Bodi anytime</span> <em>Sets your work up, locked in.</em></>, text: "Text Bodi what you want to get done. It opens up your work on your computer and starts a focus session.", art: <Phone /> },
   { name: "Your workspace", title: <><span>Work set up</span> <em>for you.</em></>, text: "", art: <Laptop /> },
-  { name: "Bodi Vision", title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement and can text you when it spots phone use. Camera video stays on your device.", art: <Tracking /> },
+  { name: "Bodi Vision", title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement on your device and can text you when it spots phone use.", art: <Tracking /> },
   { name: "Smart blocking", title: <>Block distractions, <em>keep useful tabs.</em></>, text: "Bodi checks each page against your task. If you’re studying biology, it keeps your YouTube lesson open and blocks Shorts.", art: <Blocking /> },
   { name: "Setup", title: <>Ready to <br/><em>lock in?</em></>, text: "" },
 ];

@@ -1,5 +1,5 @@
 // Bodi Vision on the Bodi website (/vision): camera, local MediaPipe inference, calibration, overlay and UI.
-// Everything runs on this device. Frames are processed in memory and dropped; nothing is stored or uploaded.
+// Focus detection runs on this device and discards its frames. The photo question form is separate.
 // Check-ins go to the Bodi Chrome extension through the site bridge when it's installed (it adds desktop
 // nudges and the paired session), otherwise straight to this browser's Bodi workspace.
 import { FilesetResolver, ObjectDetector, PoseLandmarker, HandLandmarker, FaceLandmarker } from "./vision_bundle.mjs";

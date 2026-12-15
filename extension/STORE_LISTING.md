@@ -12,7 +12,7 @@ Everything below is copy-paste ready for the Developer Dashboard at https://chro
 **Name:** Bodi
 
 **Summary (132 characters or fewer):**
-Text Bodi your task and it sets up your browser, runs a focus timer and nudges you back when you drift. Camera stays on-device.
+Text Bodi your task and it sets up your browser, runs a focus timer and nudges you back when you drift. Focus detection runs on-device.
 
 **Category:** Workflow & Planning · **Language:** English (United Kingdom)
 
@@ -26,10 +26,10 @@ WHAT BODI DOES
 • Does browser chores for you. Ask Bodi to open a Google Doc, find a revision video, pin a tab or list what's open. It researches what you ask for and opens the best sites, follows links, scrolls, clicks buttons, types into search boxes and documents, and can look at a tab with a screenshot, all in background tabs so you can keep working.
 • Knows a revision video from a random one. During a focus block, Bodi judges each page against your task and how you're using it (Shorts, feeds, video hopping). It blocks or nudges only when the page is off task and always explains why. Say "It's for my task" to carry on.
 • Bodi on every tab. A small Bodi floats in the corner: hover for today’s focus time, click to chat.
-• Bodi Vision (optional, on the Bodi website). Calibrate in 15 seconds and Bodi notices when you’re looking down at a phone, then sends a gentle check-in. Video is analysed on your computer with MediaPipe models. No video or images ever leave your device. Looking down at notes doesn't count.
+• Bodi Vision (optional, on the Bodi website). Calibrate in 15 seconds and Bodi notices when you’re looking down at a phone, then sends a gentle check-in. MediaPipe analyses video on your computer for focus detection. Looking down at notes doesn't count.
 
 PRIVACY
-• The camera is off until you turn it on, and frames never leave your computer.
+• The camera is off until you turn it on. If you submit a question about your work on the Vision page, the website sends one camera photo and your question to ElevenLabs.
 • Pages are read only during a focus block or while a request you made is running.
 • Bodi never types into password, payment or security-code fields. Closing tabs asks you first.
 • No ads, no analytics trackers and no selling of data.

@@ -32,9 +32,9 @@ async function uploadImage(config: ElevenLabsConfig, conversationId: string, ima
  * A private, text-only conversation carries one request and returns one final reply.
  * With images (screenshots), they are uploaded into the conversation and sent with the request as a
  * multimodal message; the agent needs File Input enabled and a vision-capable model. If the upload
- * fails, the request goes as text with a note so the agent can carry on without the picture.
+ * fails, the request can go as text unless the caller requires the image.
  */
-export async function elevenLabsReply(config: ElevenLabsConfig, instructions: string, input: unknown, timeoutMs = 10_000, images: ElevenLabsImage[] = []) {
+export async function elevenLabsReply(config: ElevenLabsConfig, instructions: string, input: unknown, timeoutMs = 10_000, images: ElevenLabsImage[] = [], { requireImage = false } = {}) {
   const signal = AbortSignal.timeout(timeoutMs);
   const endpoint = new URL(`https://${AGENT_HOST}${CONVERSATION_PATH}/get-signed-url`);
   endpoint.searchParams.set("agent_id", config.agentId);
@@ -58,6 +58,7 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
 
   return new Promise<string>((resolve, reject) => {
     const socket = new WebSocket(url);
+    let started = false;
     let sent = false;
     let settled = false;
 
@@ -89,11 +90,12 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
       if (settled || typeof data !== "string") return;
       try {
         const event = JSON.parse(data);
-        if (event?.type === "conversation_initiation_metadata" && !sent) {
-          sent = true;
+        if (event?.type === "conversation_initiation_metadata" && !started) {
+          started = true;
           const conversationId = String(event.conversation_initiation_metadata_event?.conversation_id ?? "");
           if (!images.length) {
             socket.send(JSON.stringify({ type: "user_message", text: JSON.stringify(input) }));
+            sent = true;
             return;
           }
           Promise.all(images.map((image) => uploadImage(config, conversationId, image, signal)))
@@ -104,14 +106,19 @@ export async function elevenLabsReply(config: ElevenLabsConfig, instructions: st
                 text: { type: "user_message", text: JSON.stringify(input) },
                 files: fileIds.map((file_id) => ({ type: "file_input", file_id })),
               }));
+              sent = true;
             })
             .catch((error: Error) => {
               if (settled) return;
+              if (requireImage) return finish(error);
               const note = `The screenshot could not be shown (${error.message.slice(0, 120)}). Use inspect_page or get_page_text instead.`;
               socket.send(JSON.stringify({ type: "user_message", text: JSON.stringify({ ...(input as object), screenshotError: note }) }));
+              sent = true;
             });
         } else if (event?.type === "ping") {
           socket.send(JSON.stringify({ type: "pong", event_id: event.ping_event?.event_id }));
+        } else if (event?.type === "client_error" && requireImage) {
+          finish(new Error("ElevenLabs rejected the photo question"));
         } else if (event?.type === "agent_response" && sent) {
           const reply = event.agent_response_event?.agent_response;
           if (typeof reply === "string" && reply.trim()) finish(reply);

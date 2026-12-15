@@ -278,7 +278,7 @@ function VisionStep({ conns, chromeDone, done, onNext, onSkip, onChrome }: { onC
   return (
     <>
       <div><p className="eyebrow">Camera</p><h1>Calibrate Bodi Vision</h1>
-        <p className="lede" style={{ marginTop: 10 }}>Vision uses your webcam to notice a phone in your hand or your head dropping. Everything runs on your laptop. No video, images or face data ever leave it.</p></div>
+        <p className="lede" style={{ marginTop: 10 }}>Vision uses your webcam to notice a phone in your hand or your head dropping. Focus detection runs on your laptop.</p></div>
       <div className="vision-demo" aria-hidden="true"><i /><span>Follow the dot</span></div>
       <ol className="onb-steps">
         <li><span>Open Bodi Vision. It opens on this site in a new tab.</span></li>

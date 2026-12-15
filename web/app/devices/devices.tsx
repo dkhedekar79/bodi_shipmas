@@ -28,7 +28,7 @@ export default function Devices({ c, reload }: { c: Conns; reload: () => Promise
           : <Link className="btn-quiet" href="/onboarding?step=chrome">Connect</Link>}
       </div>
       <div className="device-row">
-        <div><strong>Bodi Vision</strong><span>{c.visionEnabled ? "On. Video stays on your computer." : c.visionCalibrated ? "Calibrated. Open Vision when you lock in" : "Not calibrated"}</span></div>
+        <div><strong>Bodi Vision</strong><span>{c.visionEnabled ? "On. Focus detection runs on your computer." : c.visionCalibrated ? "Calibrated. Open Vision when you lock in" : "Not calibrated"}</span></div>
         <a className="btn-quiet" href={c.visionCalibrated ? "/vision" : "/vision?setup=1"}>{c.visionCalibrated ? "Open" : "Calibrate"}</a>
       </div>
       <div className="device-row">
