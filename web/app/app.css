@@ -17,8 +17,8 @@
 .scenery::after { background:var(--veil),linear-gradient(#010410a8,transparent 22%, transparent 76%, #02060fa8); }
 @keyframes coast { to { transform:scale(1.062) translateY(1%); } }
 .app[data-view=planner] { --scene:url(/orbit/capsule.webp); --veil:linear-gradient(100deg,#040c18 0%, #0207138f 45%,transparent 70%); }
-.app[data-view=lockin],.app[data-view=progress] { --scene:url(/orbit/glacier.webp); --veil:linear-gradient(#02091511 40%,#010614bf); }
-.app[data-view=progress] { --veil:linear-gradient(#02091580,#010614e8 85%); }
+.app[data-view=lockin],.app[data-view=progress] { --scene:url(/orbit/glacier.webp); --veil:radial-gradient(ellipse 35% 48% at 50% 63%,#010614ef 0%,#010614ae 47%,transparent 100%),linear-gradient(#0209150a 40%,#0106146e); }
+.app[data-view=progress] { --veil:linear-gradient(115deg,#020915bb 30%,#010614a8 70%,#0106144a); }
 .app[data-view=account] { --veil:linear-gradient(100deg,#01060efc 34%,#020713a6 80%); }
 .app[data-view=account] { --scene:url(/orbit/comms.webp); }
 .onb { --scene:url(/orbit/launch.webp); --veil:linear-gradient(95deg,#01040cde 10%,#010511aa 44%,transparent 67%); }
@@ -433,6 +433,8 @@
 @keyframes drift { to { translate:12% 4%; } }
 @media(max-aspect-ratio:4/3) { .space-frame { --anchor:57%; } }
 @media(max-width:760px),(max-aspect-ratio:4/5) {
+  .app[data-view=lockin] { --veil:linear-gradient(#0209150a 30%,#010614b8 68%,#01061427 88%); }
+  .lock :is(.chips,.note,.start-hint) { text-shadow:0 1px 3px #01040c,0 0 8px #01040c; }
   .app[data-view=dashboard] .space-frame,.app[data-view=planner] .space-frame { height:44svh; --anchor:87%; }
 }
 .app .arrow-icon { vertical-align:-2px; }
