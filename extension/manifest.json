@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bodi",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Bodi keeps you locked in: text it what you need and it sets up your browser, plus focus timers, gentle nudges and on-device phone detection.",
   "icons": {
     "16": "icons/icon16.png",
@@ -54,10 +54,25 @@
       ],
       "js": [
         "content/context.js",
-        "content/browser.js"
+        "content/browser.js",
+        "content/pet-style.js",
+        "content/pet.js"
       ],
       "run_at": "document_idle",
       "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "art/mood-watch-256.webp",
+        "art/mood-focus-256.webp",
+        "art/mood-encourage-256.webp"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
     }
   ]
 }

@@ -5,7 +5,7 @@ import { agentTurn, type AgentContext } from "@/lib/agent";
 import { blindSteps, parseImages, parseSteps, ruleAgentTurn } from "@/lib/agent-tools";
 import { interactiveProviders, isInteractiveEngine } from "@/lib/interactive-providers";
 import { db } from "@/lib/db";
-import { buildChatContext } from "@/lib/chat-context";
+import { buildChatContext, parseExtensionConversation } from "@/lib/chat-context";
 
 export const OPTIONS = options;
 export const maxDuration = 40;
@@ -34,6 +34,10 @@ export const POST = route(async (req) => {
   ]);
   const context: AgentContext = { task: active ? a.session.task : null, status: a.session.status, localTime, personality };
   let useInteractive = body.commandId == null && body.source === "popup";
+  if (useInteractive) {
+    const conversation = parseExtensionConversation(body.conversation);
+    if (conversation.length) context.chat = { conversation };
+  }
   if (commandId) {
     const text = typeof command?.payload.text === "string" ? command.payload.text.replace(/\s+/g, " ").trim().slice(0, 1000) : null;
     useInteractive = command?.type === "agent_task" && (command.source === "web" || command.source === "sms") && text === goal;

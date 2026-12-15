@@ -5,6 +5,9 @@ Manifest V3 extension: pairing with a Bodi session, heartbeat, web/SMS command e
 ## Load it
 `chrome://extensions` → Developer mode → **Load unpacked** → this `extension/` folder. (Or unzip `dist/bodi-extension.zip`; see `INSTALL.txt`.)
 
+Once Chrome is paired, click the floating Bodi mascot on a webpage to chat or start a lock-in. The pet uses the same session and deadline as the dashboard. When Bodi clicks or scrolls a visible page, a blue arrow shows where it acts. Use **Show floating pet** in the extension popup to hide or restore the mascot.
+
+
 ## Bodi Vision
 Dedicated page (`vision/vision.html`, opened from the popup), never the popup, so it keeps running when you switch tabs.
 

@@ -8,6 +8,10 @@ const $ = (id) => document.getElementById(id);
 const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
 if (IN_TAB) location.replace("../studio/studio.html");
 const closePopup = () => window.close();
+$("showPet").addEventListener("change", async (e) => {
+  const result = await bg({ type: "pet:visibility", enabled: e.currentTarget.checked });
+  if (!result?.ok) await render();
+});
 const updatePhoneConnection = bindPhoneConnection($("connectPhone"), $("phoneConnection"), bg);
 
 function missingRouteMessage(request) {
@@ -22,6 +26,7 @@ async function render() {
   const r = await bg({ type: "state" });
   const s = r?.data || {};
   const p = s.pairing;
+  $("showPet").checked = s.petEnabled !== false;
   $("unpaired").hidden = !!p;
   $("paired").hidden = !p;
   $("unpair").hidden = !p;
