@@ -7,6 +7,7 @@ import { api, ApiError } from "../lib-client";
 import { planKey } from "../planner/plans";
 import Devices from "../devices/devices";
 import PersonalityPanel from "./personality";
+import { BodiPetPanel, ExtensionSettings } from "./extension-settings";
 
 export default function Account() {
   const { me, live, reload } = useLive(5000);
@@ -43,6 +44,8 @@ export default function Account() {
         <div><h1>Settings.</h1><p className="start-hint">Your Bodi is saved in this browser · using Bodi since {since}</p></div>
 
         <Devices c={live.connections} reload={reload} />
+        <ExtensionSettings />
+        <BodiPetPanel />
         <section className="panel">
           <div className="panel-head"><h2>Profile</h2></div>
           <form onSubmit={saveName}>

@@ -2,9 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { chromeOnline, controls, markLaunchQueued, useLaunchTime, useNow } from "./app-client";
-import { suggest } from "./suggestions";
-import type { FocusBlock } from "./app-client";
-import { api, ApiError, type Conns } from "./lib-client";
+import { ApiError, type Conns } from "./lib-client";
+import { openBodiPlan } from "./bodi-pet";
 
 const LENGTHS = [25, 45, 60];
 
@@ -16,20 +15,9 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const online = chromeOnline(conns);
-  const [history, setHistory] = useState<FocusBlock[]>([]);
-  const [draft, setDraft] = useState("");
-  const advice = suggest(draft, history);
   useEffect(() => {
-    let cancelled = false;
-    api<{blocks: FocusBlock[]}>(`/api/history?tz=${new Date().getTimezoneOffset()}`)
-      .then(r => { if (!cancelled) setHistory(r.blocks); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDraft(task.trim());
-      onDraft?.(task.trim());
-    }, 420);
+    if (!onDraft) return;
+    const timer = setTimeout(() => onDraft(task.trim()), 420);
     return () => clearTimeout(timer);
   }, [task, onDraft]);
   const queuedAt = useLaunchTime();
@@ -70,20 +58,16 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
         {LENGTHS.map((m) => <button key={m} type="button" aria-pressed={!custom && minutes === m} onClick={() => { setMinutes(m); setCustom(""); }}>{m} min</button>)}
         <label aria-label="Custom length in minutes"><input aria-label="Custom minutes" type="number" min={1} max={90} inputMode="numeric" placeholder="Other" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 2))} />min</label>
       </div>
-      {draft.length > 2 && <aside className="advice" aria-label="Bodi’s suggestions" aria-live="polite">
-        <strong>Bodi suggests</strong>
-        <p>{advice.habit} {advice.tip}</p>
-        <div>
-          {advice.minutes && advice.minutes !== duration && <button type="button" onClick={() => {
-            setMinutes(advice.minutes!);
-            setCustom(LENGTHS.includes(advice.minutes!) ? "" : String(advice.minutes));
-          }}>Use {advice.minutes} min</button>}
-        </div>
-      </aside>}
       <div className="start-row">
         {online && <span>Distraction blocking is on during focus.</span>}
         {!online && <span>Timer only · <Link className="link" href="/onboarding?step=chrome">Connect Chrome</Link> for blocking</span>}
-        <button className="btn-main" disabled={busy || !task.trim()}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : <>{submitLabel} <span className="arrow-icon arrow-up" aria-hidden="true" /></>}</button>
+        <div className="start-buttons">
+          <button className="btn-main" disabled={busy || !task.trim()}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : <>{submitLabel} <span className="arrow-icon arrow-up" aria-hidden="true" /></>}</button>
+          {task.trim().length > 1 && <button type="button" className="btn-quiet bodi-plan-btn" disabled={busy || !duration}
+            onClick={() => openBodiPlan({ task: task.replace(/\s+/g, " ").trim(), minutes: duration })}>
+            <span className="spark" aria-hidden="true">✦</span> See what Bodi can do for you
+          </button>}
+        </div>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
     </form>

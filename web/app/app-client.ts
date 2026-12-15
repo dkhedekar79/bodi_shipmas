@@ -94,13 +94,13 @@ function watchExtension(cb: () => void) {
 export function useExtensionInstalled() {
   return useSyncExternalStore(watchExtension, extensionVersion, () => null);
 }
-export function askExtension(type: "pair" | "open_vision" | "open_studio" | "poll" | "sync_session", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string }> {
+export function askExtension(type: "pair" | "open_vision" | "open_studio" | "poll" | "sync_session" | "get_settings" | "set_settings", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string; data?: unknown }> {
   return new Promise((resolve) => {
     const id = crypto.randomUUID();
-    const done = (r: { ok: boolean; error?: string }) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(r); };
+    const done = (r: { ok: boolean; error?: string; data?: unknown }) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(r); };
     const onMsg = (e: MessageEvent) => {
       if (e.source !== window || e.origin !== location.origin || e.data?.source !== "bodi-extension" || e.data.id !== id) return;
-      done({ ok: !!e.data.ok, error: e.data.error });
+      done({ ok: !!e.data.ok, error: e.data.error, data: e.data.data });
     };
     const timer = setTimeout(() => done({ ok: false, error: "The extension didn't answer. Reload this page and try again." }), timeoutMs);
     addEventListener("message", onMsg);

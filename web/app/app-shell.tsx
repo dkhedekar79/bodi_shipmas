@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Me } from "./app-client";
+import BodiPet from "./bodi-pet";
 import "./app.css";
 
 const pages = [
@@ -54,6 +55,7 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
         </div>
       </header>
       <main className={`app-width app-main${wide ? " is-wide" : ""}`}>{children}</main>
+      {me?.onboarded && <BodiPet />}
     </div>
   );
 }

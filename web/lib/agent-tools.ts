@@ -356,7 +356,7 @@ const SITES: Record<string, string> = {
   "hacker news": "https://news.ycombinator.com", bbc: "https://www.bbc.co.uk", "bbc news": "https://www.bbc.co.uk/news", weather: "https://www.google.com/search?q=weather",
 };
 const DISTRACTING = ["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com", "twitter.com", "facebook.com", "netflix.com", "twitch.tv", "primevideo.com", "disneyplus.com", "9gag.com", "snapchat.com", "pinterest.com"];
-const FOCUS_BLOCKS = ["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com"];
+const FOCUS_BLOCKS = ["tiktok.com", "instagram.com", "reddit.com", "x.com"];
 const siteDomain = (w: string) => { const s = SITES[w.toLowerCase().trim()]; return s ? new URL(s).hostname.replace(/^www\./, "") : cleanDomain(/\./.test(w) ? w : `${w}.com`); };
 
 /** Which new_document kind a phrase asks for, if any ("a powerpoint" → slides, "excel" → sheet …). */

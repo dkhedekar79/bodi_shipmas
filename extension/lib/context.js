@@ -49,6 +49,41 @@ export function taskKeywords(task, outline = []) {
 export function domainOf(host) { return String(host || "").toLowerCase().replace(/^www\./, "").replace(/^m\./, ""); }
 export const matches = (host, list) => list.find((d) => host === d || host.endsWith("." + d)) || null;
 
+/** Shorts are blocked during focus out of the box; the rest of YouTube is judged against the task. */
+export const DEFAULT_BLOCK = ["youtube.com/shorts"];
+
+/**
+ * A user list entry is a domain ("tiktok.com") or a domain plus a path ("youtube.com/shorts").
+ * Domains cover their subdomains; a path covers itself and everything below it.
+ */
+export function listMatch(host, path, list) {
+  const h = domainOf(host);
+  const p = String(path || "/").split("?")[0].toLowerCase();
+  return (list || []).find((entry) => {
+    const slash = entry.indexOf("/");
+    const d = slash < 0 ? entry : entry.slice(0, slash);
+    const under = slash < 0 ? "" : entry.slice(slash).replace(/\/+$/, "");
+    if (!(h === d || h.endsWith("." + d))) return false;
+    return !under || p === under || p.startsWith(under + "/");
+  }) || null;
+}
+
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** Turn typed text (one site per line, URLs welcome) into clean list entries. */
+export function cleanList(text) {
+  const items = Array.isArray(text) ? text : String(text || "").split(/[\s,]+/);
+  return [...new Set(items.map((line) => {
+    const raw = String(line).trim().toLowerCase();
+    if (!raw) return "";
+    let url;
+    try { url = new URL(raw.includes("://") ? raw : "https://" + raw); } catch { return ""; }
+    const host = url.hostname.replace(/^www\./, "").replace(/^m\./, "");
+    if (!DOMAIN.test(host)) return "";
+    const path = url.pathname.replace(/\/+$/, "").slice(0, 80);
+    return path ? host + path : host;
+  }).filter(Boolean))].slice(0, 200);
+}
+
 /**
  * @param {object} page   { host, kind, title, query, channel, headings, description }
  *   kind: "video" | "shorts" | "feed" | "search" | "article" | "other"
@@ -58,9 +93,9 @@ export const matches = (host, list) => list.find((d) => host === d || host.endsW
 export function judgePage(page, behaviour = {}, ctx = {}) {
   const host = domainOf(page.host);
   const reasons = [];
-  const userAllow = matches(host, [...(ctx.alwaysAllow || []), ...(ctx.sessionAllow || [])]);
+  const userAllow = listMatch(host, page.path, [...(ctx.alwaysAllow || []), ...(ctx.sessionAllow || [])]);
   if (userAllow) return { verdict: "on_task", score: 0, relevance: 1, reasons: [`You allowed ${userAllow}`], source: "you" };
-  const userBlock = matches(host, ctx.alwaysBlock || []);
+  const userBlock = listMatch(host, page.path, ctx.alwaysBlock || []);
   if (userBlock) return { verdict: "off_task", score: 1, relevance: 0, reasons: [`${userBlock} is on your always-block list`], source: "you" };
 
   const productive = matches(host, PRODUCTIVE);

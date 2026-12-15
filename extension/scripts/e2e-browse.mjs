@@ -46,7 +46,7 @@ try {
   if (!sw) sw = await ctx.waitForEvent("serviceworker");
   const extId = new URL(sw.url()).host;
   const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/options/options.html`);
+  await page.goto(`chrome-extension://${extId}/popup/popup.html`);
   await page.evaluate(async () => {
     const { makeTools } = await import("/lib/tools.js");
     window.tools = makeTools({ confirm: async () => true, notify() {}, postEvent: async () => ({ ok: true }), refreshSession() {}, pairing: async () => null, savePairing() {} });
