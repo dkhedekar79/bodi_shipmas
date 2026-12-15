@@ -469,7 +469,7 @@ export class MemStore implements Store {
             if (timer && timer.ends_at <= now && timer.ends_at >= joinedAt && !/^(setting up bodi|getting started)$/i.test(timer.task)) {
               lockIns.add(`${timer.id}:${timer.started_at}`);
             }
-            return { id, name: user.name, focusing, lockIns: lockIns.size };
+            return { id, name: user.name, focusing, lockIns: lockIns.size, joinedAt };
           }).sort((a, b) => b.lockIns - a.lockIns),
       }));
   }

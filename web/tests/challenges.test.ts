@@ -3,7 +3,7 @@ import * as challenges from "@/app/api/challenges/route";
 import * as me from "@/app/api/me/route";
 import { POST as start } from "@/app/api/start/route";
 import { POST as event } from "@/app/api/events/route";
-import type { Challenge } from "@/lib/challenges";
+import type { RankedChallenge as Challenge } from "@/lib/challenges";
 
 const host = "bodi.test";
 function req(path: string, cookie = "", body?: unknown, origin = `https://${host}`) {
@@ -66,4 +66,9 @@ it("keeps leaderboard requests private and awards points only when a lock-in rea
   const after = await board(owner);
   expect(after[0].members[0]).toMatchObject({ name: "Lee", focusing: false, lockIns: 2 });
   expect(JSON.stringify(after)).not.toContain("private task");
+  const lee = after[0].members[0];
+  expect(lee.stats.week.sessions).toBeGreaterThan(0);
+  expect(lee.stats.week.score).toBeGreaterThan(0);
+  expect(lee.stats.joined.components.map(c => c.key)).toEqual(["quality", "volume", "followThrough", "control", "consistency"]);
+  expect(after[0].members.find(m => m.name === "Sam")?.stats.week.score).toBe(0);
 });

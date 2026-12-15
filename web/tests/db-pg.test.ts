@@ -222,7 +222,7 @@ function storeContract(name: string, make: () => Promise<Store>) {
       const s = await newSession(store, { user_id: friend.id });
       await store.updateUser(friend.id, { current_session_id: s.id });
       expect((await store.listChallenges(owner.id))[0].members).toContainEqual({
-        id: friend.id, name: "Lee", focusing: true, lockIns: 0,
+        id: friend.id, name: "Lee", focusing: true, lockIns: 0, joinedAt: expect.any(String),
       });
 
       const started = at(-MIN);
@@ -238,8 +238,8 @@ function storeContract(name: string, make: () => Promise<Store>) {
       await store.updateSession(s.id, { status: "completed" });
       expect(await store.listChallenges(owner.id)).toEqual([{
         id, inviteCode: code, name: "Study crew", members: [
-          { id: friend.id, name: "Lee", focusing: false, lockIns: 1 },
-          { id: owner.id, name: "Sam", focusing: false, lockIns: 0 },
+          { id: friend.id, name: "Lee", focusing: false, lockIns: 1, joinedAt: expect.any(String) },
+          { id: owner.id, name: "Sam", focusing: false, lockIns: 0, joinedAt: expect.any(String) },
         ],
       }]);
       expect(await store.joinChallenge(friend.id, code)).toBe(id);
