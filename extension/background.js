@@ -38,10 +38,13 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if ((await get("smartAI")) === undefined) await set({ smartAI: true });
   await local.remove(["blocklist", "siteMode"]);
   await set({ visionActive: false });
+  // 0.13.1: Bodi floats on every tab by default. Turn it on once for anyone upgrading
+  // from a version that had it off; after that "Hide" and Settings decide.
+  if (!(await get("petOnEveryTabV1"))) await set({ petEnabled: true, petOnEveryTabV1: true });
   ensureAlarm();
-  // Reloads orphan the old isolated worlds. Put a fresh bridge in open web tabs
-  // without reloading the pages or interrupting unsaved work.
-  if (reason === "update") {
+  // Content scripts only load into pages opened after install or reload. Put Bodi and a
+  // fresh bridge into the tabs that are already open, without reloading them.
+  if (reason === "update" || reason === "install") {
     for (const tab of await chrome.tabs.query({ url: ["https://*/*", "http://*/*"] })) {
       if (!tab.id || tab.discarded) continue;
       void chrome.scripting.executeScript({
