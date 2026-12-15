@@ -1,7 +1,7 @@
 import "server-only";
 import type { PoolConfig } from "pg";
 import type {
-  CommandRow, ConnectionRow, EventRow, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, UserRow,
+  CommandRow, ConnectionRow, EventRow, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
 } from "./db";
 
 // ---------------- Plain PostgreSQL (DATABASE_URL), e.g. a self-hosted server ----------------
@@ -83,11 +83,16 @@ export class PgStore implements Store {
   async rotatePairing(id: string, h: string, exp: string) {
     await this.sql.query("update sessions set pairing_hash = $2, pairing_expires_at = $3, pairing_used_at = null where id = $1", [id, h, exp]);
   }
-  async updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status) {
+  async updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status, timer?: TimerVersion) {
     if (!isUuid(id)) return null;
-    const rows = notStatus
-      ? await this.update<SessionRow>("sessions", patch, SESSION_COLS, "id = $1 and status <> $2", [id, notStatus])
-      : await this.update<SessionRow>("sessions", patch, SESSION_COLS, "id = $1", [id]);
+    const filters = ["id = $1"];
+    const values = [id];
+    if (notStatus) { values.push(notStatus); filters.push(`status <> $${values.length}`); }
+    if (timer) {
+      values.push(timer.status, timer.ends_at);
+      filters.push(`status = $${values.length - 1}`, `ends_at = $${values.length}`);
+    }
+    const rows = await this.update<SessionRow>("sessions", patch, SESSION_COLS, filters.join(" and "), values);
     return rows[0] ?? null;
   }
   async claimReminder(id: string, now: string, before: string, cap: number) {

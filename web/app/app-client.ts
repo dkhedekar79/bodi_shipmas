@@ -57,6 +57,7 @@ export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
       const revision = stopRevision;
       const r = await api<{ user: Me } & Live>("/api/me");
       if (revision !== stopRevision) return;
+      wakeChromeForDesktop(r.events);
       const running = r.session.status === "active" || r.session.status === "break";
       const queuedAt = !running && shared.me?.id === r.user.id ? shared.queuedAt : undefined;
       setShared({ queuedAt, me: r.user, live: { session: r.session, events: r.events, connections: r.connections } });
@@ -111,6 +112,16 @@ export function askExtension(type: "pair" | "open_vision" | "open_studio" | "pol
 function nudgeExtension() {
   if (typeof window === "undefined" || !extensionVersion()) return;
   void askExtension("poll", {}, 3000);
+}
+let lastDesktopWake = "";
+function wakeChromeForDesktop(events: PubEvent[]) {
+  if (!extensionVersion()) return;
+  const pending = events.find((event) => event.type === "command_queued" && event.data.source === "desktop"
+    && Date.now() - Date.parse(event.receivedAt) < 60_000);
+  if (!pending || pending.eventId === lastDesktopWake) return;
+  lastDesktopWake = pending.eventId;
+  if (events.some((event) => event.type === "command_acked" && event.data.id === pending.data.id)) return;
+  nudgeExtension();
 }
 /** Queue a command for the paired Chrome and wake the extension if it runs in this browser. */
 async function queue<T = unknown>(command: { type: string; payload: Record<string, unknown> }) {

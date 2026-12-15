@@ -2,10 +2,11 @@ import { db } from "@/lib/db";
 import { json, readJson, route, rateLimit, HttpError } from "@/lib/http";
 import { cleanName, cleanPersonality, endLogin, publicUser, renewLogin, requireUser, workspace } from "@/lib/accounts";
 import { connectionState, publicEvent, publicSession } from "@/lib/core";
+import { finishUnattendedTimer } from "@/lib/session-events";
 
 export const GET = route(async (req) => {
   const user = await requireUser(req);
-  const s = await workspace(user);
+  const s = await finishUnattendedTimer(await workspace(user));
   const [conns, events] = await Promise.all([db().listConnections(s.id), db().listEvents(s.id, 200)]);
   // Also the live feed /api/session returns, so the app needs one request per poll, not two in a row.
   const feed = events.slice(0, 50).filter((e) => e.type !== "heartbeat").map(publicEvent);

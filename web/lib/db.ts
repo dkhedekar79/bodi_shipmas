@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { PgStore, pgPoolConfig } from "./db-pg";
 
 export type Status = "active" | "break" | "completed" | "stopped";
+export type TimerVersion = Pick<SessionRow, "status" | "ends_at">;
 export type MessagingChannel = "messages" | "whatsapp";
 export type MessagingIdentity = {
   channel: MessagingChannel; address: string; phone: string | null; chatId: string;
@@ -51,8 +52,8 @@ export interface Store {
   /** Atomically consume an unused, unexpired pairing code. */
   consumePairing(h: string, nowIso: string): Promise<SessionRow | null>;
   rotatePairing(sessionId: string, h: string, expiresIso: string): Promise<void>;
-  /** Update session; when notStatus given, only if current status differs. Returns updated row or null. */
-  updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status): Promise<SessionRow | null>;
+  /** Update session subject to any status and timer version guards. Returns the updated row or null. */
+  updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status, timer?: TimerVersion): Promise<SessionRow | null>;
   /** Atomic reminder claim: cooldown + cap. */
   claimReminder(id: string, nowIso: string, cooldownBeforeIso: string, cap: number): Promise<boolean>;
   insertConnection(r: Partial<ConnectionRow> & { session_id: string; device: ConnectionRow["device"] }): Promise<ConnectionRow>;
@@ -118,9 +119,10 @@ class SupaStore implements Store {
     const r = await this.sb.from("sessions").update({ pairing_hash: h, pairing_expires_at: exp, pairing_used_at: null }).eq("id", id);
     if (r.error) throw new Error(r.error.message);
   }
-  async updateSession(id: string, patch: any, notStatus?: Status) {
+  async updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status, timer?: TimerVersion) {
     let q = this.sb.from("sessions").update(patch).eq("id", id);
     if (notStatus) q = q.neq("status", notStatus);
+    if (timer) q = q.eq("status", timer.status).eq("ends_at", timer.ends_at);
     return this.one<SessionRow>(await q.select());
   }
   async claimReminder(id: string, now: string, before: string, cap: number) {
@@ -283,8 +285,9 @@ export class MemStore implements Store {
     return null;
   }
   async rotatePairing(id: string, h: string, exp: string) { const s = this.m.sessions.get(id); if (s) Object.assign(s, { pairing_hash: h, pairing_expires_at: exp, pairing_used_at: null }); }
-  async updateSession(id: string, patch: any, notStatus?: Status) {
+  async updateSession(id: string, patch: Partial<SessionRow>, notStatus?: Status, timer?: TimerVersion) {
     const s = this.m.sessions.get(id); if (!s || (notStatus && s.status === notStatus)) return null;
+    if (timer && (s.status !== timer.status || s.ends_at !== timer.ends_at)) return null;
     Object.assign(s, patch); return { ...s };
   }
   async claimReminder(id: string, now: string, before: string, cap: number) {
