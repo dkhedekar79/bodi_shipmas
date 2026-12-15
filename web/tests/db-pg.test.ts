@@ -57,6 +57,14 @@ function storeContract(name: string, make: () => Promise<Store>) {
       expect(await store.updateSession(randomUUID(), { status: "stopped" })).toBeNull();
     });
 
+    it("keeps a newer timer when completing an older deadline", async () => {
+      const old = await newSession(store);
+      const current = (await store.updateSession(old.id, { ends_at: at(60 * MIN) }))!;
+      expect(await store.updateSession(old.id, { status: "completed" }, undefined, old)).toBeNull();
+      expect((await store.updateSession(current.id, { status: "completed" }, undefined, current))?.status).toBe("completed");
+      expect(await store.updateSession(current.id, { status: "completed" }, undefined, current)).toBeNull();
+    });
+
     it("claims reminders with a cooldown and a cap", async () => {
       const s = await newSession(store);
       expect(await store.claimReminder(s.id, at(0), at(-MIN), 2)).toBe(true);
