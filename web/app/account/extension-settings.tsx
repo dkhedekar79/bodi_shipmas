@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { askExtension, useExtensionInstalled } from "../app-client";
 import { setPetHidden, usePetHidden } from "../bodi-pet";
-import PetLauncher, { useMacPet } from "../pet-launcher";
 
 interface ExtSettings { alwaysAllow: string[]; alwaysBlock: string[]; smartAI: boolean; petEnabled?: boolean; }
 
@@ -18,15 +17,13 @@ export function BodiPetPanel() {
     void askExtension("get_settings", {}, 5000).then((r) => setExtOff((r.data as ExtSettings | undefined)?.petEnabled === false));
   }, [installed]);
   const hidden = siteHidden || extOff;
-  const mac = useMacPet();
   return (
     <section className="panel" id="bodi">
       <div className="panel-head"><h2>Bodi on screen</h2></div>
       <label className="toggle setting-row">
-        <span><b>Show Bodi in the corner</b><small>{installed ? "On this site and on every tab in Chrome." : "On this site. Add the Chrome extension to have Bodi on every tab."} Click Bodi to chat; hover to see today’s focus time and your current session.</small></span>
+        <span><b>Show Bodi on screen</b><small>{installed ? "On this site and on every tab in Chrome." : "On this site. Add the Chrome extension to have Bodi on every tab."} Drag him anywhere, click to chat, hover to see today’s focus time and your current session.</small></span>
         <input type="checkbox" checked={!hidden} onChange={(e) => { setPetHidden(!e.target.checked); setExtOff(!e.target.checked); }} />
       </label>
-      {mac && <div className="setting-row"><span><b>Bodi Pet for Mac</b><small>If you installed the desktop app, Bodi can float over your other apps too.</small></span><PetLauncher className="btn-quiet" /></div>}
     </section>
   );
 }
