@@ -44,6 +44,7 @@ export default function Privacy() {
           </S>
           <S title="Stored in your browser">
             <p>The extension keeps its pairing token, Vision settings and recent nudges in <code>chrome.storage.local</code>; disconnecting removes the token. The website keeps your workspace cookie and your lock-in chat in the tab.</p>
+            <p>During a focus session the extension measures how much of it you spend working, distracted, idle or away. It uses Chrome’s idle state (only whether there was keyboard or mouse input in the last 90 seconds, never what you typed), whether the current tab is blocked, and Bodi Vision’s on-device signals. Bodi receives only the number of seconds in each of those four kinds.</p>
           </S>
           <S title="Your choices">
             <p>You can see your history on the dashboard, change or remove your name, disconnect Chrome or your phone, and delete your data at any time. Deleting permanently removes your workspace, sessions, events and device connections straight away. Questions or requests: open an issue on the project&apos;s GitHub page.</p>

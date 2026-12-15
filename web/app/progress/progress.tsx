@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AppShell, PageSkeleton, Spinner } from "../app-shell";
 import { minutesLabel, noWorkspace, useLive, type FocusBlock, type Stats } from "../app-client";
 import { api, ApiError } from "../lib-client";
+import { FocusBar, FocusPanel } from "../focus-breakdown";
 
 
 export default function Progress() {
@@ -34,6 +35,7 @@ export default function Progress() {
         <h1>Your progress.</h1>
         {(offline || failed) && <p role="status">Couldn’t refresh your history. Retrying…</p>}
         <StatTiles stats={history?.stats} />
+        {history && <FocusPanel stats={history.stats} />}
         {history && history.stats.weekMinutes > 0 && <div className="insights">
           <section className="panel" aria-labelledby="week-title">
             <div className="panel-head"><h2 id="week-title">Last 7 days</h2></div>
@@ -64,7 +66,9 @@ function StatTiles({ stats }: { stats?: Stats }) {
     { label: "Focus time", value: stats ? minutesLabel(stats.weekMinutes) : "–", note: "last 7 days" },
     { label: "Sessions", value: stats ? String(stats.weekBlocks) : "–", note: "last 7 days" },
     { label: "Streak", value: stats ? `${stats.streakDays} day${stats.streakDays === 1 ? "" : "s"}` : "–", note: "in a row" },
-    { label: "Focus score", value: stats?.focusScore != null ? `${stats.focusScore}%` : "–", note: "sessions with no drift" },
+    stats?.week.focusPercent != null
+      ? { label: "Focused", value: `${stats.week.focusPercent}%`, note: `${minutesLabel(stats.week.workingMinutes)} actually working` }
+      : { label: "Focus score", value: stats?.focusScore != null ? `${stats.focusScore}%` : "–", note: "sessions with no drift" },
   ];
   return <div className="stats">{tiles.map((t) => <div className="stat" key={t.label}><span>{t.label}</span><strong>{t.value}</strong><small>{t.note}</small></div>)}</div>;
 }
@@ -166,8 +170,10 @@ function BlockRow({ b }: { b: FocusBlock }) {
           <span>{time(b.startedAt)}{b.endedAt ? `–${time(b.endedAt)}` : ""}</span>
           <span>{minutesLabel(b.focusMinutes)} of {minutesLabel(b.plannedMinutes)}</span>
           {b.breaks > 0 && <span>{b.breaks} break{b.breaks === 1 ? "" : "s"}</span>}
+          {b.focusPercent != null && <span className="focus-pct">{b.focusPercent}% focused</span>}
           <span>{parts.length ? parts.join(" · ") : "No distractions logged"}</span>
         </div>
+        {b.activity && b.focusPercent != null && <FocusBar activity={b.activity} />}
         {b.sites.length > 0 && <div className="sites">{b.sites.map((s) => <span key={s}>{s}</span>)}</div>}
       </div>
       <span className={`badge badge-${b.outcome}`}>{outcome}</span>

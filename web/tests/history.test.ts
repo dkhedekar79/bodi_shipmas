@@ -114,3 +114,40 @@ describe("accidental starts", () => {
     expect(buildBlocks([ev(0, "session_started", { task: "Oops", duration: 25 }), { ...ev(0, "session_stopped"), occurred_at: new Date(T0 + 20_000).toISOString() }], T0 + 5 * MIN)).toEqual([]);
   });
 });
+
+describe("measured activity", () => {
+  it("adds up working, distracted, idle and away time into a focus percentage", () => {
+    const blocks = buildBlocks([
+      ev(0, "session_started", { task: "Essay", duration: 25 }),
+      ev(5, "activity", { working: 240, distracted: 0, idle: 60, away: 0 }),
+      ev(10, "activity", { working: 180, distracted: 120, idle: 0, away: 0 }),
+      ev(25, "session_completed"),
+      // A last report that lands just after the block ended still counts for it.
+      ev(26, "activity", { working: 0, distracted: 0, idle: 0, away: 600 }),
+    ], T0 + 60 * MIN);
+    expect(blocks[0].activity).toEqual({ working: 420, distracted: 120, idle: 60, away: 600 });
+    expect(blocks[0].focusPercent).toBe(35);
+  });
+
+  it("leaves timer-only sessions unmeasured", () => {
+    const blocks = buildBlocks([ev(0, "session_started", { task: "Read", duration: 25 }), ev(25, "session_completed")], T0 + 60 * MIN);
+    expect(blocks[0].activity).toBeNull();
+    expect(blocks[0].focusPercent).toBeNull();
+    const stats = buildStats(blocks, T0 + 60 * MIN);
+    expect(stats.today.focusPercent).toBeNull();
+  });
+
+  it("ignores activity outside any session and sums today's", () => {
+    const blocks = buildBlocks([
+      ev(0, "activity", { working: 300 }),
+      ev(1, "session_started", { task: "Maths", duration: 30 }),
+      ev(10, "activity", { working: 540, idle: 60 }),
+      ev(31, "session_completed"),
+      ev(60, "activity", { working: 300 }),
+    ], T0 + 90 * MIN);
+    const stats = buildStats(blocks, T0 + 90 * MIN);
+    expect(stats.today.activity).toEqual({ working: 540, distracted: 0, idle: 60, away: 0 });
+    expect(stats.today.focusPercent).toBe(90);
+    expect(stats.today.workingMinutes).toBe(9);
+  });
+});

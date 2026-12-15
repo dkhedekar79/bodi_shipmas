@@ -73,6 +73,7 @@ export interface Store {
   /** Insert event; returns false on duplicate (session_id,event_id). */
   insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
   hasEvent(sessionId: string, eventId: string): Promise<boolean>;
+  /** The session's newest events, without the per-minute "activity" reports (read those with eventsForSessions). */
   listEvents(sessionId: string, limit: number): Promise<EventRow[]>;
   insertCommand(r: NewCommand): Promise<CommandRow>;
   smsCommand(sessionId: string, providerMessageId: string): Promise<CommandRow | null>;
@@ -189,7 +190,7 @@ class SupaStore implements Store {
     return !!this.one(await this.sb.from("events").select("id").eq("session_id", sid).eq("event_id", eid).limit(1));
   }
   async listEvents(sid: string, limit: number) {
-    const r = await this.sb.from("events").select().eq("session_id", sid).order("created_at", { ascending: false }).limit(limit);
+    const r = await this.sb.from("events").select().eq("session_id", sid).neq("type", "activity").order("created_at", { ascending: false }).limit(limit);
     if (r.error) throw new Error(r.error.message); return r.data as EventRow[];
   }
   async insertCommand(r: NewCommand) {
@@ -364,7 +365,7 @@ export class MemStore implements Store {
     this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;
   }
   async hasEvent(sid: string, eid: string) { return this.m.events.some((e) => e.session_id === sid && e.event_id === eid); }
-  async listEvents(sid: string, limit: number) { return this.m.events.filter((e) => e.session_id === sid).slice(-limit).reverse(); }
+  async listEvents(sid: string, limit: number) { return this.m.events.filter((e) => e.session_id === sid && e.type !== "activity").slice(-limit).reverse(); }
   async insertCommand(r: NewCommand) {
     if (r.provider_message_id) {
       for (const c of this.m.cmds.values()) {

@@ -9,11 +9,16 @@ export interface FocusBlock {
   id: string; task: string; plannedMinutes: number; startedAt: string; endedAt: string | null;
   focusMinutes: number; breaks: number; outcome: "completed" | "stopped" | "in_progress";
   distractions: { tabs: number; phone: number; drift: number; total: number }; sites: string[];
+  activity: Activity | null; focusPercent: number | null;
 }
+/** Seconds measured by the extension during focus time. */
+export interface Activity { working: number; distracted: number; idle: number; away: number }
+export interface ActivitySummary { activity: Activity; focusPercent: number | null; workingMinutes: number }
 export interface Stats {
   weekMinutes: number; weekBlocks: number; totalMinutes: number; totalBlocks: number; streakDays: number;
   focusScore: number | null; completedRate: number | null;
   days: { date: string; label: string; minutes: number; blocks: number }[]; topTasks: { task: string; minutes: number }[];
+  today: ActivitySummary; week: ActivitySummary;
 }
 
 // One copy of "who you are + your live session" for the whole tab, shared by every app page. Switching

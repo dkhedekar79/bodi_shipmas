@@ -49,6 +49,10 @@
             settings: { notify: d.settings?.notify !== false, sendEvents: d.settings?.sendEvents !== false } });
           answer({ ok: !!r?.ok, data: r?.data });
         }
+        else if (d.type === "vision_presence") {
+          const r = await send({ type: "vision:presence", looking: d.looking === true, phone: d.phone === true });
+          answer({ ok: !!r?.ok });
+        }
         else if (d.type === "vision_calibrated") { const r = await send({ type: "vision:calibrated" }); answer({ ok: !!r?.ok }); }
         // Settings page: read or change blocking rules kept in this extension.
         else if (d.type === "get_settings") { const r = await send({ type: "settings:get" }); answer({ ok: !!r?.ok, data: r?.data, error: r?.ok ? undefined : r?.message }); }

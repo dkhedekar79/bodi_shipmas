@@ -35,7 +35,9 @@
   const [todayRow, today] = stat("Today");
   const [blocksRow, blocks] = stat("Sessions");
   const [streakRow, streak] = stat("Streak");
-  const card = element("div", { className: "card", hidden: true }, live, element("dl", {}, todayRow, blocksRow, streakRow), element("small", { textContent: "Click to chat with Bodi" }));
+  const [focusRow, focus] = stat("Focused");
+  focusRow.title = "Share of today's measured focus time you were actually working";
+  const card = element("div", { className: "card", hidden: true }, live, element("dl", {}, todayRow, blocksRow, streakRow, focusRow), element("small", { textContent: "Click to chat with Bodi" }));
   card.setAttribute("role", "status");
 
   const status = element("span", { className: "status" });
@@ -127,6 +129,7 @@
     today.textContent = s ? minutes(s.todayMinutes) : state.paired ? "…" : "–";
     blocks.textContent = s ? String(s.todayBlocks) : state.paired ? "…" : "–";
     streak.textContent = s ? `${s.streakDays} d` : state.paired ? "…" : "–";
+    focus.textContent = s?.focusPercent != null ? `${s.focusPercent}%` : s ? "–" : state.paired ? "…" : "–";
   }
 
   function messageRow(message) {
