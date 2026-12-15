@@ -157,27 +157,27 @@
 /* Reference pages use the same night sky and wordmark as the film. */
 .wordmark svg { width:36px; }
 body:has(.policy,.phone-connect) {
-  --foreground:#f6faff; --line:#ffffff29; --line-strong:#ffffff50;
-  --color-ink2:#cedbea; --color-accent:#b6e4ff; --color-mut:#a3bad5; --accent:#b6e4ff;
-  --surface:#0a1627;
-  background:#020510; isolation:isolate;
+  --foreground:#182342; --line:#36497624; --line-strong:#36497644;
+  --color-ink2:#35425f; --color-accent:#394eae; --color-mut:#4d5c78; --accent:#394eae;
+  --surface:#fffaf3;
+  background:#fffaf3; isolation:isolate;
   color:var(--foreground);
 }
 body:has(.policy,.phone-connect)::before {
   content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
-  background:linear-gradient(#030713ab,#030713f5),url(/orbit/glacier.webp) center/cover;
+  background:linear-gradient(#fffbf1e3,#f2f8ffed),url(/orbit/summit.webp) center/cover;
 }
 @keyframes approach { to { transform:scale(1.12) translateX(2%); } }
 @media(prefers-reduced-motion:no-preference) {
   body:has(.policy,.phone-connect)::before { animation:approach 34s ease-in-out infinite alternate; }
 }
-body:has(.policy) .site-header { background:#020815bf; }
+body:has(.policy) .site-header { background:#fffdf5c9; }
 .policy .policy-body section { padding:26px 0; border-radius:0; border:0; border-top:1px solid var(--line); background:none; }
 .policy .text-ink2,.phone-connect .text-ink2,.site-footer { color:var(--color-ink2); }
 .phone-connect { min-height:100svh; display:grid; align-items:center; padding:32px 6vw; }
 .phone-connect .card { max-width:490px; margin:auto; background:transparent; border:0; padding:0; }
 .phone-connect .wordmark { margin-bottom:28px; }
-.phone-connect .input { background:#081522; color:white; }
-.phone-connect .btn-ghost { color:white; border-radius:50px; }
-.phone-connect .btn-primary,.phone-connect .btn-ghost:hover,.site-header .header-action { color:#081222; background:white; border-radius:50px; }
-.phone-connect .text-mint { color:#8deed2; }
+.phone-connect .input { background:#fff; color:#182342; }
+.phone-connect .btn-ghost { color:#182342; border-radius:50px; }
+.phone-connect .btn-primary,.phone-connect .btn-ghost:hover,.site-header .header-action { color:white; background:#182342; border-radius:50px; }
+.phone-connect .text-mint { color:#11735c; }

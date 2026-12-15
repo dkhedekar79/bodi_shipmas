@@ -1,5 +1,5 @@
 "use client";
-import Scenery from "../scenery";
+import { Launch, useLaunch } from "./launch";
 import { Brand } from "../brand";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
@@ -11,6 +11,7 @@ import { MIN_EXTENSION_VERSION, isExtensionOutdated } from "../../lib/extension-
 import { normalizeChallengeCode } from "../../lib/challenges";
 import { PersonalityForm } from "../account/personality";
 import "../app.css";
+import "./launch.css";
 
 type Step = "welcome" | "personality" | "chrome" | "vision" | "phone" | "done";
 const ORDER: Step[] = ["welcome", "personality", "chrome", "vision", "phone", "done"];
@@ -31,7 +32,9 @@ export default function Onboarding() {
   const challengeCode = normalizeChallengeCode(params.get("challenge"));
   const destination = challengeCode ? `/challenges?invite=${challengeCode}` : direct ? "/account#devices" : "/dashboard";
   const destinationLabel = challengeCode ? "Back to group invite" : direct ? "Back to settings" : "Back to dashboard";
-  const [launching, setLaunching] = useState(false);
+  const flight = useLaunch();
+  const [saving, setSaving] = useState(false);
+  const busy = saving || flight.launching;
   const [failed, setFailed] = useState(false);
   const conns = live?.connections ?? null;
   const [chosen, setStep] = useState<Step | null>(null);
@@ -76,32 +79,32 @@ export default function Onboarding() {
   }, [step]);
 
   const finish = async () => {
-    if (launching || !me) return;
+    if (busy || !me) return;
     if (me.onboarded) { router.push(destination); return; }
     setFailed(false);
-    setLaunching(true);
+    router.prefetch(challengeCode ? destination : "/dashboard");
+    setSaving(true);
     try {
       await Promise.all([
         api("/api/me", { method: "PATCH", body: { onboarded: true } }),
-        new Promise(resolve => setTimeout(resolve, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1350)),
+        flight.play(),
       ]);
       await reload();
       sessionStorage.removeItem(SKIPPED);
       router.push(challengeCode ? destination : "/dashboard");
-    } catch { setLaunching(false); setFailed(true); }
+    } catch { flight.skip(); setSaving(false); setFailed(true); }
   };
 
   return (
-    <div className="onb" data-step={step} data-launching={launching}>
-      <Scenery />
-      {launching && <div className="launching" role="status">Liftoff.</div>}
-      <div className="onb-top" inert={launching}>
+    <div className="onb" data-step={step} data-launching={flight.launching} data-saving={saving}>
+      <Launch {...flight} />
+      <div className="onb-top" inert={busy}>
         <Link className="app-brand" href="/" aria-label="Bodi home"><Brand /></Link>
         {missing ? <Link className="skip" href="/">Back to home</Link>
           : me?.onboarded ? <Link className="skip" href={destination}>{destinationLabel}</Link>
           : me && <button type="button" className="skip" onClick={finish}>Finish later</button>}
       </div>
-      <main className="onb-wrap" inert={launching}>
+      <main className="onb-wrap" inert={busy}>
         {(failed || offline) && <p role="alert">Couldn’t reach Bodi. Check your connection and try again.</p>}
         <ol className="onb-rail" aria-label="Setup steps">
           {STEPS.map((s, i) => {
@@ -126,6 +129,11 @@ export default function Onboarding() {
           </div>
         )}
       </main>
+      {saving && !flight.launching && <div className="launching" role="status">Opening your workspace…</div>}
+      {step && !busy && <button type="button" className="preview-launch" onClick={() => void flight.play(true)}>
+        <svg width="11" height="12" viewBox="0 0 11 12" fill="currentColor" aria-hidden="true"><path d="M1 1.6Q1 .5 2 1l8 4.3q1 .7 0 1.4L2 11q-1 .5-1-.6Z" /></svg>
+        Preview launch
+      </button>}
     </div>
   );
 }
@@ -152,9 +160,9 @@ function Welcome({ name, fresh = false, onNext }: { name: string; fresh?: boolea
     <>
       <div className="onb-hero">
         <div>
-          <p className="eyebrow">Preflight · About 5 minutes</p>
+          <p className="eyebrow">Setup · About 5 minutes</p>
           <h1>{name ? `Welcome, ${name}.` : "Welcome aboard."}</h1>
-          <p className="lede">Choose how Bodi talks to you, then connect Chrome, Vision and your phone. Skip any of these and come back later.</p>
+          <p className="lede">Pick Bodi’s voice, then connect Chrome, your camera and your phone. You can skip any step.</p>
           <p className="start-hint">No account needed. Your workspace is linked to this browser.</p>
         </div>
       </div>

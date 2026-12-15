@@ -1,4 +1,5 @@
 import * as T from "three";
+import { satellite } from "./satellite";
 
 const fragment = /* glsl */ `
   varying vec2 v;
@@ -95,25 +96,31 @@ const fragment = /* glsl */ `
       float radius=2.066;
     #else
       float portrait=1.-smoothstep(.34,.66,span.x);
-      vec2 center=cabin ? vec2(2.02,-1.25) : vec2(1.32,-1.565-.078*portrait);
+      vec2 center=cabin ? vec2(1.578,-1.423) : vec2(1.32,-1.595-.078*portrait);
       float radius=cabin ? 2.0 : 1.897;
     #endif
     center+=vec2(.047*drift,.021*sin(time*.105));
     vec2 offset=point-center;
     float limb=radius-length(offset);
-    float sunrise=(cabin?1.635:1.551)+.048*sin(time*.05);
+    float sunrise=(cabin?1.462:1.551)+.048*sin(time*.05);
     if (!cabin) sunrise=min(sunrise,(origin.x+.92*span.x)*1.777);
     vec2 source=vec2(sunrise,center.y+sqrt(radius*radius-pow(abs(sunrise-center.x),2.)));
     float dawn=exp(-abs(point.x-sunrise)*1.8);
     vec3 color;
     if(limb<0.) {
       vec2 pos=point+vec2(.00094*time,.00017*time);
-      color=vec3(.003,.011,.029)+.62*stars(pos,67.)+.25*stars(pos+.18,151.);
+      // Twilight sky through the cabin glass. The haze follows the moving limb.
+      float twilight=exp(limb*3.8);
+      vec3 sky=mix(vec3(.094,.14,.42),vec3(.42,.49,.92),smoothstep(-.86,.0,limb));
+      #ifdef LUNAR
+        sky=mix(vec3(.24,.38,.81),vec3(.95,.63,.73),exp(limb*2.65));
+      #endif
+      color=sky+vec3(.31,.09,.025)*twilight+.84*stars(pos,67.)+.4*stars(pos+.18,151.);
       color+=vec3(.008,.017,.031)*exp(limb*4.);
     } else {
       vec2 p=offset/radius;
       vec3 n=vec3(p,sqrt(max(0.,1.-dot(p,p))));
-      color=surface(n,limb,dawn);
+      color=surface(n,limb,dawn)*vec3(.95,.95,.97)+vec3(.063,.086,.178);
     }
     #ifdef LUNAR
       color+=vec3(.25,.33,.46)*exp(-abs(limb)/max(.00094,pixel))*.4;
@@ -146,7 +153,9 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
   context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true });
   const scene = new T.Scene();
-  const camera = new T.Camera();
+  const camera = new T.OrthographicCamera(0,1,1,0,.1,20);
+  camera.position.z=5;
+  const observatory = lunar ? satellite(scene) : null;
   const loader = new T.TextureLoader();
   const compact = renderer.capabilities.maxTextureSize < 8192 || matchMedia("(max-width: 760px)").matches;
   let pending = lunar ? 2 : 3, raf = 0, previous = 0, disposed = false;
@@ -185,6 +194,7 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
     depthTest: false, depthWrite: false,
   });
   const plane = new T.Mesh(new T.PlaneGeometry(2,2), material);
+  plane.renderOrder=-1;
   plane.frustumCulled = false;
   scene.add(plane);
 
@@ -196,12 +206,14 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
     if (!w || !h || !pw || !ph) return;
     const anchor = parseFloat(getComputedStyle(frame).getPropertyValue("--anchor") || "50") / 100;
     const top = (ph-h)/2, left = (pw-w)*anchor;
-    const start = cabin ? Math.max(left, pw*.455) : left;
+    const start = cabin ? Math.max(left, pw*.439) : left;
     const width = w+left-start;
     const scale = Math.min(devicePixelRatio, 2.5, Math.sqrt(4_000_000/(width*h)));
     canvas.style.cssText = `left:${start}px;top:${top}px;width:${width}px;height:${h}px`;
     origin.set(start/pw,top/ph);
     span.set(width/pw,h/ph);
+    camera.right=width/h;
+    camera.updateProjectionMatrix();
     renderer.setSize(Math.round(width*scale),Math.round(h*scale),false);
     material.uniforms.pixel.value = 1/(scale*ph);
   }
@@ -213,6 +225,7 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
     if (previous && now-previous < 32) return;
     if (previous) material.uniforms.time.value += Math.min(.1,(now-previous)/1000);
     previous = now;
+    observatory?.move(material.uniforms.time.value,camera.right,compact);
     renderer.render(scene,camera);
     if (!projection.hasAttribute("data-lit")) projection.setAttribute("data-lit","");
   }
@@ -236,6 +249,7 @@ export function horizon(canvas: HTMLCanvasElement, lunar: boolean, cabin: boolea
     canvas.removeEventListener("webglcontextrestored",resume);
     document.removeEventListener("visibilitychange",resume);
     projection.removeAttribute("data-lit");
+    observatory?.dispose();
     plane.geometry.dispose();
     ground.dispose(); detail.dispose(); lights?.dispose(); material.dispose(); renderer.dispose();
   };

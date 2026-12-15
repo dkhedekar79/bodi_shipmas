@@ -29,15 +29,10 @@ export default function Scenery({ view }: { view?: string }) {
         <canvas ref={canvas}/>
         {cabin && <svg width="0" height="0"><defs>
           <clipPath id="glass" clipPathUnits="objectBoundingBox">
-            <path transform="scale(.00119617 .00212314)" d="M705 0H836V405L487 377Q377 365 397 269C431 112 444 80 559 45Z"/>
+            <path transform="scale(.00119617 .00212314)" d="M481 47 L733 46 C778 46 808 78 807 123 L806 238 Q806 258 798 275 Q771 283 745 322 Q730 336 694 335 L449 335 Q370 334 369 248 L369 164 Q369 57 481 47Z"/>
           </clipPath>
         </defs></svg>}
-        {lunar && <svg className="orbiter" viewBox="0 0 836 471">
-          <defs><clipPath id="module">
-            <path d="M523 145Q527 126 552 123L604 111L659 132L665 151L692 98L724 106L698 149L682 147L678 160L712 177L713 206L685 216L700 225L735 271L699 275L663 225L671 222L652 219L619 218L571 210L532 171Z"/>
-          </clipPath></defs>
-          <image href="/orbit/capsule.webp" width="836" height="471" clipPath="url(#module)"/>
-        </svg>}
+
       </div>
     </div> : <div className="night-sky"><i/><i/><i/></div>}
   </div>;
