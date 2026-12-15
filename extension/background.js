@@ -8,6 +8,7 @@ import { judgePage, matches as matchList, listMatch, cleanList, DEFAULT_BLOCK, d
 import { makeTools, fireReminder } from "./lib/tools.js";
 import { runAgent } from "./lib/agent.js";
 import { returnToWork } from "./lib/work-tabs.js";
+import { classify, advance, takeReport, IDLE_SECONDS, REPORT_EVERY_MS } from "./lib/activity.js";
 
 const TICK = "bodi-tick";
 const TIMER = "bodi-timer";
@@ -344,7 +345,59 @@ async function tick() {
     await refreshSession();
     await advanceTimer();
   } finally { ticking = false; }
+  await updateMeter();
 }
+
+// ---------- measured focus time: working, distracted, idle or away (lib/activity.js) ----------
+// Tracks what the user actually does during focus time, so an open tab with nobody at it isn't
+// counted as work. Sends whole seconds by kind as "activity" events about once a minute.
+let meterChain = Promise.resolve();
+function updateMeter() {
+  meterChain = meterChain.then(measure).catch(() => {});
+  return meterChain;
+}
+function sendActivity(meter) {
+  const { meter: rest, report } = takeReport(meter);
+  if (report) void postEvent("activity", report);
+  return { ...rest, reportedAt: Date.now() };
+}
+async function measure() {
+  const p = await pairing();
+  const ses = p?.session;
+  const focusing = ses?.status === "active";
+  const key = focusing ? `${p.sessionId}:${ses.startedAt ?? ""}` : null;
+  const now = Date.now();
+  let { meter = null, visionSignals: v = {} } = await chrome.storage.session.get(["meter", "visionSignals"]);
+  // The session ended or changed: close out its time and send it.
+  if (meter && meter.key !== key) {
+    sendActivity(advance(meter, null, now, meter.key));
+    meter = null;
+  }
+  if (key) {
+    const [idleState, [tab]] = await Promise.all([
+      chrome.idle.queryState(IDLE_SECONDS).catch(() => "active"),
+      chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []),
+    ]);
+    const onBlockedPage = !!tab?.url?.startsWith(chrome.runtime.getURL(BLOCKED_PAGE));
+    const kind = classify({ focusing, idleState, onBlockedPage, visionDistractedAt: v.distractedAt || 0, visionLookingAt: v.lookingAt || 0, now });
+    meter = advance(meter, kind, now, key);
+    if (now - meter.reportedAt >= REPORT_EVERY_MS) meter = sendActivity(meter);
+  }
+  await chrome.storage.session.set({ meter });
+}
+async function noteVision(signal) {
+  const { visionSignals: v = {} } = await chrome.storage.session.get("visionSignals");
+  const now = Date.now();
+  await chrome.storage.session.set({ visionSignals: {
+    lookingAt: signal.looking ? now : v.lookingAt || 0,
+    distractedAt: signal.distracted ? now : v.distractedAt || 0,
+  } });
+  await updateMeter();
+}
+chrome.idle.setDetectionInterval(IDLE_SECONDS);
+chrome.idle.onStateChanged.addListener(() => void updateMeter());
+chrome.windows.onFocusChanged.addListener(() => void updateMeter());
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.pairing) void updateMeter(); });
 
 // ---------- Bodi agent: do what the user asked, with Chrome tools ----------
 // Requests arrive from the popup, the website's control box or a text message (as agent_task commands).
@@ -437,6 +490,7 @@ async function reviewActiveTabs() {
   const tabs = await chrome.tabs.query({ active: true, url: ["http://*/*", "https://*/*"] }).catch(() => []);
   await Promise.allSettled(tabs.map(reviewTab));
 }
+chrome.tabs.onActivated.addListener(() => void updateMeter());
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   void chrome.tabs.get(tabId).then(reviewTab).catch(() => {});
 });
@@ -455,7 +509,10 @@ async function checkTab(tab) {
   await offTask(tab, { host, path, url: tab.url }, { reasons: [`${listed} is on your always-block list`] }, p);
   return true;
 }
-chrome.tabs.onUpdated.addListener((_id, info, tab) => { if (info.url) void checkTab(tab).catch(() => {}); });
+chrome.tabs.onUpdated.addListener((_id, info, tab) => {
+  if (!info.url) return;
+  void checkTab(tab).catch(() => {}).finally(() => void updateMeter());
+});
 chrome.tabs.onRemoved.addListener((id) => { tabPages.delete(id); lastJudgement.delete(id); });
 
 function behaviourHistory(tabId, key) {
@@ -575,6 +632,7 @@ async function visionTrigger(msg) {
   const confidence = Math.min(1, Math.max(0, Number(msg.confidence) || 0));
   const duration = Math.min(3600, Math.max(0, Math.round(Number(msg.duration) || 0)));
   const type = msg.kind === "drift" ? "attention_drift" : "phone_detected";
+  void noteVision({ distracted: true });
   if (settings.notify !== false) notify("bodi-vision", "Quick check-in from Bodi",
     type === "attention_drift" ? "Ready to get back to your task?" : "Phone down? Ready to get back to your task?");
   let sent = { ok: false, reason: "events_off" };
@@ -622,7 +680,8 @@ async function todayStats(p) {
   try {
     const r = await api.history(p.token, new Date().getTimezoneOffset());
     const day = r.stats?.days?.at(-1);
-    const data = { todayMinutes: day?.minutes ?? 0, todayBlocks: day?.blocks ?? 0, streakDays: r.stats?.streakDays ?? 0 };
+    const data = { todayMinutes: day?.minutes ?? 0, todayBlocks: day?.blocks ?? 0, streakDays: r.stats?.streakDays ?? 0,
+      focusPercent: r.stats?.today?.focusPercent ?? null };
     petStats = { at: Date.now(), token: p.token, data };
     return data;
   } catch { return petStats?.token === p.token ? petStats.data : null; }
@@ -731,6 +790,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const was = !!(await get("visionActive"));
       await set({ visionActive: !!msg.active, visionState: msg.state || (msg.active ? "monitoring" : "inactive") });
       if (was !== !!msg.active) await heartbeat();
+      return true;
+    },
+    // About every 10 s while Vision runs: is the user looking at the screen, or on their phone?
+    "vision:presence": async () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      await noteVision({ looking: msg.looking === true, distracted: msg.phone === true });
       return true;
     },
     "vision:trigger": () => {

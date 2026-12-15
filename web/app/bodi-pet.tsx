@@ -188,6 +188,7 @@ function PetStats({ live }: { live: Live }) {
         <div><dt>Today</dt><dd>{today ? minutesLabel(today.minutes) : "…"}</dd></div>
         <div><dt>Sessions</dt><dd>{today ? today.blocks : "…"}</dd></div>
         <div><dt>Streak</dt><dd>{data ? `${data.stats.streakDays} d` : "…"}</dd></div>
+        <div><dt>Focused</dt><dd>{data ? (data.stats.today?.focusPercent != null ? `${data.stats.today.focusPercent}%` : "–") : "…"}</dd></div>
       </dl>
       <small>Click to chat with Bodi</small>
     </div>

@@ -62,6 +62,18 @@ function bridge(type, extra = {}, timeoutMs = 8000) {
     window.postMessage({ source: "bodi-site", type, id, ...extra }, location.origin);
   });
 }
+// Every 10 s, tell the extension whether the user is looking at the screen or holding a phone, so
+// reading without typing still counts as working time and phone time counts as distracted.
+let presenceAt = 0, presenceKey = "";
+function reportPresence(signal) {
+  if (!hasExtension()) return;
+  const phone = signal.kind === "phone";
+  const looking = !signal.kind && (signal.attention ?? 0) >= 0.5;
+  const key = `${looking}:${phone}`;
+  if (key === presenceKey && Date.now() - presenceAt < 10_000) return;
+  presenceAt = Date.now(); presenceKey = key;
+  void bridge("vision_presence", { looking, phone }, 3000);
+}
 async function send(msg) {
   if (msg.type === "vision:status") {
     if (hasExtension()) return bridge("vision_status", { active: msg.active, state: msg.state }, 3000);
@@ -287,6 +299,7 @@ async function step() {
     const signal = analyzeFrame({ objects, pose, hands, face, zone: calib ? null : z, t: Date.now() }, settings, memory);
     if (!calib) machine.update(signal, Date.now());
     lastSignal = signal;
+    if (!calib) reportPresence(signal);
     frames++;
     if (!document.hidden) { draw(objects, pose, hands, faceLms, signal); renderSignals(signal); renderDetail(signal, objects, z); }
   } catch (e) {

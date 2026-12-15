@@ -8,6 +8,7 @@ import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLaunchTime, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
 import StartForm from "../start-form";
+import { FocusBreakdown, useCurrentBlock } from "../focus-breakdown";
 
 export default function LockIn() {
   const [quiet, setQuiet] = useState(false);
@@ -159,6 +160,7 @@ function SessionPanel({ live }: { live: Live }) {
   return (
     <section className="panel">
       <div className="panel-head"><h2>This session</h2></div>
+      <SessionFocus sessionKey={`${live.session.id}:${live.session.startedAt}`} />
       <div className="mini-stats">
         <div><strong>{count("browser_distraction")}</strong><span>Tab drifts</span></div>
         <div><strong>{count("phone_detected")}</strong><span>Phone pickups</span></div>
@@ -171,6 +173,13 @@ function SessionPanel({ live }: { live: Live }) {
       )}
     </section>
   );
+}
+
+/** Measured working, distracted, idle and away time so far (needs the Chrome extension). */
+function SessionFocus({ sessionKey }: { sessionKey: string }) {
+  const block = useCurrentBlock(sessionKey);
+  if (!block?.activity) return <p className="focus-empty">Bodi measures how much of this session you’re actually working once Chrome is connected. Check back in a minute.</p>;
+  return <FocusBreakdown activity={block.activity} focusPercent={block.focusPercent} title="focused so far" />;
 }
 
 function friendly(e: PubEvent): string | null {

@@ -13,3 +13,7 @@
 **Not collected:** browsing history (beyond the open tabs described above, and only when you ask Bodi to act), page text other than the pages a request reads, password or payment fields, your keystrokes, audio, contacts. No ads, no selling of data.
 
 The extension's content security policy only allows network connections to bodi-shipmas.vercel.app; the MediaPipe library's optional usage-logging call is blocked by that policy.
+
+## Measured focus time
+
+During a focus session the extension sorts the time into working, distracted, idle or away. It uses Chrome's `idle` API (only whether there was keyboard or mouse input in the last 90 seconds, or the screen is locked; never what was typed), whether the active tab is a blocked page, and Bodi Vision's on-device "looking at the screen" and "phone" signals. Only the number of seconds in each kind is sent to Bodi, about once a minute.

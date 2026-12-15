@@ -15,8 +15,13 @@ export const GET = route(async (req) => {
     ? await Promise.all([workspace(user), db().sessionIdsForUser(user.id)])
     : await authenticate(req).then((a) => [a.session, [a.session.id]] as [typeof a.session, string[]]);
   const since = new Date(Date.now() - 365 * 86400_000).toISOString();
-  const events = await db().eventsForSessions(ids.length ? ids : [live.id], HISTORY_TYPES, since, 1000);
+  const sessionIds = ids.length ? ids : [live.id];
+  // Measured activity arrives about once a minute, so it gets its own window and doesn't crowd out session events.
+  const [events, activity] = await Promise.all([
+    db().eventsForSessions(sessionIds, HISTORY_TYPES, since, 1000),
+    db().eventsForSessions(sessionIds, ["activity"], new Date(Date.now() - 30 * 86400_000).toISOString(), 4000),
+  ]);
   const tz = Number(new URL(req.url).searchParams.get("tz"));
-  const blocks = buildBlocks(events, Date.now(), { status: live.status, task: live.task });
+  const blocks = buildBlocks([...events, ...activity], Date.now(), { status: live.status, task: live.task });
   return json({ blocks: blocks.slice(0, 200), stats: buildStats(blocks, Date.now(), Number.isFinite(tz) && Math.abs(tz) <= 840 ? tz : 0) });
 });

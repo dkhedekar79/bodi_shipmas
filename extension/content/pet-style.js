@@ -36,11 +36,11 @@ globalThis.__bodiPetStyles = `
   .widget[data-busy="true"] .mascot { animation: think 1.15s ease-in-out infinite; }
   .widget[data-running="true"] .mascot { filter: drop-shadow(0 3px 6px #08152c80) drop-shadow(0 0 10px #94f1d566); }
   .card {
-    pointer-events: none; width: 236px; padding: 13px 15px; border-radius: 17px;
+    pointer-events: none; width: 286px; padding: 13px 15px; border-radius: 17px;
     background: linear-gradient(145deg, #1c2943f5, #101a2df5); border: 1px solid #566986;
     box-shadow: 0 14px 40px #050a19aa; animation: emerge .16s ease-out both;
   }
-  .card dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
+  .card dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; }
   .card dt { color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
   .card dd { margin: 2px 0 0; color: #fff; font-size: 15px; font-weight: 650; }
   .card small { display: block; color: var(--muted); font-size: 11px; margin-top: 8px; }

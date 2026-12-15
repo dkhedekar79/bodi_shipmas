@@ -152,7 +152,7 @@ export class PgStore implements Store {
     return !!(await this.one("select id from events where session_id = $1 and event_id = $2 limit 1", [sid, eid]));
   }
   async listEvents(sid: string, limit: number) {
-    return this.all<EventRow>("select * from events where session_id = $1 order by created_at desc limit $2", [sid, limit]);
+    return this.all<EventRow>("select * from events where session_id = $1 and type <> 'activity' order by created_at desc limit $2", [sid, limit]);
   }
   async insertCommand(r: Parameters<Store["insertCommand"]>[0]) {
     if (!r.provider_message_id) return this.insert<CommandRow>("commands", r, COMMAND_COLS);

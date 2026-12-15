@@ -3,16 +3,26 @@
 // start of a different task. A break in the middle that resumes the same task stays one block.
 
 export interface HistoryEvent { type: string; data: Record<string, unknown>; occurred_at: string; session_id?: string; }
+/** Seconds of a session's focus time, as measured by the Chrome extension (see extension/lib/activity.js). */
+export interface Activity { working: number; distracted: number; idle: number; away: number }
+export const ACTIVITY_KINDS = ["working", "distracted", "idle", "away"] as const;
 export interface FocusBlock {
   id: string; task: string; plannedMinutes: number; startedAt: string; endedAt: string | null;
   focusMinutes: number; breaks: number; outcome: "completed" | "stopped" | "in_progress";
   distractions: { tabs: number; phone: number; drift: number; total: number }; sites: string[];
+  /** Where the time went, when the extension measured it; null for timer-only sessions. */
+  activity: Activity | null;
+  /** Share of measured time spent actually working (0-100), or null with under a minute measured. */
+  focusPercent: number | null;
 }
+export interface ActivitySummary { activity: Activity; focusPercent: number | null; workingMinutes: number }
 export interface HistoryStats {
   weekMinutes: number; weekBlocks: number; totalMinutes: number; totalBlocks: number;
   streakDays: number; focusScore: number | null; completedRate: number | null;
   days: { date: string; label: string; minutes: number; blocks: number }[];
   topTasks: { task: string; minutes: number }[];
+  /** Measured working, distracted, idle and away time for today and the last 7 days. */
+  today: ActivitySummary; week: ActivitySummary;
 }
 
 export const HISTORY_TYPES = ["session_started", "session_completed", "session_stopped", "break_started", "break_ended",
@@ -20,6 +30,20 @@ export const HISTORY_TYPES = ["session_started", "session_completed", "session_s
 
 const MIN = 60_000;
 const RESUME_WINDOW = 40 * MIN;
+// The extension reports measured time every minute or so; a last report can land just after the block ends.
+const LATE_ACTIVITY = 5 * MIN;
+
+const emptyActivity = (): Activity => ({ working: 0, distracted: 0, idle: 0, away: 0 });
+export function focusPercent(a: Activity | null): number | null {
+  if (!a) return null;
+  const total = a.working + a.distracted + a.idle + a.away;
+  return total >= 60 ? Math.round((a.working / total) * 100) : null;
+}
+function summarize(blocks: FocusBlock[]): ActivitySummary {
+  const activity = emptyActivity();
+  for (const b of blocks) if (b.activity) for (const k of ACTIVITY_KINDS) activity[k] += b.activity[k];
+  return { activity, focusPercent: focusPercent(activity), workingMinutes: Math.round(activity.working / 60) };
+}
 
 export function buildBlocks(events: HistoryEvent[], now = Date.now(), live?: { status: string; task: string } | null): FocusBlock[] {
   const sorted = [...events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
@@ -58,7 +82,7 @@ export function buildBlocks(events: HistoryEvent[], now = Date.now(), live?: { s
         open = {
           id: `${e.session_id ?? "s"}:${at}`, task, plannedMinutes: minutes, startedAt: e.occurred_at, endedAt: null,
           focusMinutes: 0, breaks: 0, outcome: "in_progress", distractions: { tabs: 0, phone: 0, drift: 0, total: 0 }, sites: [],
-          segStart: at, planEnd: at + minutes * MIN, onBreakSince: null,
+          activity: null, focusPercent: null, segStart: at, planEnd: at + minutes * MIN, onBreakSince: null,
         };
         blocks.push(open);
         break;
@@ -70,6 +94,14 @@ export function buildBlocks(events: HistoryEvent[], now = Date.now(), live?: { s
         // A block that ran to its end and then took its break is done.
         if (open && open.segStart === null) finish(open.onBreakSince ?? at, "completed");
         break;
+      case "activity": {
+        const last = blocks.at(-1);
+        const target = open ?? (last?.endedAt && at - Date.parse(last.endedAt) < LATE_ACTIVITY ? last : null);
+        if (!target) break;
+        const a = (target.activity ??= emptyActivity());
+        for (const k of ACTIVITY_KINDS) a[k] += Math.max(0, Math.min(3600, Number(e.data[k]) || 0));
+        break;
+      }
       case "session_completed": finish(at, "completed"); break;
       case "session_stopped": finish(at, "stopped"); break;
       case "browser_distraction": case "phone_detected": case "attention_drift": {
@@ -97,7 +129,7 @@ export function buildBlocks(events: HistoryEvent[], now = Date.now(), live?: { s
   }
   return blocks.filter((b) => !(b.outcome === "stopped" && b.focusMinutes < 1)).map(({ segStart, planEnd, onBreakSince, ...b }) => {
     void segStart; void planEnd; void onBreakSince;
-    return { ...b, focusMinutes: Math.round(b.focusMinutes) };
+    return { ...b, focusMinutes: Math.round(b.focusMinutes), focusPercent: focusPercent(b.activity) };
   }).reverse();
 }
 
@@ -138,5 +170,7 @@ export function buildStats(blocks: FocusBlock[], now = Date.now(), tzOffsetMinut
     completedRate: finished.length ? Math.round((finished.filter((b) => b.outcome === "completed").length / finished.length) * 100) : null,
     days,
     topTasks: [...tasks].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([task, minutes]) => ({ task, minutes })),
+    today: summarize(blocks.filter((b) => keyOf(b.startedAt) === keyOf(now))),
+    week: summarize(week),
   };
 }
