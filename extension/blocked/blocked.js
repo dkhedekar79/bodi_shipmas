@@ -8,27 +8,34 @@ try { reasons = JSON.parse(q.get("r") || "[]").filter((x) => typeof x === "strin
 $("domain").textContent = domain || "this site";
 for (const r of reasons) $("why").append(Object.assign(document.createElement("li"), { textContent: r }));
 
-const st = await chrome.runtime.sendMessage({ type: "state" }).catch(() => null);
+async function send(message) {
+  try {
+    if (chrome.runtime?.id) return await chrome.runtime.sendMessage(message);
+  } catch { /* The extension may have reloaded while this tab was open. */ }
+  $("error").textContent = "Reload this page to reconnect to Bodi.";
+}
+const st = await send({ type: "state" });
 const ses = st?.data?.pairing?.session;
 if (ses?.task) $("task").textContent = ses.task;
 if (ses?.endsAt && ses.status === "active") {
   const tick = () => {
     const ms = Date.parse(ses.endsAt) - Date.now();
-    $("left").textContent = ms > 0 ? `${Math.ceil(ms / 60000)} min left in this block.` : "This block is ending now.";
+    $("left").textContent = ms > 0 ? `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2,"0")} remaining` : "This block is ending now.";
   };
-  tick(); setInterval(tick, 15000);
+  tick(); setInterval(tick, 1000);
 }
 
 const safeBack = /^https?:\/\//.test(back) ? back : domain ? `https://${domain}/` : null;
 $("back").addEventListener("click", async (event) => {
   if (!event.isTrusted) return;
-  await chrome.runtime.sendMessage({ type: "context:back" });
+  const result = await send({ type: "context:back" });
+  if (result && !result.data) location.replace("https://bodi-shipmas.vercel.app/lockin");
 });
 $("allow").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "context:allow", host: domain, path, scope: "page" });
-  if (safeBack) location.href = safeBack;
+  const result = await send({ type: "context:allow", host: domain, path, scope: "page" });
+  if (result?.ok && safeBack) location.href = safeBack;
 });
 $("allowSite").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "context:allow", host: domain, scope: "site" });
-  if (safeBack) location.href = safeBack;
+  const result = await send({ type: "context:allow", host: domain, scope: "site" });
+  if (result?.ok && safeBack) location.href = safeBack;
 });

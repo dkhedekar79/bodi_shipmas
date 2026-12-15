@@ -507,7 +507,7 @@
     "bodi:ping": () => ({ ok: true }),
   };
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== chrome.runtime.id) return false;
+    if (!window.__bodiBrowser() || sender.id !== chrome.runtime.id) return false;
     const fn = handlers[message?.type];
     if (!fn) return false;
     Promise.resolve().then(() => fn(message)).then(respond, (e) => respond({ ok: false, error: clip(e?.message || e, 200) }));

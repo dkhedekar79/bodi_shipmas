@@ -1,9 +1,9 @@
+import { sendToBodi as bg } from "../shared/runtime.js";
 // Bodi Focus Studio: the full-tab home for a focus session. State lives in the service worker;
 // this page reads it, renders it, and sends the same messages the popup does.
 import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
 
 const $ = (id) => document.getElementById(id);
-const bg = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 const updatePhoneConnection = bindPhoneConnection($("phoneBtn"), $("phoneConnection"), bg);
 const BREAK_MIN = 5;
 const RING = 2 * Math.PI * 98;
@@ -168,8 +168,12 @@ $("primary").addEventListener("click", async () => {
   render();
 });
 $("endBtn").addEventListener("click", async () => {
-  if (!confirm("End this session?")) return;
-  await bg({ type: "session-event", eventType: "session_stopped" });
+  const button = $("endBtn");
+  button.disabled = true;
+  button.textContent = "Ending…";
+  const result = await bg({ type: "session-event", eventType: "session_stopped" });
+  button.disabled = false;
+  button.textContent = result?.data?.ok ? "End session" : "Retry ending session";
   render();
 });
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
@@ -178,11 +182,11 @@ $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" })
 $("visionBtn").addEventListener("click", async () => {
   const resume = $("visionBtn").textContent === "Resume";
   await bg({ type: "open-vision" });
-  if (resume) chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => {});
+  if (resume) bg({ type: "vision:control", action: "resume" }).catch(() => {});
   setTimeout(render, 400);
 });
 $("visionPause").addEventListener("click", async () => {
-  await chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
+  await bg({ type: "vision:control", action: "pause" }).catch(() => {});
   setTimeout(render, 300);
 });
 

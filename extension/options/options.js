@@ -1,3 +1,4 @@
+import { sendToBodi as bg } from "../shared/runtime.js";
 import { SITE_URL } from "../lib/api.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +18,7 @@ async function render() {
   $("blockList").value = (alwaysBlock || []).join("\n");
   $("smartAI").checked = smartAI !== false;
   for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (siteMode || "block");
-  const s = (await chrome.runtime.sendMessage({ type: "state" }).catch(() => null))?.data || {};
+  const s = (await bg({ type: "state" }))?.data || {};
   const p = s.pairing;
   const site = new URL(s.siteUrl || SITE_URL);
   $("site").href = site.href;
@@ -35,6 +36,6 @@ $("save").addEventListener("click", async () => {
 });
 $("smartAI").addEventListener("change", (e) => chrome.storage.local.set({ smartAI: e.target.checked }));
 for (const r of document.querySelectorAll("input[name=mode]")) r.addEventListener("change", () => chrome.storage.local.set({ siteMode: r.value }));
-$("vision").addEventListener("click", () => chrome.runtime.sendMessage({ type: "open-vision" }));
-$("unpair").addEventListener("click", async () => { await chrome.runtime.sendMessage({ type: "unpair" }); render(); });
+$("vision").addEventListener("click", () => bg({ type: "open-vision" }));
+$("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 render();

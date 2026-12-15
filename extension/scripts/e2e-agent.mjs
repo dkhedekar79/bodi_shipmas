@@ -65,12 +65,15 @@ await popup.fill("#code", s.pairingCode);
 await popup.click("#pairBtn");
 await popup.waitForSelector("#paired:not([hidden])", { timeout: 15000 });
 
-// Auto-answer the confirmation window with "Do it".
-ctx.on("page", async (p) => { if (p.url().includes("confirm/confirm.html")) { await p.waitForLoadState(); console.log("confirm asks:", await p.innerText("#q")); await p.click("#yes"); } });
-
-// 1) popup ask box
+// Exercise the compact approval with real keyboard input on the Bodi tab.
 await popup.fill("#ask", "close youtube and group my history tabs");
-await popup.click("#askBtn");
+const confirmation = await ctx.newPage();
+await confirmation.goto(origin + "/privacy");
+await confirmation.bringToFront();
+await popup.evaluate(() => document.getElementById("askBtn").click());
+await confirmation.waitForFunction(() => document.activeElement?.hasAttribute("data-bodi-approval"));
+await confirmation.keyboard.press("Tab");
+await confirmation.keyboard.press("Enter");
 await popup.waitForFunction(() => !document.getElementById("askBtn").disabled, null, { timeout: 60000 });
 console.log("popup reply:", await popup.innerText("#agentReply"), "|", await popup.innerText("#agentEngine"));
 console.log("popup steps:", (await popup.innerText("#agentSteps")).replace(/\n/g, " | "));

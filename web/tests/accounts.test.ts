@@ -121,6 +121,22 @@ describe("workspace flow", () => {
     expect((await history(req("/api/history?tz=0", "GET", undefined, cookie))).status).toBe(401);
   });
 
+  it("stops the current orbit directly even while a paired browser is busy", async () => {
+    const cookie = cookiesOf(await start(req("/api/start", "POST", { acceptTerms: true })));
+    const post = (type: string, data = {}) => events(req("/api/events", "POST",
+      { eventId: crypto.randomUUID(), type, occurredAt: new Date().toISOString(), data }, cookie));
+    const live = async () => (await (await me.GET(req("/api/me", "GET", undefined, cookie))).json()).session;
+    expect((await post("session_started", { task: "Rewrite", duration: 25 })).status).toBeLessThan(300);
+    const { id, startedAt } = await live();
+    expect(startedAt).toBeTruthy();
+    await db().insertConnection({ session_id: id, device: "extension", last_seen_at: new Date().toISOString(), token_hash: crypto.randomUUID() });
+    expect((await post("break_started")).status).toBe(409);
+    expect((await post("session_stopped", { startedAt: new Date(0).toISOString() })).status).toBe(409);
+    expect((await live()).status).toBe("active");
+    expect((await post("session_stopped", { startedAt })).status).toBeLessThan(300);
+    expect((await live()).status).toBe("stopped");
+  });
+
   it("refuses a made-up cookie", async () => {
     expect((await me.GET(req("/api/me", "GET", undefined, "bodi_auth=bu_" + "x".repeat(43)))).status).toBe(401);
   });

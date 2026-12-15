@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell, DeviceChips, Spinner } from "../app-shell";
 import { clock, greeting, useLive, useNow, type Live } from "../app-client";
 import { usePlans } from "../planner/plans";
-import Copilot from "./copilot";
+import Chat from "../chat";
 import StartForm from "../start-form";
 
 export default function Dashboard() {
+  const [chat, setChat] = useState(false);
+  const [draft, setDraft] = useState("");
   const { me, live, offline, reload } = useLive(4000);
   const { plans } = usePlans(me?.id ?? "");
   const selected = useSearchParams().get("plan");
@@ -21,12 +23,12 @@ export default function Dashboard() {
     <AppShell me={me} active="dashboard">
       {offline && <p className="offline-note" role="status">Can’t reach Bodi right now. Retrying…</p>}
       {!me?.onboarded || !live ? <Spinner /> : <div className="bridge">
-        <Copilot live={live} />
+
         <div className="welcome">
           <p className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</p>
           <h1>{greeting()}{me.firstName ? <>, <br/>{me.firstName}</> : null}.</h1>
           {running ? <LiveSession live={live} /> : <>
-            <StartForm key={plan?.id} initial={plan} conns={live.connections} onStarted={async (task) => {
+            <StartForm onDraft={setDraft} key={plan?.id} initial={plan} conns={live.connections} onStarted={async (task) => {
               await reload();
               router.push(plan && task === plan.task ? `/lockin?plan=${plan.id}` : "/lockin");
             }}/>
@@ -35,7 +37,16 @@ export default function Dashboard() {
             </Link>
           </>}
         </div>
-        <Link href="/devices" className="systems"><DeviceChips conns={live.connections}/><span>Devices <span className="arrow-icon arrow-up" aria-hidden="true" /></span></Link>
+        <div className="window-chat">
+          <button type="button" className="btn-quiet" aria-expanded={chat} onClick={() => setChat(!chat)}>
+            {chat ? "Close chat" : "Ask Bodi"}
+          </button>
+          <div hidden={!chat} className="tool-pane" onKeyDown={e => { if (e.key === "Escape") setChat(false); }}>
+            <button type="button" className="close-tool" aria-label="Close chat" onClick={() => setChat(false)}>×</button>
+            <Chat key={live.session.id} live={live} draft={running ? "" : draft}/>
+          </div>
+        </div>
+        <Link href="/account#devices" className="systems"><DeviceChips conns={live.connections}/><span>Devices <span className="arrow-icon arrow-up" aria-hidden="true" /></span></Link>
       </div>}
     </AppShell>
   );

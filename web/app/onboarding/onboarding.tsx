@@ -1,4 +1,5 @@
 "use client";
+import Scenery from "../scenery";
 import { Brand } from "../brand";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
@@ -71,7 +72,7 @@ export default function Onboarding() {
 
   const finish = async () => {
     if (launching || !me) return;
-    if (me.onboarded) { router.push(direct ? "/devices" : "/dashboard"); return; }
+    if (me.onboarded) { router.push(direct ? "/account#devices" : "/dashboard"); return; }
     setFailed(false);
     setLaunching(true);
     try {
@@ -87,12 +88,12 @@ export default function Onboarding() {
 
   return (
     <div className="onb" data-step={step} data-launching={launching}>
-      <div className="scenery" aria-hidden="true" />
+      <Scenery />
       {launching && <div className="launching" role="status">Liftoff.</div>}
       <div className="onb-top" inert={launching}>
         <Link className="app-brand" href="/" aria-label="Bodi home"><Brand /></Link>
         {missing ? <Link className="skip" href="/">Back to home</Link>
-          : me?.onboarded ? <Link className="skip" href={direct ? "/devices" : "/dashboard"}>{direct ? "Back to devices" : "Back to dashboard"}</Link>
+          : me?.onboarded ? <Link className="skip" href={direct ? "/account#devices" : "/dashboard"}>{direct ? "Back to settings" : "Back to dashboard"}</Link>
           : me && <button type="button" className="skip" onClick={finish}>Finish later</button>}
       </div>
       <main className="onb-wrap" inert={launching}>
@@ -116,7 +117,7 @@ export default function Onboarding() {
             {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
             {step === "vision" && <VisionStep onChrome={() => setStep("chrome")} conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
             {step === "phone" && <PhoneStep done={phoneDone} conns={conns} onNext={() => next("phone")} onSkip={() => { skip("phone"); next("phone"); }} />}
-            {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? direct ? "Back to devices" : "Back to dashboard" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
+            {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? direct ? "Back to settings" : "Back to dashboard" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
           </div>
         )}
       </main>

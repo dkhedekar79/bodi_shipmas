@@ -1,0 +1,33 @@
+@font-face{font-family:Mona;src:url(../fonts/MonaSans-Regular.woff2)}
+@font-face{font-family:Mona;src:url(../fonts/MonaSans-SemiBold.woff2);font-weight:600 700}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:flex;flex-direction:column;isolation:isolate;padding:clamp(22px,5vh,66px) 6vw;color:white;background:#01030b;font:16px/1.5 Mona,system-ui,sans-serif;letter-spacing:-.02em}
+body::before,body::after{content:"";position:fixed;inset:0;z-index:-1}
+body::before{background:linear-gradient(110deg,#020818bb 10%,transparent 75%),linear-gradient(transparent 65%,#030819da),url(../art/horizon.webp) center/cover;transform-origin:80% 55%;animation:orbit 32s ease-in-out infinite alternate}
+body::after{background:radial-gradient(1.4px 1.4px at 20% 26%,#fff,transparent),radial-gradient(1px 1px at 78% 82%,#aacbff,transparent);background-size:193px 149px,137px 127px;mask-image:linear-gradient(black,transparent 66%);animation:stars 78s linear infinite}
+@keyframes orbit{to{transform:scale(1.16) rotate(-4deg)}}
+@keyframes stars{to{background-position:193px 149px,137px 127px}}
+header,.brand,.actions,button{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between}
+a{color:inherit;text-decoration:none}
+.brand{font-size:31px;font-weight:600;letter-spacing:-.074em;gap:8px}
+.brand svg{width:37px}
+#left{font-variant-numeric:tabular-nums;font-size:15px;color:#dcecff}
+main{margin:auto 4vw;padding:7vh 0 13vh;max-width:840px;animation:enter .5s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(12px)}}
+.label{color:#bce4ff;letter-spacing:.18em;font-weight:600;font-size:12px;text-transform:uppercase}
+h1{font-size:clamp(50px,7.8vw,146px);line-height:1.02;letter-spacing:-.075em;margin:18px 0}
+p{max-width:40ch;color:#c2d1e4;overflow-wrap:anywhere;font-size:clamp(17px,1.5vw,26px);margin:0}
+b,strong{color:white;font-weight:600}
+.actions{flex-wrap:wrap;margin:32px 0 20px}
+button{cursor:pointer;border-radius:50px;border:1px solid #ffffff52;padding:15px 24px;background:#0811269c;color:white;font:600 15px Mona,system-ui;transition:transform .2s}
+button:hover{transform:translateY(-2px);border-color:white}
+#back{background:white;color:#020b17}
+summary,footer,details,#allowSite{font-size:14px;color:#c7def8}
+details{max-width:520px;text-shadow:0 2px 6px #000}
+details[open]{background:#020816ba;padding:14px;border-radius:16px}
+summary{cursor:pointer}
+#allowSite{text-decoration:underline;background:none;padding:6px 0;border:none}
+#error{font-size:14px;color:#ffcdb1}
+@media(max-width:560px){main{margin:auto 0}.actions button{font-size:14px;padding:14px 16px}#left{font-size:12px}}
+@media(prefers-reduced-motion:reduce){main,body::before,body::after{animation:none}}

@@ -1,9 +1,9 @@
+import { sendToBodi as bg } from "../shared/runtime.js";
 // Bodi popup: pairing, session controls, and a remote for Bodi Vision.
 // Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
 import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
 
 const $ = (id) => document.getElementById(id);
-const bg = (msg) => chrome.runtime.sendMessage(msg);
 // The popup is only ever a popup now. Old in-tab URLs (welcome, studio) go to the one Focus Studio.
 const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
 if (IN_TAB) location.replace("../studio/studio.html");
@@ -116,8 +116,8 @@ $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" })
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });
 $("openVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); closePopup(); });
-$("pauseVision").addEventListener("click", async () => { await chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {}); setTimeout(render, 300); });
-$("resumeVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); await chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => {}); setTimeout(render, 300); });
+$("pauseVision").addEventListener("click", async () => { await bg({ type: "vision:control", action: "pause" }).catch(() => {}); setTimeout(render, 300); });
+$("resumeVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); await bg({ type: "vision:control", action: "resume" }).catch(() => {}); setTimeout(render, 300); });
 
 chrome.storage.onChanged.addListener(() => render());
 render();

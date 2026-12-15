@@ -21,6 +21,7 @@ export interface Stats {
 interface Shared { me: Me | null; live: Live | null; queuedAt?: number; }
 const EMPTY: Shared = { me: null, live: null };
 let shared: Shared = EMPTY;
+let stopRevision = 0;
 const sharedSubs = new Set<() => void>();
 function setShared(next: Shared) { shared = next; sharedSubs.forEach((f) => f()); }
 function watchShared(cb: () => void) { sharedSubs.add(cb); return () => { sharedSubs.delete(cb); }; }
@@ -53,7 +54,9 @@ export function useLive(pollMs = 2500, { allowMissing = false } = {}) {
   const [missing, setMissing] = useState(false);
   const load = useCallback(async () => {
     try {
+      const revision = stopRevision;
       const r = await api<{ user: Me } & Live>("/api/me");
+      if (revision !== stopRevision) return;
       const running = r.session.status === "active" || r.session.status === "break";
       const queuedAt = !running && shared.me?.id === r.user.id ? shared.queuedAt : undefined;
       setShared({ queuedAt, me: r.user, live: { session: r.session, events: r.events, connections: r.connections } });
@@ -90,7 +93,7 @@ function watchExtension(cb: () => void) {
 export function useExtensionInstalled() {
   return useSyncExternalStore(watchExtension, extensionVersion, () => null);
 }
-export function askExtension(type: "pair" | "open_vision" | "open_studio" | "poll", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string }> {
+export function askExtension(type: "pair" | "open_vision" | "open_studio" | "poll" | "sync_session", extra: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {
     const id = crypto.randomUUID();
     const done = (r: { ok: boolean; error?: string }) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(r); };
@@ -134,11 +137,19 @@ export const controls = {
   start: (conns: Conns | null | undefined, task: string, duration: number) =>
     run(conns, { type: "start_focus", payload: { task, duration } }, { type: "session_started", data: { task, duration } }),
   /** Let the agent set the laptop up for the task too (opens the right tabs, blocks distractions, starts the timer). */
-  startWithSetup: (task: string, duration: number) =>
-    queue({ type: "agent_task", payload: { text: `Set me up for ${task}, ${duration} minutes` } }),
+  startWithSetup: (task: string, duration: number, actions: string[] = []) =>
+    queue({ type: "agent_task", payload: { text: `Set me up for ${task} for ${duration} minutes${actions.length ? " and then " + actions.join(" and then ") : ""}` } }),
   break: (conns: Conns | null | undefined, duration: number) =>
     run(conns, { type: "start_break", payload: { duration } }, { type: "break_started", data: { duration } }),
-  stop: (conns: Conns | null | undefined) => run(conns, { type: "stop_focus", payload: {} }, { type: "session_stopped", data: {} }),
+  stop: async (session: PubSession) => {
+    await event("", "session_stopped", { startedAt: session.startedAt });
+    const live = shared.live;
+    if (live && live.session.id === session.id && live.session.startedAt === session.startedAt) {
+      stopRevision++;
+      setShared({ ...shared, live: { ...live, session: { ...session, status: "stopped", endsAt: new Date().toISOString() } } });
+    }
+    if (extensionVersion()) void askExtension("sync_session", {}, 3000);
+  },
   ask: (text: string) => queue<{ id: string }>({ type: "agent_task", payload: { text } }),
 };
 export { chromeOnline };

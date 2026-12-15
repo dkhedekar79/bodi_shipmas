@@ -200,14 +200,13 @@ try {
   assert.equal(await activeTab(), activeBefore);
   console.log("Linq fixture found a matching link beyond the first page controls, opened it, and verified the destination in the background.");
   const closeReplyCount = replies.length;
-  const confirmationPromise = ctx.waitForEvent("page", { timeout: 20000 });
+  await messages.bringToFront();
   await text("Close the video tab");
-  const confirmation = await confirmationPromise;
-  await confirmation.waitForURL("**/confirm/confirm.html?*");
-  await confirmation.getByText(/Close 1 tab/).waitFor();
+  await messages.waitForFunction(() => document.activeElement?.hasAttribute("data-bodi-approval"));
   assert.equal(video.isClosed(), false);
   assert.equal(replies.length, closeReplyCount);
-  await Promise.all([video.waitForEvent("close"), confirmation.locator("#yes").click()]);
+  await messages.keyboard.press("Tab");
+  await Promise.all([video.waitForEvent("close"), messages.keyboard.press("Enter")]);
   const closeDeadline = Date.now() + 15000;
   while (replies.length === closeReplyCount && Date.now() < closeDeadline) await wait(50);
   assert.deepEqual(replies.slice(closeReplyCount), ["Closed 1 tab."]);

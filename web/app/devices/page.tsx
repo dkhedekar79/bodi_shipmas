@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import Devices from "./devices";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Devices · Bodi" };
-export default function DevicesPage() { return <Devices />; }
+export default function DevicesPage() {
+  redirect("/account#devices");
+}

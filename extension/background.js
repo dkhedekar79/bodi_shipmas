@@ -28,6 +28,16 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await local.remove("blocklist"); // replaced by context-aware judging + user lists
   await set({ visionActive: false });
   ensureAlarm();
+  // Reloads orphan the old isolated worlds. Put a fresh bridge in open web tabs
+  // without reloading the pages or interrupting unsaved work.
+  if (reason === "update") {
+    for (const tab of await chrome.tabs.query({ url: ["https://*/*", "http://*/*"] })) {
+      if (!tab.id || tab.discarded) continue;
+      void chrome.scripting.executeScript({
+        target: { tabId: tab.id }, files: ["content/context.js", "content/browser.js"],
+      }).catch(() => {}); // e.g. Chrome Web Store
+    }
+  }
   // New installs continue the website's onboarding, which pairs this browser to the user's account.
   if (reason === "install") chrome.tabs.create({ url: new URL("/onboarding?installed=1", SITE_URL).href }).catch(() => openStudio());
 });
@@ -116,15 +126,23 @@ async function heartbeat() {
   catch (e) { await authFailed(e); }
 }
 
+let refreshVersion = 0;
 async function refreshSession() {
+  const version = ++refreshVersion;
   const p = await pairing();
   if (!p) return null;
   try {
     const r = await api.session(p.token);
-    if ((await pairing())?.token !== p.token) return null;
+    if ((await pairing())?.token !== p.token || version !== refreshVersion) return null;
     const was = p.session?.status;
     await set({ pairing: { ...(await pairing()), session: r.session, connections: r.connections } });
     scheduleTimer(r.session);
+    if (r.session.status === "stopped") {
+      await local.remove("breakResume");
+      if (was === "active" || was === "break") {
+        chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
+      }
+    }
     if (r.connections?.phoneVerified || Date.now() < linkingUntil) schedulePhonePoll();
     // However the break ended (timer, text, button, command), bring Bodi Vision back if it was on.
     if (was === "break" && r.session?.status === "active") await restoreVisionAfterBreak();
@@ -338,21 +356,36 @@ async function tick() {
 
 // ---------- Bodi agent: do what the user asked, with Chrome tools ----------
 // Requests arrive from the popup, the website's control box or a text message (as agent_task commands).
-const pendingConfirms = new Map(); // id → { resolve, windowId }
+// Only the Bodi origin can host the inline approval. Never send tab titles to
+// third-party pages. On other sites use a Chrome notification, never a window.
+const approvals = new Map();
+chrome.notifications.onButtonClicked.addListener((id, index) => approvals.get(id)?.(index === 1));
+chrome.notifications.onClosed.addListener(id => approvals.get(id)?.(false));
 async function confirmAction(text, secs = 60) {
-  const id = crypto.randomUUID();
-  const url = chrome.runtime.getURL(`confirm/confirm.html?${new URLSearchParams({ id, text: text.slice(0, 300), secs: String(secs) })}`);
-  return new Promise(async (resolve) => {
-    const done = (ok) => { if (!pendingConfirms.has(id)) return; pendingConfirms.delete(id); clearTimeout(timer); resolve(!!ok); };
-    const timer = setTimeout(() => done(false), (secs + 5) * 1000);
-    pendingConfirms.set(id, { resolve: done, windowId: null });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.id && tab.url && new URL(tab.url).origin === SITE_URL) {
     try {
-      const w = await chrome.windows.create({ url, type: "popup", width: 420, height: 240, focused: true });
-      if (pendingConfirms.has(id)) pendingConfirms.get(id).windowId = w.id;
-    } catch { done(false); }
+      const result = await chrome.tabs.sendMessage(tab.id, { type: "bodi:approval", text, secs }, { frameId: 0 });
+      return result?.approved === true;
+    } catch { /* A navigation or a browser-owned tab can disconnect the bridge. */ }
+  }
+  const id = "bodi-approval-" + crypto.randomUUID();
+  return new Promise(resolve => {
+    const finish = approved => {
+      if (!approvals.delete(id)) return;
+      clearTimeout(timer);
+      chrome.notifications.clear(id).catch(() => {});
+      resolve(approved);
+    };
+    const timer = setTimeout(() => finish(false), secs * 1000);
+    approvals.set(id, finish);
+    chrome.notifications.create(id, {
+      type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+      title: "Bodi · Close tabs?", message: text.slice(0, 300),
+      buttons: [{ title: "Keep open" }, { title: "Close tabs" }], requireInteraction: true,
+    }).catch(() => finish(false));
   });
 }
-chrome.windows.onRemoved.addListener((wid) => { for (const c of pendingConfirms.values()) if (c.windowId === wid) c.resolve(false); });
 
 const agentToolDeps = {
   postEvent, notify, refreshSession, pairing, confirm: confirmAction,
@@ -567,6 +600,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     "unpair": () => unpair(),
     "state": async () => ({ pairing: await pairing(), siteMode: (await get("siteMode")) || "block", visionActive: !!(await get("visionActive")), visionState: (await get("visionState")) || "inactive", agentRun: (await get("agentRun")) || null, siteUrl: SITE_URL }),
     "refresh": async () => { await tick(); return { pairing: await pairing() }; },
+    "sync-session": async () => {
+      if (!sender.url || new URL(sender.url).origin !== SITE_URL) return false;
+      // Read the authoritative server state independently of the agent queue.
+      await refreshSession();
+      return true;
+    },
     "poll-now": async () => {
       // Only Bodi's own site may ask; it can't choose what runs, only that the queue is read now.
       const from = sender.url ? new URL(sender.url).origin : "";
@@ -618,7 +657,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return tab ? lastJudgement.get(tab.id) || null : null;
     },
     "agent:run": () => agentTask(String(msg.text || ""), { source: "popup" }),
-    "agent:confirm": async () => { pendingConfirms.get(msg.id)?.resolve(msg.ok === true); return true; },
     "session-event": () => postEvent(msg.eventType, msg.data || {}).then(async (r) => { await refreshSession(); return r; }),
   };
   const h = handlers[msg?.type];

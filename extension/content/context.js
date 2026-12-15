@@ -4,8 +4,16 @@
 // type, form fields, cookies or page content beyond those few fields. Reports go only to the Bodi
 // service worker in this browser, which decides whether the page fits your current task.
 (() => {
-  if (window.top !== window || window.__bodiContext) return;
-  window.__bodiContext = true;
+  const connected = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
+  if (window.top !== window || !connected() || (typeof window.__bodiContext === "function" && window.__bodiContext())) return;
+  window.__bodiContext = connected;
+  const lifecycle = new AbortController();
+  const signal = lifecycle.signal;
+  const send = async message => {
+    if (!connected()) return null;
+    try { return await chrome.runtime.sendMessage(message); }
+    catch { return null; }
+  };
 
   // Bodi website bridge: on Bodi's own site (and local dev), mark that the extension is installed
   // and let the site open Bodi Vision or the Focus Studio. Pairing is checked again in the service
@@ -20,21 +28,22 @@
     // The signed-in site can pair this browser in one click (with a single-use code it just made
     // for the user's own account) and open Bodi Vision for calibration. Replies go back by postMessage.
     window.addEventListener("message", async (e) => {
-      if (e.source !== window || e.origin !== location.origin) return;
+      if (!connected() || e.source !== window || e.origin !== location.origin) return;
       const d = e.data;
       if (!d || d.source !== "bodi-site") return;
       const answer = (result) => window.postMessage({ source: "bodi-extension", id: d.id, ...result }, location.origin);
       try {
-        if (d.type === "open_studio") { await chrome.runtime.sendMessage({ type: "open-studio" }); answer({ ok: true }); }
-        else if (d.type === "open_vision") { await chrome.runtime.sendMessage({ type: "open-vision" }); answer({ ok: true }); }
+        if (d.type === "open_studio") { const r = await send({ type: "open-studio" }); answer({ ok: !!r?.ok }); }
+        else if (d.type === "open_vision") { const r = await send({ type: "open-vision" }); answer({ ok: !!r?.ok }); }
         // The site just queued a request (lock-in chat): pick it up now instead of on the 30 s alarm.
-        else if (d.type === "poll") { const r = await chrome.runtime.sendMessage({ type: "poll-now" }); answer({ ok: !!r?.ok }); }
+        else if (d.type === "sync_session") { const r = await send({ type: "sync-session" }); answer({ ok: !!r?.ok }); }
+        else if (d.type === "poll") { const r = await send({ type: "poll-now" }); answer({ ok: !!r?.ok }); }
         else if (d.type === "pair" && typeof d.code === "string" && d.code.length <= 64) {
-          const r = await chrome.runtime.sendMessage({ type: "pair", code: d.code });
+          const r = await send({ type: "pair", code: d.code });
           answer({ ok: !!r?.ok, error: r?.ok ? undefined : r?.message || r?.error || "pairing failed" });
         }
-      } catch (err) { answer({ ok: false, error: String(err?.message || err) }); }
-    });
+      } catch { answer({ ok: false, error: "Reload Bodi to reconnect Chrome." }); }
+    }, { signal });
   }
 
   let active = false, url = location.href, since = Date.now(), lastAsked = "";
@@ -73,14 +82,14 @@
     return { dwellSec: Math.round((Date.now() - since) / 1000), scrollScreensPerMin: Math.round((scrollPx / Math.max(1, innerHeight)) / mins * 10) / 10, clicks, keys };
   }
 
-  addEventListener("scroll", () => { scrollPx += Math.abs(window.scrollY - lastY); lastY = window.scrollY; }, { passive: true });
-  addEventListener("wheel", (e) => { if (window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true }); // feeds that scroll inner panes
-  addEventListener("click", () => { clicks++; }, true);
-  addEventListener("keydown", () => { keys++; }, true); // counts only; never which key
+  addEventListener("scroll", () => { scrollPx += Math.abs(window.scrollY - lastY); lastY = window.scrollY; }, { passive: true, signal });
+  addEventListener("wheel", (e) => { if (window.scrollY === lastY) scrollPx += Math.abs(e.deltaY); }, { passive: true, signal }); // feeds that scroll inner panes
+  addEventListener("click", () => { clicks++; }, { capture:true, signal });
+  addEventListener("keydown", () => { keys++; }, { capture:true, signal }); // counts only; never which key
 
   async function report(reason) {
     let r;
-    try { r = await chrome.runtime.sendMessage({ type: "context:page", reason, page: page(), behaviour: behaviour() }); } catch { return; }
+    try { r = await send({ type: "context:page", reason, page: page(), behaviour: behaviour() }); } catch { return; }
     const d = r?.data;
     active = !!d?.active;
     if (!active || !d.show) return;
@@ -98,11 +107,11 @@
     const root = host$.attachShadow({ mode: "closed" });
     const off = d.show === "nudge";
     root.innerHTML = `<style>
-      .b{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#201c2c;background:#fff;border-radius:16px;padding:16px 18px;width:340px;box-shadow:0 0 0 1px #e3dcec,0 18px 42px -12px #3d2a7a44}
-      .t{font-weight:600;margin-bottom:4px} .w{color:#50485f;font-size:12.5px;margin:6px 0 12px} .w li{margin-left:16px}
-      .r{display:flex;gap:8px;flex-wrap:wrap} button{font:600 13px system-ui;border:0;border-radius:10px;height:34px;padding:0 12px;cursor:pointer}
-      .p{background:#4a3cc0;color:#fff} .s{background:#f0ecfa;color:#201c2c} .x{position:absolute;top:8px;right:10px;background:none;color:#665f76;height:auto;padding:4px}
-      .e{font:500 10.5px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#4a3cc0}
+      .b{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f8fbff;background:#091322fa;border-radius:22px;padding:19px;box-sizing:border-box;width:min(360px,90vw);overflow-wrap:anywhere;box-shadow:0 0 0 1px #c8deff42,0 18px 60px #0007}
+      .t{font-weight:600;margin-bottom:4px} .w{color:#cdd9ea;font-size:12.5px;margin:6px 0 12px} .w li{margin-left:16px}
+      .r{display:flex;gap:8px;flex-wrap:wrap} button{font:600 13px system-ui;border:0;border-radius:22px;height:34px;padding:0 12px;cursor:pointer}
+      .p{background:white;color:#061121} .s{background:#ffffff16;color:white} .x{position:absolute;top:8px;right:10px;background:none;color:#cdd9ea;height:auto;padding:4px}
+      .e{font:500 10.5px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#b6e4ff}
     </style>
     <div class="b" role="dialog" aria-label="Bodi">
       <button class="x" data-a="close" aria-label="Dismiss">✕</button>
@@ -118,26 +127,74 @@
       const a = e.target?.dataset?.a;
       if (!a || !e.isTrusted) return;
       host$.remove(); host$ = null;
-      if (a === "allow") await chrome.runtime.sendMessage({ type: "context:allow", host: host(), path: page().path, scope: "page" });
-      if (a === "back") await chrome.runtime.sendMessage({ type: "context:back" });
+      if (a === "allow") await send({ type: "context:allow", host: host(), path: page().path, scope: "page" });
+      if (a === "back") await send({ type: "context:back" });
     });
     document.documentElement.append(host$);
     if (!off) setTimeout(() => { host$?.remove(); host$ = null; }, 20000);
   }
 
   // SPA navigation (YouTube, Reddit, X…) doesn't reload the page.
-  setInterval(() => {
+  const navigation = setInterval(() => {
+    if (!connected()) {
+      clearInterval(navigation);
+      clearInterval(checks);
+      lifecycle.abort();
+      host$?.remove();
+      return;
+    }
     if (location.href !== url) {
       url = location.href; since = Date.now(); scrollPx = 0; clicks = 0; keys = 0; windowStart = Date.now();
       host$?.remove(); host$ = null;
       setTimeout(() => report("navigate"), 1500); // let the title update
     }
   }, 1000);
-  setInterval(() => { if (active || Math.random() < 0.34) report("tick"); }, 10000); // idle pages check in every ~30 s
+  const checks = setInterval(() => { if (active || Math.random() < 0.34) report("tick"); }, 10000); // idle pages check in every ~30 s
   // The Bodi agent can ask what this page is about (same few fields as above, nothing more).
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
-    if (sender.id !== chrome.runtime.id || m?.type !== "bodi:page") return false;
+    if (!connected() || sender.id !== chrome.runtime.id) return false;
+    if (m?.type === "bodi:approval") {
+      requestApproval(m, reply);
+      return true;
+    }
+    if (m?.type !== "bodi:page") return false;
     reply(page()); return false;
   });
+  function requestApproval({ text, secs }, reply) {
+    const host = document.createElement("div");
+    host.setAttribute("data-bodi-approval", "");
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = `<style>
+      :host { all:initial; position:fixed; z-index:2147483647; right:18px; bottom:24px; }
+      section { font:14px/1.5 "Mona Sans",system-ui,sans-serif; color:#f8fbff; box-sizing:border-box;
+        width:min(360px,90vw); background:#091322fa; border:1px solid #c8deff42;
+        border-radius:22px; padding:21px; box-shadow:0 18px 60px #0007; }
+      strong { font-size:16px } p { color:#cdd9ea; overflow-wrap:anywhere; margin:8px 0 18px; }
+      button { border:1px solid #ffffff40; color:white; background:transparent; font:inherit;
+        font-weight:500; padding:9px 16px; border-radius:24px; cursor:pointer; margin-right:8px; }
+      button:last-child { background:white; color:#061121 }
+    </style><section role="alertdialog" aria-label="Confirm closing tabs">
+      <strong>Bodi needs your OK</strong><p></p>
+      <button>Keep open</button><button id="approve">Close tabs</button>
+    </section>`;
+    root.querySelector("p").textContent = text;
+    const finish = approved => {
+      clearTimeout(timer);
+      host.remove();
+      signal.removeEventListener("abort", cancel);
+      window.removeEventListener("pagehide", cancel);
+      if (connected()) reply({ approved });
+    };
+    const cancel = () => finish(false);
+    const timer = setTimeout(cancel, secs * 1000);
+    signal.addEventListener("abort", cancel);
+    window.addEventListener("pagehide", cancel);
+    root.addEventListener("click", event => {
+      if (event.isTrusted && event.target instanceof HTMLButtonElement) finish(event.target.id === "approve");
+    });
+    root.addEventListener("keydown", event => { if (event.key === "Escape") cancel(); });
+    document.documentElement.append(host);
+    root.querySelector("button").focus({ preventScroll:true });
+  }
   report("load");
 })();

@@ -1,22 +1,19 @@
 "use client";
+import Scenery from "./scenery";
 import { Brand } from "./brand";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Me } from "./app-client";
 import "./app.css";
 
 const pages = [
-  ["dashboard", "Home"], ["planner", "Planner"], ["lockin", "Focus"], ["progress", "Progress"], ["devices", "Devices"],
+  ["dashboard", "Home"], ["planner", "Planner"], ["lockin", "Focus"], ["progress", "Progress"], ["account", "Settings"],
 ] as const;
 
-export function AppShell({ me, active, children, wide }: { me: Me | null; active?: typeof pages[number][0] | "account"; children: ReactNode; wide?: boolean }) {
+export function AppShell({ me, active, children, wide }: { me: Me | null; active?: typeof pages[number][0]; children: ReactNode; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-  // Settings sits in the closed menu, so its link never scrolls into view to prefetch itself.
-  useEffect(() => { router.prefetch("/account"); }, [router]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
@@ -28,7 +25,7 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
   const initials = me?.name ? me.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase() : "";
   return (
     <div className="app" data-view={active}>
-      <div aria-hidden="true" className="scenery" />
+      <Scenery view={active} />
       <header className="app-bar">
         <div className={`app-width app-bar-inner${wide ? " is-wide" : ""}`}>
           <Link className="app-brand" href="/dashboard" aria-label="Bodi dashboard">

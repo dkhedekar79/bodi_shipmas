@@ -160,8 +160,16 @@ body:has(.policy,.phone-connect) {
   --foreground:#f6faff; --line:#ffffff29; --line-strong:#ffffff50;
   --color-ink2:#cedbea; --color-accent:#b6e4ff; --color-mut:#a3bad5; --accent:#b6e4ff;
   --surface:#0a1627;
-  background:linear-gradient(#030713ab,#030713f5),url(/orbit/glacier.webp) center/cover fixed #020510;
+  background:#020510; isolation:isolate;
   color:var(--foreground);
+}
+body:has(.policy,.phone-connect)::before {
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:linear-gradient(#030713ab,#030713f5),url(/orbit/glacier.webp) center/cover;
+}
+@keyframes approach { to { transform:scale(1.12) translateX(2%); } }
+@media(prefers-reduced-motion:no-preference) {
+  body:has(.policy,.phone-connect)::before { animation:approach 34s ease-in-out infinite alternate; }
 }
 body:has(.policy) .site-header { background:#020815bf; }
 .policy .policy-body section { padding:26px 0; border-radius:0; border:0; border-top:1px solid var(--line); background:none; }

@@ -65,9 +65,7 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
   const C = 2 * Math.PI * 140;
   const pct = Math.min(1, Math.max(0, left / total));
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!confirmEnd) return; const t = setTimeout(() => setConfirmEnd(false), 4000); return () => clearTimeout(t); }, [confirmEnd]);
   // Show the time left in the tab title so it's visible from other tabs.
   useEffect(() => {
     if (!now) return;
@@ -77,7 +75,7 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
   const act = async (name: string, fn: () => Promise<unknown>) => {
     setBusy(name); setErr(null);
     try { await fn(); await reload(); } catch (e) { setErr(e instanceof ApiError ? "That didn’t go through. Try again." : "You look offline. Try again."); }
-    finally { setBusy(null); setConfirmEnd(false); }
+    finally { setBusy(null); }
   };
   const endsLabel = new Date(session.endsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   return (
@@ -105,12 +103,12 @@ function Timer({ live, reload }: { live: Live; reload: () => Promise<void> }) {
             <button disabled={!!busy} onClick={() => act("b10", () => controls.break(connections, 10))}>{busy === "b10" ? "…" : "10 min break"}</button>
           </>
         )}
-        <button disabled={!!busy} aria-live="polite" onClick={() => confirmEnd ? act("stop", () => controls.stop(connections)) : setConfirmEnd(true)}>
-          {busy === "stop" ? "Ending…" : confirmEnd ? "Tap again to end" : "End session"}
+        <button disabled={!!busy} aria-live="polite" onClick={() => act("stop", () => controls.stop(session))}>
+          {busy === "stop" ? "Ending…" : "End session"}
         </button>
       </div>
       {err && <p className="note" role="alert">{err}</p>}
-      <p className="note">{chromeOnline(connections) ? "Chrome is keeping you on task." : <Link className="link" href="/devices">Connect Chrome for distraction blocking <span className="arrow-icon arrow-up" aria-hidden="true" /></Link>}</p>
+      <p className="note">{chromeOnline(connections) ? "Chrome is keeping you on task." : <Link className="link" href="/account#devices">Connect Chrome for distraction blocking <span className="arrow-icon arrow-up" aria-hidden="true" /></Link>}</p>
     </section>
   );
 }

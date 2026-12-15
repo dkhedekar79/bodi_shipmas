@@ -1,3 +1,4 @@
+import { sendToBodi as send } from "../shared/runtime.js";
 // Bodi Vision page: camera, local MediaPipe inference, calibration, overlay, and UI.
 // Everything runs on-device. Frames are processed in memory and dropped; nothing is stored or uploaded.
 import { FilesetResolver, ObjectDetector, PoseLandmarker, HandLandmarker, FaceLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
@@ -24,7 +25,6 @@ function findPens(frame, w, h, hands) {
 
 const $ = (id) => document.getElementById(id);
 const url = (p) => chrome.runtime.getURL(p);
-const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 const pct = (x) => `${Math.round(x * 100)}%`;
 const params = new URLSearchParams(location.search);
 const setupOnly = params.get("setup") === "1";

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { chromeOnline, controls, useNow, type Live } from "./app-client";
 import { ApiError } from "./lib-client";
+import { suggest } from "./suggestions";
 import MessageText from "./lockin/message-text";
 
 // ---------- chat ----------
@@ -11,7 +12,7 @@ interface Msg { id: string; from: "me" | "bodi" | "sys"; text: string; cmd?: str
 const newMsg = (from: Msg["from"], text: string): Msg => ({ id: crypto.randomUUID(), from, text, at: Date.now() });
 const SEND = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
 
-export default function Chat({ live }: { live: Live }) {
+export default function Chat({ live, draft = "" }: { live: Live; draft?: string }) {
   const key = `bodi.chat.${live.session.id}`;
   // Mounted only in the browser (after the first data load), so storage is safe to read here.
   const [msgs, setMsgs] = useState<Msg[]>(() => { try { return JSON.parse(sessionStorage.getItem(key) || "[]"); } catch { return []; } });
@@ -20,7 +21,7 @@ export default function Chat({ live }: { live: Live }) {
   const logRef = useRef<HTMLDivElement>(null);
   const now = useNow();
   const online = chromeOnline(live.connections);
-  const task = live.session.status === "active" || live.session.status === "break" ? live.session.task : "";
+  const task = live.session.status === "active" || live.session.status === "break" ? live.session.task : draft;
   // Bodi's replies (and failures) come from the live feed, matched to what we asked.
   const shown = useMemo(() => {
     const out: Msg[] = [];
@@ -52,7 +53,7 @@ export default function Chat({ live }: { live: Live }) {
       setMsgs((m) => [...m, newMsg("sys", msg)]);
     } finally { setSending(false); }
   };
-  const suggestions = task
+  const suggestions = draft ? suggest(draft, []).actions : task
     ? ["Open my notes for this", "Find a short video that explains this", "Close my distracting tabs", "Quiz me with one question"]
     : ["Open my notes", "Find a study playlist on YouTube", "What should I work on first?"];
   return (
@@ -62,11 +63,14 @@ export default function Chat({ live }: { live: Live }) {
         <div><strong>Bodi</strong><span>{online ? "Can open sites and find things for you" : "Offline: connect Chrome to chat"}</span></div>
       </div>
       <div className="chat-log" ref={logRef} aria-live="polite">
-        {!shown.length && <p className="msg bodi">{online ? "What do you need? Try “Open my biology notes” or “Find a video on enzymes”." : "Connect the extension to ask me questions, open your work and set up your tabs."}</p>}
+        {!shown.length && <p className="msg bodi">{online ? draft ? `I can help with “${draft}”. Want me to find something first, or start your orbit with the timer you picked?` : "What do you need? Try “Open my biology notes” or “Find a video on enzymes”." : "Connect the extension to ask me questions, open your work and set up your tabs."}</p>}
         {shown.map((m) => <p key={m.id} className={`msg ${m.from}`}>{m.from === "bodi" ? <MessageText text={m.text} /> : m.text}</p>)}
         {(waiting || sending) && <span className="typing" aria-label="Bodi is working"><i /><i /><i /></span>}
       </div>
-      {!shown.length && online && <div className="chat-suggest">{suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)}>{s}</button>)}</div>}
+      {online && (!shown.length || draft) && <div className="chat-suggest">
+        {draft && <button type="submit" form="start-orbit">Start orbit</button>}
+        {!shown.length && suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)}>{s}</button>)}
+      </div>}
       {!online && <p className="chat-off"><Link className="link" href="/onboarding?step=chrome">Connect Chrome</Link></p>}
       <form className="chat-form" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
         <label className="sr-only" htmlFor="chat-input">Message Bodi</label>

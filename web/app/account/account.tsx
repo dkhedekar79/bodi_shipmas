@@ -5,6 +5,7 @@ import { AppShell, PageSkeleton } from "../app-shell";
 import { useLive } from "../app-client";
 import { api, ApiError } from "../lib-client";
 import { planKey } from "../planner/plans";
+import Devices from "../devices/devices";
 import PersonalityPanel from "./personality";
 
 export default function Account() {
@@ -41,6 +42,7 @@ export default function Account() {
       <div className="account">
         <div><h1>Settings.</h1><p className="start-hint">Your Bodi is saved in this browser · using Bodi since {since}</p></div>
 
+        <Devices c={live.connections} reload={reload} />
         <section className="panel">
           <div className="panel-head"><h2>Profile</h2></div>
           <form onSubmit={saveName}>
@@ -52,7 +54,6 @@ export default function Account() {
 
         <PersonalityPanel saved={me.personality ?? ""} onSaved={reload} />
 
-        <Link className="link" href="/devices">Manage connected devices <span className="arrow-icon arrow-up" aria-hidden="true" /></Link>
         <section className="panel">
           <div className="panel-head"><h2>Your data</h2></div>
           <p className="start-hint">There’s no account or password. Your sessions are linked to this browser by a private cookie, so clearing this site’s cookies starts you fresh. You agreed to the <Link className="link" href="/terms">Terms of Service</Link> and <Link className="link" href="/privacy">Privacy Policy</Link> when you started.</p>

@@ -56,9 +56,17 @@ export const POST = route(async (req) => {
 
   if (a.role === "web") {
     if (!WEB_ALLOWED.has(type)) throw new HttpError(403, "event_not_allowed_for_web");
-    const ext = activeExtension(await db().listConnections(s.id));
-    const alive = ext?.last_seen_at && nowMs - Date.parse(ext.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
-    if (alive) throw new HttpError(409, "extension_paired_use_commands", "A paired extension owns timer transitions; send a command instead.");
+    // Ending a session must not wait behind an agent command or a pending approval.
+    if (type === "session_stopped") {
+      if (rawData.startedAt && Date.parse(String(rawData.startedAt)) !== Date.parse(s.started_at)) {
+        throw new HttpError(409, "session_changed", "A different session has started.");
+      }
+      if (s.status !== "active" && s.status !== "break") return json({ ok: true, eventId });
+    } else {
+      const ext = activeExtension(await db().listConnections(s.id));
+      const alive = ext?.last_seen_at && nowMs - Date.parse(ext.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
+      if (alive) throw new HttpError(409, "extension_paired_use_commands", "A paired extension owns timer transitions; send a command instead.");
+    }
   }
 
   if (type === "heartbeat") {
