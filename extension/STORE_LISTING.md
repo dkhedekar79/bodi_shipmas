@@ -25,7 +25,8 @@ WHAT BODI DOES
 • Sets up your workspace. Start a focus block from the toolbar, the Bodi website or a text from your phone. Bodi opens the right tabs, groups them and starts a focus → break timer.
 • Does browser chores for you. Ask Bodi to open a Google Doc, find a revision video, pin a tab or list what's open. It researches what you ask for and opens the best sites, follows links, scrolls, clicks buttons, types into search boxes and documents, and can look at a tab with a screenshot, all in background tabs so you can keep working.
 • Knows a revision video from a random one. During a focus block, Bodi judges each page against your task and how you're using it (Shorts, feeds, video hopping). It blocks or nudges only when the page is off task and always explains why. Say "It's for my task" to carry on.
-• Bodi Vision (optional). Calibrate in 15 seconds and Bodi notices when you're looking down at a phone, then sends a gentle check-in. Video is analysed on your computer with bundled MediaPipe models. No video or images ever leave your device. Looking down at notes doesn't count.
+• Bodi on every tab. A small Bodi floats in the corner: hover for today’s focus time, click to chat.
+• Bodi Vision (optional, on the Bodi website). Calibrate in 15 seconds and Bodi notices when you’re looking down at a phone, then sends a gentle check-in. Video is analysed on your computer with MediaPipe models. No video or images ever leave your device. Looking down at notes doesn't count.
 
 PRIVACY
 • The camera is off until you turn it on, and frames never leave your computer.
@@ -58,7 +59,7 @@ Bodi helps the user stay focused on a task they choose. It sets up the browser f
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Saves the pairing token for the user's Bodi session, focus settings, Vision calibration angles and recent nudges in chrome.storage.local. |
+| `storage` | Saves the pairing token for the user's Bodi session, focus settings, whether the floating Bodi is shown and recent Vision nudges in chrome.storage.local. |
 | `alarms` | Ends focus blocks and breaks on time and checks every 30 seconds for requests the user sent from the Bodi website or their phone. |
 | `tabs` | Opens the tabs a focus block needs, reads the active tab's title and address to tell whether it fits the user's task, and replaces an off-task tab with Bodi's block page. |
 | `tabGroups` | Groups the tabs Bodi opens for a focus block under one labelled group so the workspace stays tidy. |
@@ -95,7 +96,7 @@ Certify all three statements: data is not sold to third parties, is not used or 
 No account or login is needed.
 1. Click the Bodi toolbar icon, type a task (e.g. "Cell biology revision"), pick 15 min and press "Lock in". Bodi opens a workspace and starts the timer.
 2. During the block, open https://www.youtube.com/shorts. Bodi replaces it with its "Not now. You're locked in." page and explains why.
-3. Optional: open Settings from the popup, choose "Open Bodi Vision" and turn on the camera. Everything runs locally.
+3. Optional: open Settings from the popup, choose "Open Bodi Vision" (on the Bodi website) and turn on the camera. Everything runs locally.
 Texting Bodi from a phone needs a live messaging number and is not required to review the extension.
 ```
 

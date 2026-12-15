@@ -45,6 +45,7 @@ export function AppShell({ me, active, children, wide }: { me: Me | null; active
               <div className="app-menu" role="menu">
                 {me && <div className="app-menu-who"><strong>{me.name || "Your Bodi"}</strong><span>Saved in this browser</span></div>}
                 <Link role="menuitem" href="/account" onClick={() => setOpen(false)}>Settings</Link>
+                <a role="menuitem" href="/vision">Bodi Vision</a>
                 <Link role="menuitem" href="/onboarding" onClick={() => setOpen(false)}>Setup checklist</Link>
                 <Link role="menuitem" href="/">Watch the film</Link>
                 <Link role="menuitem" href="/terms" onClick={() => setOpen(false)}>Terms</Link>

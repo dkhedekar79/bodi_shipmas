@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CROP, findPen, penDetection, cropFor, toGray } from "../vision/pen.js";
-import { detectWriting, FrameMemory } from "../vision/engine.js";
+import { CROP, findPen, penDetection, cropFor, toGray } from "../../web/public/vision/pen.js";
+import { detectWriting, FrameMemory } from "../../web/public/vision/engine.js";
 
 // A hand in crop pixels: wrist at bottom, pinch (thumb 4, index 8) up and to the left.
 function handPx() {

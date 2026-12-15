@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, nearBox } from "../vision/engine.js";
+import { analyzeFrame, DistractionMachine, FrameMemory, STATES, DEFAULT_SETTINGS, sanitizeSettings, normaliseDetection, nearBox } from "../../web/public/vision/engine.js";
 
 const S = { ...DEFAULT_SETTINGS, sustainSeconds: 5, cooldownSeconds: 120 };
 const phoneAt = (x, y, score = 0.8) => ({ label: "cell phone", score, box: { x, y, w: 0.12, h: 0.2 } });

@@ -45,4 +45,5 @@ export const api = {
   agentStep: (token, body) => call("/agent", { method: "POST", token, body }),
   agentReply: (token, body) => call("/agent/reply", { method: "POST", token, body }),
   disconnect: (token) => call("/disconnect", { method: "POST", token, body: {} }),
+  history: (token, tz) => call(`/history?tz=${tz}`, { token }),
 };

@@ -1,6 +1,7 @@
 // Bodi service worker: pairing, heartbeat, command polling, browser-distraction events,
 // and the bridge that turns Bodi Vision triggers into nudges and backend events.
-// The service worker never touches the camera; Bodi Vision runs in its own extension page.
+// The service worker never touches the camera; Bodi Vision runs on the Bodi website (/vision) and
+// talks to it through the site bridge in content/context.js.
 import { api, ApiError, SITE_URL } from "./lib/api.js";
 import { judgePageAI } from "./lib/ai.js";
 import { judgePage, matches as matchList, listMatch, cleanList, DEFAULT_BLOCK, domainOf } from "./lib/context.js";
@@ -12,7 +13,13 @@ const TICK = "bodi-tick";
 const TIMER = "bodi-timer";
 const BLOCKED_PAGE = "blocked/blocked.html";
 const BREAK_MINUTES = 5;
-const VISION_PAGE = "vision/vision.html";
+// The tab running Bodi Vision on the website, so breaks can pause and resume it.
+const visionTab = async () => (await chrome.storage.session.get("visionTabId")).visionTabId ?? null;
+async function visionControl(action) {
+  const id = await visionTab();
+  if (id === null) return null;
+  return chrome.tabs.sendMessage(id, { type: "vision:control", action }, { frameId: 0 }).catch(() => null);
+}
 const DISTRACTION_COOLDOWN_MS = 120_000;
 
 
@@ -29,8 +36,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     await set({ alwaysBlock: [...new Set([...DEFAULT_BLOCK, ...list])], blockDefaultsV2: true });
   }
   if ((await get("smartAI")) === undefined) await set({ smartAI: true });
-  await local.remove(["blocklist", "siteMode", "petEnabled"]);
-  await chrome.storage.session.remove("petChat");
+  await local.remove(["blocklist", "siteMode"]);
   await set({ visionActive: false });
   ensureAlarm();
   // Reloads orphan the old isolated worlds. Put a fresh bridge in open web tabs
@@ -39,7 +45,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     for (const tab of await chrome.tabs.query({ url: ["https://*/*", "http://*/*"] })) {
       if (!tab.id || tab.discarded) continue;
       void chrome.scripting.executeScript({
-        target: { tabId: tab.id }, files: ["content/context.js", "content/browser.js"],
+        target: { tabId: tab.id }, files: ["content/context.js", "content/browser.js", "content/pet-style.js", "content/pet.js"],
       }).catch(() => {}); // e.g. Chrome Web Store
     }
   }
@@ -87,7 +93,7 @@ async function noteBreak(type, p) {
     const minutesLeft = Math.min(90, Math.max(1, Math.round((Date.parse(ses.endsAt) - Date.now()) / 60_000)));
     const visionWasOn = !!(await get("visionActive"));
     await set({ breakResume: { task: ses.task, minutesLeft, visionWasOn } });
-    if (visionWasOn) chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
+    if (visionWasOn) void visionControl("pause");
   } else if (type === "session_stopped") await local.remove("breakResume");
 }
 
@@ -149,7 +155,7 @@ async function refreshSession() {
     if (r.session.status === "stopped") {
       await local.remove("breakResume");
       if (was === "active" || was === "break") {
-        chrome.runtime.sendMessage({ type: "vision:control", action: "pause" }).catch(() => {});
+        void visionControl("pause");
       }
     }
     if (r.connections?.phoneVerified || Date.now() < linkingUntil) schedulePhonePoll();
@@ -164,17 +170,10 @@ async function restoreVisionAfterBreak() {
   const back = await get("breakResume");
   await local.remove("breakResume");
   if (!back?.visionWasOn) return;
-  const base = chrome.runtime.getURL(VISION_PAGE);
-  const tabs = await chrome.tabs.query({ url: `${base}*` }).catch(() => []);
-  const monitor = tabs.find(isMainTab);
-  if (monitor) {
-    const r = await chrome.runtime.sendMessage({ type: "vision:control", action: "resume" }).catch(() => null);
-    if (r?.ok) return;
-    await chrome.tabs.update(monitor.id, { url: `${base}?autostart=1` }).catch(() => {});
-    return;
-  }
+  const r = await visionControl("resume");
+  if (r?.ok) return;
   // No Vision tab (closed during the break): open one in the background and let it start the camera.
-  await chrome.tabs.create({ url: `${base}?autostart=1`, active: false }).catch(() => {});
+  await chrome.tabs.create({ url: new URL("/vision?autostart=1", SITE_URL).href, active: false }).catch(() => {});
 }
 
 // The 30 s alarm handles wakeups and full session sync. Between ticks only check the
@@ -537,28 +536,17 @@ chrome.notifications.onClicked.addListener((id) => {
   chrome.notifications.clear(id);
 });
 
-// ---------- Bodi Vision bridge ----------
-// Vision and Focus Studio each get their own tab, opened next to the tab you were on, so
-// they never replace your work. An existing tab is reused rather than duplicated.
-const isMainTab = tab => tab.url && !new URL(tab.url).searchParams.has("setup");
-async function openOwnTab(path, opener) {
-  const url = chrome.runtime.getURL(path);
-  const existing = (await chrome.tabs.query({ url: `${url}*` })).find(isMainTab);
-  if (existing) {
-    await chrome.tabs.update(existing.id, { active: true });
-    await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
-    return existing;
-  }
-  const [from] = opener ? [opener] : await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const where = from && from.windowId !== undefined ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
-  return chrome.tabs.create({ url, active: true, ...where }).catch(() => chrome.tabs.create({ url, active: true }));
-}
-const openVision = (opener) => openOwnTab(VISION_PAGE, opener);
+// ---------- Bodi Vision and Focus Studio (both on the website) ----------
+// Each gets its own tab, opened next to the tab you were on, so it never replaces your work.
+const openVision = (opener) => openStudio(opener, "/vision");
 // Focus Studio is the website's Focus page now; reuse an open Bodi tab instead of adding another.
 async function openStudio(opener, path = "/lockin") {
   const url = new URL(path, SITE_URL).href;
   const tabs = await chrome.tabs.query({ url: `${SITE_URL}/*` }).catch(() => []);
-  const existing = tabs.find((t) => /^\/(lockin|dashboard)\b/.test(new URL(t.url).pathname)) || tabs.find((t) => new URL(t.url).pathname === new URL(url).pathname);
+  const want = new URL(url).pathname;
+  const existing = want === "/lockin"
+    ? tabs.find((t) => /^\/(lockin|dashboard)\b/.test(new URL(t.url).pathname))
+    : tabs.find((t) => new URL(t.url).pathname === want);
   if (existing) {
     await chrome.tabs.update(existing.id, { active: true, ...(new URL(existing.url).pathname === new URL(url).pathname ? {} : { url }) });
     await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
@@ -573,8 +561,8 @@ const fromBodiSite = (sender) => {
   return from === SITE_URL || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from) || (!sender.tab && from === location.origin);
 };
 async function extensionSettings() {
-  const { alwaysAllow = [], alwaysBlock = [], smartAI } = await local.get(["alwaysAllow", "alwaysBlock", "smartAI"]);
-  return { alwaysAllow, alwaysBlock, smartAI: smartAI !== false };
+  const { alwaysAllow = [], alwaysBlock = [], smartAI, petEnabled } = await local.get(["alwaysAllow", "alwaysBlock", "smartAI", "petEnabled"]);
+  return { alwaysAllow, alwaysBlock, smartAI: smartAI !== false, petEnabled: petEnabled !== false };
 }
 
 async function visionTrigger(msg) {
@@ -611,6 +599,81 @@ async function reminderOutcome(eventId) {
     if (status && status !== "active") return { text: "held", detail: `session is ${status}` };
     return { text: "held", detail: "cooldown or reminder limit" };
   } catch { return {}; }
+}
+
+// ---------- floating pet (content/pet.js) ----------
+let petRequest = null;
+let petSync = null, lastPetSync = 0;
+let petStats = null; // { at, token, data }
+
+async function petChat(sessionId) {
+  if (!sessionId) return [];
+  const { petChat } = await chrome.storage.session.get("petChat");
+  return petChat?.sessionId === sessionId ? petChat.messages : [];
+}
+
+/** Today's focus minutes and sessions plus the streak, for the pet's hover card (cached a minute). */
+async function todayStats(p) {
+  if (!p?.token) return null;
+  if (petStats?.token === p.token && Date.now() - petStats.at < 60_000) return petStats.data;
+  try {
+    const r = await api.history(p.token, new Date().getTimezoneOffset());
+    const day = r.stats?.days?.at(-1);
+    const data = { todayMinutes: day?.minutes ?? 0, todayBlocks: day?.blocks ?? 0, streakDays: r.stats?.streakDays ?? 0 };
+    petStats = { at: Date.now(), token: p.token, data };
+    return data;
+  } catch { return petStats?.token === p.token ? petStats.data : null; }
+}
+
+function petPage(sender) {
+  return !!sender.tab && !sender.tab.incognito && sender.frameId === 0 && !!hostOf(sender.url);
+}
+
+async function petState(sender) {
+  if (!petPage(sender)) throw new Error("Bodi is only available in a browser tab.");
+  if ((await get("petEnabled")) === false) return { enabled: false };
+  let p = await pairing();
+  // All open tabs share one remote refresh. Timer ticks themselves draw locally.
+  if (p && Date.now() - lastPetSync >= 5000) {
+    lastPetSync = Date.now();
+    petSync ||= refreshSession().finally(() => { petSync = null; });
+  }
+  if (petSync) {
+    await petSync;
+    p = await pairing();
+  }
+  return {
+    enabled: true, paired: !!p, session: p?.session ?? null, stats: await todayStats(p),
+    messages: await petChat(p?.sessionId), busy: !!p && petRequest === p.sessionId,
+  };
+}
+
+async function askPet(text, sender) {
+  if (!petPage(sender) || (await get("petEnabled")) === false) throw new Error("Open Bodi to chat.");
+  text = typeof text === "string" ? text.trim().slice(0, 500) : "";
+  if (!text) throw new Error("Enter a message first.");
+  const p = await pairing();
+  if (!p) throw new Error("Connect Bodi to your dashboard first.");
+  if (petRequest) throw new Error("Bodi is still working on the last request.");
+  petRequest = p.sessionId;
+  try {
+    const conversation = await petChat(p.sessionId);
+    const messages = [...conversation, { from: "them", text }].slice(-16);
+    await chrome.storage.session.set({ petChat: { sessionId: p.sessionId, messages } });
+    let reply;
+    try { reply = (await agentTask(text, { source: "popup" })).reply; }
+    catch { reply = "I couldn’t complete that request. Check your Bodi connection and try again."; }
+    if ((await pairing())?.token === p.token) {
+      await chrome.storage.session.set({ petChat: { sessionId: p.sessionId, messages: [...messages, { from: "bodi", text: reply }].slice(-16) } });
+    }
+  } finally { petRequest = null; }
+}
+
+async function setPetEnabled(enabled) {
+  await set({ petEnabled: enabled });
+  for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
+    if (tab.id) void chrome.tabs.sendMessage(tab.id, { type: "pet:visibility-changed", enabled }, { frameId: 0 }).catch(() => {});
+  }
 }
 
 // ---------- messages from popup and Bodi Vision ----------
@@ -650,6 +713,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       if (!fromBodiSite(sender)) throw new Error("not allowed");
       const v = msg.settings || {};
       if (typeof v.smartAI === "boolean") await set({ smartAI: v.smartAI });
+      if (typeof v.petEnabled === "boolean") await setPetEnabled(v.petEnabled);
       if (typeof v.allowText === "string" || typeof v.blockText === "string") {
         const cur = await extensionSettings();
         const alwaysAllow = typeof v.allowText === "string" ? cleanList(v.allowText) : cur.alwaysAllow;
@@ -659,12 +723,23 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return extensionSettings();
     },
     "vision:status": async () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      if (sender.tab?.id !== undefined) await chrome.storage.session.set({ visionTabId: msg.active || msg.state === "paused" ? sender.tab.id : null });
       const was = !!(await get("visionActive"));
       await set({ visionActive: !!msg.active, visionState: msg.state || (msg.active ? "monitoring" : "inactive") });
       if (was !== !!msg.active) await heartbeat();
       return true;
     },
-    "vision:trigger": () => visionTrigger(msg),
+    "vision:trigger": () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      return visionTrigger(msg);
+    },
+    "vision:calibrated": async () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      await set({ visionCalibration: { at: new Date().toISOString() } });
+      await heartbeat();
+      return true;
+    },
     "start-session": () => startSession(msg),
     "connect-phone": async () => {
       const p = await pairing();
@@ -700,6 +775,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return tab ? lastJudgement.get(tab.id) || null : null;
     },
     "agent:run": () => agentTask(String(msg.text || ""), { source: "popup" }),
+    "pet:state": () => petState(sender),
+    "pet:ask": () => askPet(msg.text, sender),
+    "pet:connect": () => {
+      if (!petPage(sender)) throw new Error("Open Bodi to connect.");
+      return chrome.tabs.create({ url: new URL("/onboarding", SITE_URL).href }).then(() => true);
+    },
+    // A tab's Bodi can only hide itself; showing it again happens in Settings on the Bodi site.
+    "pet:visibility": async () => {
+      if (!(petPage(sender) && msg.enabled === false)) throw new Error("Turn Bodi back on in Settings on the Bodi website.");
+      await setPetEnabled(false);
+      return true;
+    },
     "session-event": () => postEvent(msg.eventType, msg.data || {}).then(async (r) => { await refreshSession(); return r; }),
   };
   const h = handlers[msg?.type];
@@ -716,9 +803,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 // Vision tab closed: monitoring stops with it.
-chrome.tabs.onRemoved.addListener(async () => {
-  if (!(await get("visionActive"))) return;
-  const url = chrome.runtime.getURL(VISION_PAGE);
-  const tabs = await chrome.tabs.query({ url: `${url}*` });
-  if (!tabs.some(isMainTab)) { await set({ visionActive: false, visionState: "inactive" }); heartbeat(); }
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  if (tabId !== (await visionTab())) return;
+  await chrome.storage.session.set({ visionTabId: null });
+  if (await get("visionActive")) { await set({ visionActive: false, visionState: "inactive" }); heartbeat(); }
 });
