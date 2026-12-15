@@ -20,7 +20,7 @@ const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "b
 });
 let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
 const id = new URL(sw.url()).host;
-const hub = await ctx.newPage(); await hub.goto(`chrome-extension://${id}/options/options.html`);
+const hub = await ctx.newPage(); await hub.goto(`chrome-extension://${id}/popup/popup.html`);
 const send = (m) => hub.evaluate((m) => chrome.runtime.sendMessage(m), m);
 const vstate = async (p) => p.evaluate(() => window.__bodiVision?.state).catch(() => null);
 const until = async (fn, ms = 40000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 500)); } return null; };

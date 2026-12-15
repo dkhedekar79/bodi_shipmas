@@ -3,7 +3,7 @@
 // The service worker never touches the camera; Bodi Vision runs in its own extension page.
 import { api, ApiError, SITE_URL } from "./lib/api.js";
 import { judgePageAI } from "./lib/ai.js";
-import { judgePage, matches as matchList, domainOf } from "./lib/context.js";
+import { judgePage, matches as matchList, listMatch, cleanList, DEFAULT_BLOCK, domainOf } from "./lib/context.js";
 import { makeTools, fireReminder } from "./lib/tools.js";
 import { runAgent } from "./lib/agent.js";
 import { returnToWork } from "./lib/work-tabs.js";
@@ -22,7 +22,12 @@ const set = (o) => local.set(o);
 
 // ---------- lifecycle ----------
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (!(await get("alwaysBlock"))) await set({ alwaysBlock: [], alwaysAllow: [] });
+  if (!(await get("alwaysBlock"))) await set({ alwaysBlock: [...DEFAULT_BLOCK], alwaysAllow: [] });
+  // 0.12: only YouTube Shorts is blocked by default, never the whole of youtube.com.
+  if (!(await get("blockDefaultsV2"))) {
+    const list = ((await get("alwaysBlock")) || []).filter((d) => d !== "youtube.com");
+    await set({ alwaysBlock: [...new Set([...DEFAULT_BLOCK, ...list])], blockDefaultsV2: true });
+  }
   if ((await get("smartAI")) === undefined) await set({ smartAI: true });
   await local.remove(["blocklist", "siteMode", "petEnabled"]);
   await chrome.storage.session.remove("petChat");
@@ -439,9 +444,9 @@ async function checkTab(tab) {
   const host = hostOf(tab?.url);
   const p = await pairing();
   if (!host || p?.session?.status !== "active") return false;
-  const listed = matchList(host, (await get("alwaysBlock")) || []);
-  if (!listed || matchList(host, (await get("alwaysAllow")) || [])) return false;
   const url = new URL(tab.url);
+  const listed = listMatch(host, url.pathname, (await get("alwaysBlock")) || []);
+  if (!listed || listMatch(host, url.pathname, (await get("alwaysAllow")) || [])) return false;
   const path = url.pathname.slice(0, 120) + (url.searchParams.get("v") ? `?v=${url.searchParams.get("v").slice(0, 200)}` : "");
   const allow = await sessionAllow(p.session.id);
   if (allow.pages.includes(host + path) || matchList(host, allow.domains)) return false;
@@ -536,7 +541,6 @@ chrome.notifications.onClicked.addListener((id) => {
 // Vision and Focus Studio each get their own tab, opened next to the tab you were on, so
 // they never replace your work. An existing tab is reused rather than duplicated.
 const isMainTab = tab => tab.url && !new URL(tab.url).searchParams.has("setup");
-const STUDIO_PAGE = "studio/studio.html";
 async function openOwnTab(path, opener) {
   const url = chrome.runtime.getURL(path);
   const existing = (await chrome.tabs.query({ url: `${url}*` })).find(isMainTab);
@@ -550,7 +554,28 @@ async function openOwnTab(path, opener) {
   return chrome.tabs.create({ url, active: true, ...where }).catch(() => chrome.tabs.create({ url, active: true }));
 }
 const openVision = (opener) => openOwnTab(VISION_PAGE, opener);
-const openStudio = (opener) => openOwnTab(STUDIO_PAGE, opener);
+// Focus Studio is the website's Focus page now; reuse an open Bodi tab instead of adding another.
+async function openStudio(opener, path = "/lockin") {
+  const url = new URL(path, SITE_URL).href;
+  const tabs = await chrome.tabs.query({ url: `${SITE_URL}/*` }).catch(() => []);
+  const existing = tabs.find((t) => /^\/(lockin|dashboard)\b/.test(new URL(t.url).pathname)) || tabs.find((t) => new URL(t.url).pathname === new URL(url).pathname);
+  if (existing) {
+    await chrome.tabs.update(existing.id, { active: true, ...(new URL(existing.url).pathname === new URL(url).pathname ? {} : { url }) });
+    await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+    return existing;
+  }
+  const [from] = opener ? [opener] : await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const where = from && from.windowId !== undefined ? { windowId: from.windowId, index: from.index + 1, openerTabId: from.id } : {};
+  return chrome.tabs.create({ url, active: true, ...where }).catch(() => chrome.tabs.create({ url, active: true }));
+}
+const fromBodiSite = (sender) => {
+  const from = sender.url ? new URL(sender.url).origin : "";
+  return from === SITE_URL || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from) || (!sender.tab && from === location.origin);
+};
+async function extensionSettings() {
+  const { alwaysAllow = [], alwaysBlock = [], smartAI } = await local.get(["alwaysAllow", "alwaysBlock", "smartAI"]);
+  return { alwaysAllow, alwaysBlock, smartAI: smartAI !== false };
+}
 
 async function visionTrigger(msg) {
   const ses = (await pairing())?.session;
@@ -615,7 +640,24 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return pollCommands();
     },
     "open-vision": () => openVision(sender.tab).then(() => true),
-    "open-studio": () => openStudio(sender.tab).then(() => true),
+    "open-studio": () => openStudio(sender.tab, msg.path === "/account" ? "/account#blocking" : "/lockin").then(() => true),
+    // The website's Settings page edits these through the site bridge (Bodi's own site only).
+    "settings:get": async () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      return extensionSettings();
+    },
+    "settings:set": async () => {
+      if (!fromBodiSite(sender)) throw new Error("not allowed");
+      const v = msg.settings || {};
+      if (typeof v.smartAI === "boolean") await set({ smartAI: v.smartAI });
+      if (typeof v.allowText === "string" || typeof v.blockText === "string") {
+        const cur = await extensionSettings();
+        const alwaysAllow = typeof v.allowText === "string" ? cleanList(v.allowText) : cur.alwaysAllow;
+        const alwaysBlock = (typeof v.blockText === "string" ? cleanList(v.blockText) : cur.alwaysBlock).filter((d) => !alwaysAllow.includes(d));
+        await set({ alwaysAllow, alwaysBlock });
+      }
+      return extensionSettings();
+    },
     "vision:status": async () => {
       const was = !!(await get("visionActive"));
       await set({ visionActive: !!msg.active, visionState: msg.state || (msg.active ? "monitoring" : "inactive") });

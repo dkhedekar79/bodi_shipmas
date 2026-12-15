@@ -17,7 +17,7 @@
   };
 
   // Bodi website bridge: on Bodi's own site (and local dev), mark that the extension is installed
-  // and let the site open Bodi Vision or the Focus Studio. Pairing is checked again in the service
+  // and let the site open Bodi Vision or edit this extension's blocking settings. Pairing is checked again in the service
   // worker, which accepts it only from the production Bodi origin.
   const BODI_SITE = /^(bodi-shipmas\.vercel\.app|usebodi\.vercel\.app|[a-z0-9-]*bodi[a-z0-9-]*\.netlify\.app|localhost|127\.0\.0\.1)$/;
   if (BODI_SITE.test(location.hostname) && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
@@ -39,6 +39,18 @@
         // The site just queued a request (lock-in chat): pick it up now instead of on the 30 s alarm.
         else if (d.type === "sync_session") { const r = await send({ type: "sync-session" }); answer({ ok: !!r?.ok }); }
         else if (d.type === "poll") { const r = await send({ type: "poll-now" }); answer({ ok: !!r?.ok }); }
+        // Settings page: read or change blocking rules kept in this extension.
+        else if (d.type === "get_settings") { const r = await send({ type: "settings:get" }); answer({ ok: !!r?.ok, data: r?.data, error: r?.ok ? undefined : r?.message }); }
+        else if (d.type === "set_settings" && d.settings && typeof d.settings === "object") {
+          const v = d.settings;
+          const settings = {
+            ...(typeof v.smartAI === "boolean" && { smartAI: v.smartAI }),
+            ...(typeof v.allowText === "string" && { allowText: v.allowText.slice(0, 8000) }),
+            ...(typeof v.blockText === "string" && { blockText: v.blockText.slice(0, 8000) }),
+          };
+          const r = await send({ type: "settings:set", settings });
+          answer({ ok: !!r?.ok, data: r?.data, error: r?.ok ? undefined : r?.message });
+        }
         else if (d.type === "pair" && typeof d.code === "string" && d.code.length <= 64) {
           const r = await send({ type: "pair", code: d.code });
           answer({ ok: !!r?.ok, error: r?.ok ? undefined : r?.message || r?.error || "pairing failed" });

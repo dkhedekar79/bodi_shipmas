@@ -16,6 +16,6 @@ in Bodi's Settings.
 
 Bodi Vision (optional)
 ----------------------
-Open "Focus Studio" from the popup, then turn on Bodi Vision and allow the camera.
+Open Settings from the popup, choose "Open Bodi Vision", then allow the camera.
 Keep that tab open (you can switch to other tabs). Everything runs on your computer;
 no video is uploaded or stored. Pause or stop it any time; stopping turns the camera off.

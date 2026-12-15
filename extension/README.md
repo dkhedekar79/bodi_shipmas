@@ -9,7 +9,7 @@ Bodi shows a blue cursor where it clicks or scrolls on a visible page. On macOS,
 
 
 ## Bodi Vision
-Open Bodi Vision from Focus Studio or extension settings. It runs in a dedicated tab so it keeps running when you switch tabs.
+Open Bodi Vision from Settings on the Bodi website (Blocking → Open Bodi Vision). It runs in a dedicated tab so it keeps running when you switch tabs.
 
 - **Models (bundled, free, pretrained):** Face Landmarker (head angle + eye gaze), EfficientDet-Lite2 (COCO `cell phone`; Lite0 missed real phones), Pose Landmarker Lite, Hand Landmarker. `@mediapipe/tasks-vision` 1.4.0 bundle + WASM in `vendor/`. GPU delegate with CPU fallback. Nothing loads remotely; CSP is `script-src 'self' 'wasm-unsafe-eval'`, `connect-src` limited to the Bodi API.
 - **Main signal = calibrated attention (`vision/attention.js`):** head pitch/yaw from face-mesh depth and eye direction from the `eyeLook*` blendshapes (no expressions/identity). A 15-second calibration (look at the camera, then follow a dot to the screen's centre, corners and bottom edge) learns your personal focus zone; before that a generous provisional zone is learned from the first seconds. Phone-use likelihood = head down beyond the zone (42%) + eyes below the screen (38%) + neck/face drop (15%) + phone seen (35%, +25% in hand). Nudge at ≥60% held for the sustain time. Eyes-only or head-only down stays under 60% (notes, keyboard).
@@ -24,7 +24,7 @@ Open Bodi Vision from Focus Studio or extension settings. It runs in a dedicated
 AI runs on the Bodi backend. The extension uses it when you ask Bodi to do something, or when a page is unclear and AI site judging is enabled.
 
 ## Bodi agent
-`lib/agent.js` drives the loop with `POST /api/agent`; `lib/tools.js` implements each Chrome action (same names as `web/lib/agent-tools.ts`) and returns `{ok, summary}`; `confirm/` is the window that asks before closing tabs (no answer in 60 s = no). Requests come from Focus Studio's "Ask Bodi" box or as `agent_task` commands (website control box, texts). Permissions added for it: `tabGroups`, `bookmarks`.
+`lib/agent.js` drives the loop with `POST /api/agent`; `lib/tools.js` implements each Chrome action (same names as `web/lib/agent-tools.ts`) and returns `{ok, summary}`; `confirm/` is the window that asks before closing tabs (no answer in 60 s = no). Requests come from the Bodi pet chat on the website or as `agent_task` commands (website control box, texts). Permissions added for it: `tabGroups`, `bookmarks`.
 
 ## Rest of the extension
 - `background.js`: pairing (`POST /api/pair`), heartbeat every 30 s with `visionEnabled`, command polling + ack (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`), `browser_distraction` (domain only, 2 min per-domain cooldown, default list of social/video sites), retry queue for events.

@@ -8,13 +8,10 @@ import { AppShell, DeviceChips, PageSkeleton } from "../app-shell";
 import { chromeOnline, clock, controls, minutesLabel, useLaunchTime, useLive, useNow, type Live } from "../app-client";
 import { ApiError, type PubEvent } from "../lib-client";
 import StartForm from "../start-form";
-import Chat from "../chat";
-import PetLauncher, { useMacPet } from "../pet-launcher";
 
 export default function LockIn() {
   const [quiet, setQuiet] = useState(false);
-  const mac = useMacPet();
-  const [tool, setTool] = useState<"chat" | "activity" | null>(null);
+  const [tool, setTool] = useState<"activity" | null>(null);
   const { me, live, offline, reload } = useLive(2000);
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -31,18 +28,14 @@ export default function LockIn() {
       {offline && <p className="offline-note" role="status">Can’t reach Bodi right now. Retrying…</p>}
       <div className="lock" data-quiet={quiet && running}>
         {running ? <Timer live={live} reload={reload} /> : <StartPanel owner={me.id} live={live} reload={reload} />}
-        <div className="tools">
-          {mac ? <PetLauncher><Image src="/bodi/scene/reel-bodi.webp" width={44} height={44} alt="" /></PetLauncher> : <button aria-expanded={tool === "chat"} onClick={() => setTool(tool === "chat" ? null : "chat")}>
-            <Image src="/bodi/scene/reel-bodi.webp" width={44} height={44} alt="" /> Ask Bodi
-          </button>}
-          {running && <button aria-expanded={tool === "activity"} onClick={() => setTool(tool === "activity" ? null : "activity")}>Activity</button>}
-          {running && <button aria-pressed={quiet} onClick={() => { setQuiet(!quiet); setTool(null); }}>
+        {running && <div className="tools">
+          <button aria-expanded={tool === "activity"} onClick={() => setTool(tool === "activity" ? null : "activity")}>Activity</button>
+          <button aria-pressed={quiet} onClick={() => { setQuiet(!quiet); setTool(null); }}>
             {quiet ? "Show controls" : "Hide controls"}
-          </button>}
-        </div>
-        <div className="tool-pane" hidden={!tool || (!running && tool === "activity")}>
+          </button>
+        </div>}
+        <div className="tool-pane" hidden={!tool || !running}>
           <button className="close-tool" aria-label="Close panel" onClick={() => setTool(null)}>×</button>
-          {!mac && tool === "chat" && <Chat key={live.session.id} live={live} />}
           {tool === "activity" && running && <SessionPanel live={live} />}
         </div>
       </div>

@@ -3,13 +3,15 @@ import { sendToBodi as bg } from "../shared/runtime.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-if (params.has("welcome") || params.has("studio")) location.replace("../studio/studio.html");
+// Focus Studio and Settings live on the website now.
+if (params.has("welcome") || params.has("studio")) location.replace(new URL("/lockin", SITE_URL).href);
 
 let session;
 let ready = false;
 let busy = false;
 
 $("dashboard").href = new URL("/dashboard", SITE_URL).href;
+$("settings").href = new URL("/account#blocking", SITE_URL).href;
 
 function showError(message) {
   $("error").textContent = message;

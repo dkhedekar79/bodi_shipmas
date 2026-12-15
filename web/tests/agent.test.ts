@@ -219,7 +219,7 @@ describe("smarter intents (rule agent)", () => {
     }
   });
   it("blocks social media as a group", () => {
-    expect(first("block social media").map((x) => x.args.domain)).toEqual(["youtube.com", "tiktok.com", "instagram.com", "reddit.com", "x.com"]);
+    expect(first("block social media").map((x) => x.args.domain)).toEqual(["tiktok.com", "instagram.com", "reddit.com", "x.com"]);
   });
   it("the model is told what the rule parser would do", () => {
     const msgs = buildMessages("open a powerpoint", [], {});

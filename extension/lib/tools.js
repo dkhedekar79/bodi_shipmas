@@ -493,7 +493,7 @@ export function makeTools(deps) {
 
     async unblock_site({ domain: d }) {
       const s = domain(d); if (!s) return { ok: false, error: "not a domain" };
-      await setList("alwaysBlock", (l) => l.filter((x) => x !== s && !x.endsWith("." + s)));
+      await setList("alwaysBlock", (l) => l.filter((x) => x !== s && !x.endsWith("." + s) && !x.startsWith(s + "/")));
       return { ok: true, summary: `Unblocked ${s}.` };
     },
 
