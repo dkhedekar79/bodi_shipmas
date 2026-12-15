@@ -162,6 +162,31 @@ describe("screenshots", () => {
     expect(mockedFetch).not.toHaveBeenCalled();
   });
 
+  it("generates a diagram from an explicit text prompt without uploading a photo", async () => {
+    const question = "Draw a food chain from grass to fox.";
+    const req = await visionRequest({ question, mode: "draw" });
+    const mock = mockConversation({
+      reply: "Arrows show the direction energy flows.",
+      diagram: {
+        title: "Food chain",
+        nodes: [{ slot: 0, label: "Grass" }, { slot: 1, label: "Rabbit" }, { slot: 2, label: "Fox" }, { slot: 10, label: "Out of bounds" }],
+        arrows: [[0, 1], [1, 2], [1, 2], [2, 2], [2, 10]],
+      },
+    });
+    const res = await askVision(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      reply: "Arrows show the direction energy flows.",
+      diagram: {
+        title: "Food chain",
+        nodes: [{ slot: 0, label: "Grass" }, { slot: 1, label: "Rabbit" }, { slot: 2, label: "Fox" }],
+        arrows: [[0, 1], [1, 2]],
+      },
+    });
+    expect(mock.uploads).toHaveLength(0);
+    expect(mock.inputs[1]).toMatchObject({ type: "user_message", text: expect.stringContaining(question) });
+  });
+
   it("returns an error for a rejected camera upload without asking the model to guess", async () => {
     const req = await visionRequest({ question: QUESTION, photo: CAMERA_PHOTO });
     const mock = mockConversation("This must not be returned.", { uploadStatus: 422 });

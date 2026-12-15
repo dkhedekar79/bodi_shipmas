@@ -8,6 +8,8 @@
 
 When you ask about your work on the Vision page, the website sends one camera photo and your question through Bodi's servers to ElevenLabs. Bodi does not save them to your history. ElevenLabs may retain them according to the agent's privacy settings.
 
+Hands-free questions on the Vision page use browser speech recognition while you enable it. The browser may send audio to its speech service. Only the transcript and a photo reach Bodi.
+
 **What is sent to Bodi (only when you pair with a session):** event type, time, and small fields: `phone_detected` or `attention_drift` with a confidence (0–1) and a duration in seconds; `browser_distraction` with a domain name only (never a full URL); and, if the AI option is on, page title/search/channel for unclear pages as described above; session start/break/stop; and a heartbeat saying whether Vision is on. Sent to https://bodi-shipmas.vercel.app/api over HTTPS.
 
 **Stored locally:** your pairing token, your blocking lists, whether the floating Bodi is shown, and a short list of recent Vision nudges, in `chrome.storage.local`. To show today's focus time when you hover Bodi, the extension reads your session's history from the Bodi backend with its pairing token. Unpair removes the token.
