@@ -9,7 +9,7 @@ Bodi shows a blue cursor where it clicks or scrolls on a visible page. On macOS,
 
 
 ## Bodi Vision
-Dedicated page (`vision/vision.html`, opened from the popup), never the popup, so it keeps running when you switch tabs.
+Open Bodi Vision from Focus Studio or extension settings. It runs in a dedicated tab so it keeps running when you switch tabs.
 
 - **Models (bundled, free, pretrained):** Face Landmarker (head angle + eye gaze), EfficientDet-Lite2 (COCO `cell phone`; Lite0 missed real phones), Pose Landmarker Lite, Hand Landmarker. `@mediapipe/tasks-vision` 1.4.0 bundle + WASM in `vendor/`. GPU delegate with CPU fallback. Nothing loads remotely; CSP is `script-src 'self' 'wasm-unsafe-eval'`, `connect-src` limited to the Bodi API.
 - **Main signal = calibrated attention (`vision/attention.js`):** head pitch/yaw from face-mesh depth and eye direction from the `eyeLook*` blendshapes (no expressions/identity). A 15-second calibration (look at the camera, then follow a dot to the screen's centre, corners and bottom edge) learns your personal focus zone; before that a generous provisional zone is learned from the first seconds. Phone-use likelihood = head down beyond the zone (42%) + eyes below the screen (38%) + neck/face drop (15%) + phone seen (35%, +25% in hand). Nudge at ≥60% held for the sustain time. Eyes-only or head-only down stays under 60% (notes, keyboard).
@@ -24,14 +24,14 @@ Dedicated page (`vision/vision.html`, opened from the popup), never the popup, s
 AI runs on the Bodi backend. The extension uses it when you ask Bodi to do something, or when a page is unclear and AI site judging is enabled.
 
 ## Bodi agent
-`lib/agent.js` drives the loop with `POST /api/agent`; `lib/tools.js` implements each Chrome action (same names as `web/lib/agent-tools.ts`) and returns `{ok, summary}`; `confirm/` is the window that asks before closing tabs (no answer in 60 s = no). Requests come from the popup's "Ask Bodi" box or as `agent_task` commands (website control box, texts). Permissions added for it: `tabGroups`, `bookmarks`.
+`lib/agent.js` drives the loop with `POST /api/agent`; `lib/tools.js` implements each Chrome action (same names as `web/lib/agent-tools.ts`) and returns `{ok, summary}`; `confirm/` is the window that asks before closing tabs (no answer in 60 s = no). Requests come from Focus Studio's "Ask Bodi" box or as `agent_task` commands (website control box, texts). Permissions added for it: `tabGroups`, `bookmarks`.
 
 ## Rest of the extension
 - `background.js`: pairing (`POST /api/pair`), heartbeat every 30 s with `visionEnabled`, command polling + ack (`setup_workspace`, `start_focus`, `start_break`, `stop_focus`), `browser_distraction` (domain only, 2 min per-domain cooldown, default list of social/video sites), retry queue for events.
 - **Start from the popup:** pick a task and duration. Chrome starts a paired workspace timer or creates a guest session, and blocks off-task pages during focus.
 - **Timer:** a paired extension owns timer transitions (the web API returns 409 to the site), so the service worker posts `break_started` (5 min) when a block ends and `break_ended` when the break ends, with an exact alarm plus the 30 s tick as backup.
 - **Context-aware sites (no fixed blocklist):** `content/context.js` reads a page's title, search query, video channel, first heading and description, plus behaviour (scroll speed, click/key counts, time on page; never what you type). `lib/context.js` scores it against the session task (keyword overlap + subject expansions + educational cues) and usage (Shorts/Reels, feeds, ≥3 pages in 3 min, fast scrolling, entertainment cues). Verdicts: on task (leave alone), unsure (small in-page "Is this for your task?" card), off task (block page with the reasons, or a nudge card). "It's for my task" allows that page for the session; users also have Always allow / Always block lists. Work and study sites are always fine. Unclear pages can go to the backend AI via `lib/ai.js` `judgePageAI` → `POST /api/judge` (contract documented in that file; until the route exists, the local rules decide). Only the domain is sent as `browser_distraction`.
-- `popup/`: start a block, pair with a code, session status and outline, break/stop, open/pause/resume Vision. `options/`: how judging works, AI toggle, block vs nudge, always-allow/always-block lists, Vision, connection, unpair. The popup also shows why the current tab was judged the way it was.
+- `popup/` shows the shared countdown and lets you start, break, end, or pair with a code. `studio/` shows session details, page judgments, chat, phone connection and Vision controls. `options/` has the site rules, AI toggle, Vision, and browser connection settings.
 
 ## Scripts
 ```

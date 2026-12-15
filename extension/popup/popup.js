@@ -1,130 +1,102 @@
+import { SITE_URL } from "../lib/api.js";
 import { sendToBodi as bg } from "../shared/runtime.js";
-// Bodi popup: pairing, session controls, and a remote for Bodi Vision.
-// Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
-import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
 
-let startingBlock = false;
 const $ = (id) => document.getElementById(id);
-// The popup is only ever a popup now. Old in-tab URLs (welcome, studio) go to the one Focus Studio.
-const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
-if (IN_TAB) location.replace("../studio/studio.html");
-const closePopup = () => window.close();
-const updatePhoneConnection = bindPhoneConnection($("connectPhone"), $("phoneConnection"), bg);
+const params = new URLSearchParams(location.search);
+if (params.has("welcome") || params.has("studio")) location.replace("../studio/studio.html");
 
-function missingRouteMessage(request) {
-  if (request?.status !== 404) return null;
-  const endpoint = new URL(request.url);
-  return `Bodi’s server couldn’t find ${request.method} ${endpoint.pathname} (HTTP 404). Check the deployment at ${endpoint.host}.`;
+let session;
+let ready = false;
+let busy = false;
+
+$("dashboard").href = new URL("/dashboard", SITE_URL).href;
+
+function showError(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
 }
 
-const VLABEL = { inactive: "Off", monitoring: "Watching", possible_distraction: "Possible phone", distraction_detected: "Check-in sent", cooldown: "Cooldown", paused: "Paused", error: "Error", loading: "Starting" };
+function renderTimer() {
+  if ($("paired").hidden) return;
+  const end = Date.parse(session.endsAt);
+  const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+  const minutes = Math.floor(remaining / 60);
+  const seconds = String(remaining % 60).padStart(2, "0");
+  const time = Number.isFinite(end) ? `${String(minutes).padStart(2, "0")}:${seconds}` : "–:––";
+  if ($("time").textContent !== time) $("time").textContent = time;
 
-async function render() {
-  const r = await bg({ type: "state" });
-  const s = r?.data || {};
-  const p = s.pairing;
-  $("unpaired").hidden = !!p && !startingBlock;
-  $("paired").hidden = !p || startingBlock;
-  $("unpair").hidden = !p;
-  const connections = p?.connections;
-  updatePhoneConnection(connections);
-  $("connectPhone").textContent = connections?.phoneVerified
-    ? `Manage ${phoneChannelLabel(connections.phoneChannel)}`
-    : "Connect phone";
-  if (p) {
-    const ses = p.session || {};
-    $("sesTask").textContent = ses.task || "Focus session";
-    const outline = p.plan?.outline || [];
-    $("outline").hidden = !outline.length || ses.status !== "active";
-    $("outline").replaceChildren(...outline.map((o) => Object.assign(document.createElement("li"), { textContent: o })));
-    const ends = ses.endsAt ? new Date(ses.endsAt) : null;
-    const left = ends ? Math.max(0, Math.round((ends - Date.now()) / 60000)) : null;
-    $("sessionMeta").textContent = `${ses.status || "unknown"}${left !== null && ses.status === "active" ? ` · ${left} min left` : ""}`;
-    $("title").textContent = ses.status === "active" ? "Locked in" : ses.status === "break" ? "On a break" : "Session over";
-    $("newSession").hidden = ses.status === "active" || ses.status === "break";
-    $("breakBtn").disabled = ses.status !== "active";
-    $("stopSession").disabled = !(ses.status === "active" || ses.status === "break");
-  }
-  const why = p?.session?.status === "active" ? (await bg({ type: "context:why" }))?.data : null;
-  $("why").hidden = !why;
-  if (why) {
-    const v = { on_task: "On task", off_task: "Off task", unsure: "Not sure" }[why.verdict] || why.verdict;
-    $("why").textContent = `This tab (${why.page?.host || "page"}): ${v}${why.reasons?.length ? ` · ${why.reasons.join(" · ")}` : ""}${why.source === "ai" ? " · judged by AI" : ""}`;
-  }
-  renderAgent(s.agentRun);
-  const vs = s.visionState || "inactive";
-  $("vText").textContent = VLABEL[vs] || vs;
-  $("vState").dataset.on = String(!!s.visionActive);
-  $("pauseVision").hidden = !s.visionActive;
-  $("resumeVision").hidden = vs !== "paused";
+  const total = session.duration * 60;
+  const focusProgress = Number.isFinite(remaining) && total > 0 ? Math.min(100, remaining / total * 100) : 0;
+  $("progress").setAttribute("stroke-dasharray", session.status === "break" ? "100 100" : `${focusProgress} 100`);
 }
 
-const LABEL = { list_tabs: "Looked at your tabs", get_current_tab: "Checked the current tab", read_page: "Read the page", get_focus_status: "Checked your session" };
-function renderAgent(run) {
-  $("agent").hidden = !run;
-  if (!run) return;
-  $("agentHead").textContent = run.status === "running" ? `Working on: ${run.goal}` : run.goal;
-  $("agentSteps").replaceChildren(...(run.steps || []).map((st) => Object.assign(document.createElement("li"), {
-    textContent: LABEL[st.name] || st.summary || st.name.replace(/_/g, " "), className: st.ok ? "" : "bad",
-  })));
-  $("agentReply").textContent = run.status === "running" ? "…" : run.reply || "";
-  const engines = { elevenlabs: "Planned by ElevenLabs", groq: "Planned by Groq", nebius: "Planned by an open model on Nebius", rules: "Rule-based agent" };
-  $("agentEngine").textContent = run.status === "done" ? engines[run.engine] || "" : "";
+function render(pairing) {
+  ready = true;
+  session = pairing?.session;
+  const onBreak = session?.status === "break";
+  const running = session?.status === "active" || onBreak;
+  $("setup").hidden = running;
+  $("pairing").hidden = Boolean(pairing);
+  $("paired").hidden = !running;
+  if (!running) return;
+
+  $("paired").dataset.break = String(onBreak);
+  $("breakBtn").hidden = onBreak;
+  const phase = onBreak ? "On a break" : "Locked in";
+  if ($("phase").textContent !== phase) $("phase").textContent = phase;
+  const task = session.task || "Focus session";
+  $("sessionTask").textContent = task;
+  $("sessionTask").title = task;
+  renderTimer();
 }
-$("askForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = $("ask").value.trim();
-  if (!text) return;
-  $("askBtn").disabled = true;
-  const pending = bg({ type: "agent:run", text });
-  $("ask").value = "";
-  render();
-  await pending;
-  $("askBtn").disabled = false;
-  render();
-});
-$("pairForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("pairErr").hidden = true; $("pairBtn").disabled = true; $("pairBtn").textContent = "Pairing…";
-  const r = await bg({ type: "pair", code: $("code").value.trim() });
-  $("pairBtn").disabled = false; $("pairBtn").textContent = "Pair this browser";
-  if (!r?.ok) {
-    $("pairErr").textContent = missingRouteMessage(r?.request) || (r?.error === "pairing_code_invalid_or_expired" ? "That code is invalid or expired. Codes last 5 minutes; get a fresh one on the site."
-      : r?.error === "invalid_pairing_code" ? "That doesn't look like a pairing code (26 letters and numbers)."
-      : r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : `Pairing failed (${r?.error || "unknown"}).`);
-    $("pairErr").hidden = false; return;
-  }
-  render();
-});
-let minutes = 25;
-for (const b of document.querySelectorAll("#dur button")) b.addEventListener("click", () => {
-  minutes = Number(b.dataset.m);
-  for (const o of document.querySelectorAll("#dur button")) o.setAttribute("aria-checked", String(o === b));
-});
-$("startForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("startErr").hidden = true; $("startBtn").disabled = true; $("startBtn").textContent = "Starting…";
-  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes });
-  $("startBtn").disabled = false; $("startBtn").textContent = "Lock in";
-  if (!r?.ok) {
-    $("startErr").textContent = missingRouteMessage(r?.request) || (r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : r?.message || `Couldn't start (${r?.error || "unknown"}).`);
-    $("startErr").hidden = false; return;
-  }
-  startingBlock = false;
-  render();
-});
-$("newSession").addEventListener("click", () => { startingBlock = true; render(); });
-$("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
-$("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
-$("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });
-$("openVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); closePopup(); });
-$("pauseVision").addEventListener("click", async () => { await bg({ type: "vision:control", action: "pause" }).catch(() => {}); setTimeout(render, 300); });
-$("resumeVision").addEventListener("click", async () => { await bg({ type: "open-vision" }); await bg({ type: "vision:control", action: "resume" }).catch(() => {}); setTimeout(render, 300); });
 
-chrome.storage.onChanged.addListener(() => render());
-render();
-bg({ type: "refresh" }).then(render);
+async function act(message, failure) {
+  if (busy) return;
+  busy = true;
+  showError("");
+  const buttons = ["startBtn", "pairBtn", "breakBtn", "stopSession"].map($);
+  for (const button of buttons) button.disabled = true;
+  const result = await bg(message);
+  busy = false;
+  for (const button of buttons) button.disabled = false;
 
-// Focus Studio in a full tab, so it doesn't vanish when the popup loses focus.
-if (IN_TAB) { /* redirecting to Focus Studio */ }
-else $("openStudio").addEventListener("click", async () => { await bg({ type: "open-studio" }); window.close(); });
+  if (result?.ok && result.data?.ok !== false) return;
+  if (result?.data?.reason === "queued") showError("Saved. Bodi will update when it reconnects.");
+  else if (result?.error === "network") showError("Couldn’t reach Bodi. Check your connection.");
+  else if (["invalid_pairing_code", "pairing_code_invalid_or_expired"].includes(result?.error)) {
+    showError("Code invalid or expired. Get a new one on the website.");
+  } else showError(failure);
+}
+
+$("startForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  act({ type: "start-session", task: $("task").value, duration: Number($("dur").value) }, "Couldn’t start the timer.");
+});
+
+$("pairForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  act({ type: "pair", code: $("code").value.trim() }, "Couldn’t pair this browser.");
+});
+
+$("breakBtn").addEventListener("click", () => {
+  act({ type: "session-event", eventType: "break_started", data: { duration: 5 } }, "Couldn’t start a break.");
+});
+
+$("stopSession").addEventListener("click", () => {
+  act({ type: "session-event", eventType: "session_stopped" }, "Couldn’t end the session.");
+});
+
+$("openStudio").addEventListener("click", async () => {
+  const result = await bg({ type: "open-studio" });
+  if (result?.ok) window.close();
+  else showError("Couldn’t open Focus Studio.");
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.pairing) render(changes.pairing.newValue);
+});
+chrome.storage.local.get("pairing").then(({ pairing }) => {
+  if (!ready) render(pairing);
+}, () => showError("Reopen Bodi to reconnect."));
+setInterval(renderTimer, 250);
+bg({ type: "refresh" });

@@ -26,7 +26,10 @@ const popup = await ctx.newPage();
 popup.on("pageerror", (e) => console.log("popup error:", e.message));
 await popup.goto(`chrome-extension://${id}/popup/popup.html`);
 await popup.fill("#task", "History essay");
-if (process.argv.includes("--timer")) await popup.evaluate(() => { const b = document.querySelector("#dur button"); b.dataset.m = "1"; b.click(); });
+if (process.argv.includes("--timer")) {
+  await popup.locator("#dur").evaluate(select => select.add(new Option("1 min", "1")));
+  await popup.selectOption("#dur", "1");
+}
 await popup.click("#startBtn");
 await popup.waitForSelector("#paired:not([hidden])", { timeout: 20000 });
 console.log("popup:", (await popup.innerText("#paired")).replace(/\n/g, " | "));

@@ -95,7 +95,7 @@ Certify all three statements: data is not sold to third parties, is not used or 
 No account or login is needed.
 1. Click the Bodi toolbar icon, type a task (e.g. "Cell biology revision"), pick 15 min and press "Lock in". Bodi opens a workspace and starts the timer.
 2. During the block, open https://www.youtube.com/shorts. Bodi replaces it with its "Not now. You're locked in." page and explains why.
-3. Optional: click "Open Bodi Vision" in the popup and then "Turn on camera". Everything runs locally.
+3. Optional: open "Focus Studio" from the popup, then open Bodi Vision and turn on the camera. Everything runs locally.
 Texting Bodi from a phone needs a live messaging number and is not required to review the extension.
 ```
 

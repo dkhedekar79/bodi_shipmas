@@ -36,7 +36,7 @@ try {
   await popup.locator(".paircode summary").click();
   await popup.locator("#code").fill(pairingCode);
   await popup.locator("#pairBtn").click();
-  await popup.locator("#paired").waitFor({ state: "visible" });
+  await popup.locator(".paircode").waitFor({ state: "hidden" });
   // A preference saved by an old extension must not disable lock-in blocking.
   await worker.evaluate(() => chrome.storage.local.set({ siteMode: "nudge" }));
 
@@ -62,7 +62,21 @@ try {
   await distraction.bringToFront();
   await distraction.waitForURL(/chrome-extension:\/\/.*\/blocked\/blocked\.html/, { timeout: 15000 });
   assert.equal(browser.pages().length, tabCount, "the blocker must reuse the distracting tab");
-  console.log("Dashboard lock-in opened no tabs, left one blocker in place, and showed neither the webpage pet nor Sound.");
+
+  await popup.bringToFront();
+  await popup.getByRole("heading", { name: "Chemistry revision" }).waitFor();
+  const timer = popup.getByRole("timer");
+  const initialTime = await timer.innerText();
+  assert.match(initialTime, /^\d{2}:\d{2}$/);
+  await popup.waitForFunction(time => document.getElementById("time").textContent !== time, initialTime);
+  await popup.getByRole("button", { name: "5 min break" }).click();
+  await popup.getByText("On a break", { exact: true }).waitFor();
+  assert.match(await timer.innerText(), /^(05:00|04:\d{2})$/);
+  await popup.getByRole("button", { name: "End session" }).click();
+  await popup.getByRole("button", { name: "Lock in" }).waitFor();
+  const { session } = await (await browser.request.get(`${api}/session`)).json();
+  assert.equal(session.status, "stopped");
+  console.log("Dashboard lock-in opened no tabs and reused the distracting tab. The popup counted down, started a break and ended the shared session.");
 } finally {
   await browser?.close();
   rmSync(scratch, { recursive: true, force: true });
