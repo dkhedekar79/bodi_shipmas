@@ -160,3 +160,80 @@ create or replace function cleanup_expired_guests() returns void language sql as
     and not exists (select 1 from user_logins l where l.user_id = u.id and l.expires_at > now());
   delete from user_logins where expires_at < now();
 $$;
+
+-- Private invite-only groups. The workspace cookie is checked by the app before using these functions.
+create table if not exists group_challenges (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  invite_code text not null unique check (invite_code ~ '^[ABCDEFGHJKMNPQRSTVWXYZ0-9]{12}$')
+);
+
+create table if not exists group_challenge_members (
+  challenge_id uuid not null references group_challenges(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (challenge_id, user_id)
+);
+create index if not exists group_challenge_members_user on group_challenge_members(user_id);
+create index if not exists group_challenges_owner on group_challenges(owner_id);
+create index if not exists events_challenge_finishes on events(session_id, occurred_at)
+  where data ? 'lockinStartedAt';
+
+create or replace function create_group_challenge(p_user uuid, p_name text, p_code text)
+returns uuid language sql as $$
+  with new_group as (
+    insert into group_challenges(owner_id, name, invite_code) values (p_user, p_name, p_code)
+    on conflict (invite_code) do nothing returning id
+  )
+  insert into group_challenge_members(challenge_id, user_id) select id, p_user from new_group
+  returning challenge_id;
+$$;
+
+create or replace function join_group_challenge(p_user uuid, p_code text)
+returns uuid language sql as $$
+  with target as (
+    select id from group_challenges where invite_code = p_code
+  ), joined as (
+    insert into group_challenge_members(challenge_id, user_id) select id, p_user from target
+    on conflict (challenge_id, user_id) do nothing
+  )
+  select id from target;
+$$;
+
+create or replace function list_group_challenges(p_user uuid)
+returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', g.id, 'name', g.name, 'inviteCode', g.invite_code, 'members', board.members
+  ) order by mine.joined_at desc, g.id), '[]'::jsonb)
+  from group_challenge_members mine
+  join group_challenges g on g.id = mine.challenge_id
+  cross join lateral (
+    select jsonb_agg(jsonb_build_object(
+      'id', u.id, 'name', u.name, 'lockIns', score.total, 'focusing',
+      coalesce(s.status = 'active' and s.ends_at > now() and s.expires_at > now(), false)
+    ) order by score.total desc, m.joined_at, u.id) as members
+    from group_challenge_members m
+    join users u on u.id = m.user_id
+    left join sessions s on s.id = u.current_session_id and s.user_id = u.id
+    cross join lateral (
+      select count(*) as total from (
+        select owned.id, (e.data->>'lockinStartedAt')::timestamptz as started_at
+        from sessions owned
+        join events e on e.session_id = owned.id
+        where owned.user_id = u.id and e.occurred_at between m.joined_at and now()
+          and e.data ? 'lockinStartedAt'
+          and (e.data->>'lockinFinishedAt')::timestamptz >= m.joined_at
+        union
+        -- The countdown can expire while a member has Bodi closed.
+        select s.id, s.started_at
+        where s.status = 'active' and s.expires_at > now()
+          and s.ends_at between m.joined_at and now()
+          and lower(s.task) not in ('setting up bodi', 'getting started')
+      ) timers
+    ) score
+    where m.challenge_id = g.id
+  ) board
+  where mine.user_id = p_user;
+$$;
+revoke execute on function create_group_challenge(uuid, text, text), join_group_challenge(uuid, text), list_group_challenges(uuid) from public;

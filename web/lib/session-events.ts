@@ -73,7 +73,10 @@ export async function applySessionEvent(a: Auth, body: Record<string, unknown>) 
   }
   if (a.connection) await db().updateConnection(a.connection.id, { last_seen_at: now });
 
-  const inserted = await db().insertEvent({ session_id: s.id, event_id: eventId, type, data: { ...data, source: a.role }, occurred_at: new Date(occ).toISOString() });
+  // Record an elapsed focus timer on its next transition, even if the user starts
+  // a new timer or presses stop just after the deadline instead of taking a break.
+  const score = WEB_ALLOWED.has(type) ? completedLockIn(s, Math.min(occ, nowMs)) : {};
+  const inserted = await db().insertEvent({ session_id: s.id, event_id: eventId, type, data: { ...data, ...score, source: a.role }, occurred_at: new Date(occ).toISOString() });
   if (!inserted) return json({ ok: true, eventId, duplicate: true });
 
   const set = (patch: Record<string, unknown>, notStatus?: Status) => db().updateSession(s.id, patch, notStatus);
@@ -117,6 +120,10 @@ export async function applySessionEvent(a: Auth, body: Record<string, unknown>) 
   return json({ ok: true, eventId });
 }
 
+function completedLockIn(session: SessionRow, now: number): Record<string, string> {
+  if (session.status !== "active" || Date.parse(session.ends_at) > now || /^(setting up bodi|getting started)$/i.test(session.task)) return {};
+  return { lockinStartedAt: new Date(session.started_at).toISOString(), lockinFinishedAt: new Date(session.ends_at).toISOString() };
+}
 
 // A timer can outlive the desktop or browser window that started it. When Chrome
 // is offline, expire the shared deadline once and leave its existing history event.
@@ -133,7 +140,7 @@ export async function finishUnattendedTimer(session: SessionRow): Promise<Sessio
     event_id: uuidFrom(`unattended_timer:${session.id}:${session.ends_at}`),
     type: session.status === "break" ? "break_ended" : "session_completed",
     occurred_at: session.ends_at,
-    data: { source: "web" },
+    data: { source: "web", ...completedLockIn(session, now) },
   });
   return finished;
 }

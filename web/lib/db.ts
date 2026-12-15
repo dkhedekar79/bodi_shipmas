@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PgStore, pgPoolConfig } from "./db-pg";
+import type { Challenge } from "./challenges";
 
 export type Status = "active" | "break" | "completed" | "stopped";
 export type TimerVersion = Pick<SessionRow, "status" | "ends_at">;
@@ -96,6 +97,9 @@ export interface Store {
   sessionIdsForUser(userId: string): Promise<string[]>;
   /** The newest `limit` events of the given types across sessions since a time, returned oldest first. */
   eventsForSessions(sessionIds: string[], types: string[], sinceIso: string, limit: number): Promise<EventRow[]>;
+  createChallenge(userId: string, name: string, code: string): Promise<string | null>;
+  joinChallenge(userId: string, code: string): Promise<string | null>;
+  listChallenges(userId: string): Promise<Challenge[]>;
 }
 
 // ---------------- Supabase ----------------
@@ -261,19 +265,33 @@ class SupaStore implements Store {
       .order("occurred_at", { ascending: false }).limit(limit);
     if (r.error) throw new Error(r.error.message); return (r.data as EventRow[]).reverse();
   }
+  async createChallenge(userId: string, name: string, code: string) {
+    return this.one<string>(await this.sb.rpc("create_group_challenge", { p_user: userId, p_name: name, p_code: code }));
+  }
+  async joinChallenge(userId: string, code: string) {
+    return this.one<string>(await this.sb.rpc("join_group_challenge", { p_user: userId, p_code: code }));
+  }
+  async listChallenges(userId: string) {
+    const { data, error } = await this.sb.rpc("list_group_challenges", { p_user: userId });
+    if (error) throw new Error("db: " + error.message);
+    return data as Challenge[];
+  }
 }
 
 // ---------------- In-memory fallback (single instance only; degraded) ----------------
 type PhoneInvite = { hash: string; expiresAt: string; connectionId: string | null };
+type StoredChallenge = Omit<Challenge, "members"> & { ownerId: string; membership: Map<string, string> };
 interface Mem {
   sessions: Map<string, SessionRow>; conns: Map<string, ConnectionRow>; events: EventRow[];
   cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
   users?: Map<string, UserRow>; logins?: Map<string, { user_id: string; expires_at: string }>;
+  challenges?: Map<string, StoredChallenge>;
 }
 export class MemStore implements Store {
   kind = "memory" as const;
   m: Mem = ((globalThis as any).__mem ||= { sessions: new Map(), conns: new Map(), events: [], cmds: new Map() });
   private phoneInvites = (this.m.phoneInvites ??= new Map());
+  private challenges = (this.m.challenges ??= new Map());
   private now() { return new Date().toISOString(); }
   async createSession(r: any) { const s = { ...r, id: randomUUID(), created_at: this.now(), last_reminder_at: null, reminder_count: 0 }; this.m.sessions.set(s.id, s); return { ...s }; }
   async sessionByWebHash(h: string) { for (const s of this.m.sessions.values()) if (s.web_token_hash === h) return { ...s }; return null; }
@@ -394,6 +412,10 @@ export class MemStore implements Store {
     return (userId && this.users.get(userId)?.personality) || null;
   }
   async deleteUser(id: string) {
+    for (const group of this.challenges.values()) {
+      if (group.ownerId === id) this.challenges.delete(group.inviteCode);
+      else group.membership.delete(id);
+    }
     for (const s of [...this.m.sessions.values()]) if (s.user_id === id) {
       this.m.sessions.delete(s.id);
       this.m.events = this.m.events.filter((e) => e.session_id !== s.id);
@@ -411,6 +433,44 @@ export class MemStore implements Store {
     const want = new Set(ids), kinds = new Set(types);
     return this.m.events.filter((e) => want.has(e.session_id) && kinds.has(e.type) && e.occurred_at >= since)
       .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).slice(-limit);
+  }
+  async createChallenge(userId: string, name: string, code: string) {
+    if (!this.users.has(userId)) throw new Error("db: workspace missing");
+    if (this.challenges.has(code)) return null;
+    const id = randomUUID();
+    this.challenges.set(code, { id, name, inviteCode: code, ownerId: userId, membership: new Map([[userId, this.now()]]) });
+    return id;
+  }
+  async joinChallenge(userId: string, code: string) {
+    const group = this.challenges.get(code);
+    if (!group) return null;
+    if (!this.users.has(userId)) throw new Error("db: workspace missing");
+    if (!group.membership.has(userId)) group.membership.set(userId, this.now());
+    return group.id;
+  }
+  async listChallenges(userId: string): Promise<Challenge[]> {
+    const now = this.now();
+    return [...this.challenges.values()]
+      .filter(group => group.membership.has(userId))
+      .sort((a, b) => b.membership.get(userId)!.localeCompare(a.membership.get(userId)!) || a.id.localeCompare(b.id))
+      .map(({ id, name, inviteCode, membership }) => ({
+        id, name, inviteCode,
+        members: [...membership].sort(([a, at], [b, bt]) => at.localeCompare(bt) || a.localeCompare(b))
+          .map(([id, joinedAt]) => {
+            const user = this.users.get(id)!;
+            const live = user.current_session_id ? this.m.sessions.get(user.current_session_id) : undefined;
+            const timer = live && live.user_id === id && live.status === "active" && live.expires_at > now ? live : null;
+            const focusing = timer !== null && timer.ends_at > now;
+            const scores = this.m.events.filter(e => e.occurred_at >= joinedAt && e.occurred_at <= now
+              && typeof e.data.lockinStartedAt === "string" && typeof e.data.lockinFinishedAt === "string"
+              && e.data.lockinFinishedAt >= joinedAt && this.m.sessions.get(e.session_id)?.user_id === id);
+            const lockIns = new Set(scores.map(e => `${e.session_id}:${e.data.lockinStartedAt}`));
+            if (timer && timer.ends_at <= now && timer.ends_at >= joinedAt && !/^(setting up bodi|getting started)$/i.test(timer.task)) {
+              lockIns.add(`${timer.id}:${timer.started_at}`);
+            }
+            return { id, name: user.name, focusing, lockIns: lockIns.size };
+          }).sort((a, b) => b.lockIns - a.lockIns),
+      }));
   }
 }
 

@@ -208,6 +208,47 @@ function storeContract(name: string, make: () => Promise<Store>) {
       await store.deleteLogin(login);
       expect(await store.userByLogin(login, at(0))).toBeNull();
     });
+
+    it("keeps challenges private, ranks completed timers, and makes repeated joins safe", async () => {
+      const user = (name: string) => store.createUser({ name, terms_version: "2026-12", terms_accepted_at: at(0) });
+      const [owner, friend, stranger] = await Promise.all([user("Sam"), user("Lee"), user("Jo")]);
+      const code = randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+      const id = await store.createChallenge(owner.id, "Study crew", code);
+      expect(await store.createChallenge(stranger.id, "Other crew", code)).toBeNull();
+      expect(await store.joinChallenge(stranger.id, "XXXXXXXXXXXX")).toBeNull();
+      expect(await store.listChallenges(stranger.id)).toEqual([]);
+      expect(await Promise.all([store.joinChallenge(friend.id, code), store.joinChallenge(friend.id, code)])).toEqual([id, id]);
+
+      const s = await newSession(store, { user_id: friend.id });
+      await store.updateUser(friend.id, { current_session_id: s.id });
+      expect((await store.listChallenges(owner.id))[0].members).toContainEqual({
+        id: friend.id, name: "Lee", focusing: true, lockIns: 0,
+      });
+
+      const started = at(-MIN);
+      const finished = at(0);
+      await store.updateSession(s.id, { started_at: started, ends_at: finished });
+      expect((await store.listChallenges(owner.id))[0].members[0]).toMatchObject({ id: friend.id, focusing: false, lockIns: 1 });
+      for (const deadline of [at(-MIN), finished, finished]) {
+        await store.insertEvent({
+          session_id: s.id, event_id: randomUUID(), type: "session_completed",
+          occurred_at: at(0), data: { lockinStartedAt: deadline === finished ? started : at(-2 * MIN), lockinFinishedAt: deadline, task: "Private notes" },
+        });
+      }
+      await store.updateSession(s.id, { status: "completed" });
+      expect(await store.listChallenges(owner.id)).toEqual([{
+        id, inviteCode: code, name: "Study crew", members: [
+          { id: friend.id, name: "Lee", focusing: false, lockIns: 1 },
+          { id: owner.id, name: "Sam", focusing: false, lockIns: 0 },
+        ],
+      }]);
+      expect(await store.joinChallenge(friend.id, code)).toBe(id);
+      expect((await store.listChallenges(friend.id))[0].members[0].lockIns).toBe(1);
+      await store.deleteUser(friend.id);
+      expect((await store.listChallenges(owner.id))[0].members).toHaveLength(1);
+      await store.deleteUser(owner.id);
+      expect(await store.joinChallenge(stranger.id, code)).toBeNull();
+    });
   });
 }
 

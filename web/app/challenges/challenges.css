@@ -1,0 +1,86 @@
+.app[data-view=challenges] {
+  --scene: url(/orbit/comms.webp);
+  --veil: linear-gradient(100deg, #040a15f5 10%, #040b19bb 72%, #070e1b8a);
+}
+.challenges { max-width: 1000px; margin-inline: auto; padding-block: clamp(26px, 5.5vh, 72px) 5vh; }
+.challenges-header, .challenge-board-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.app .challenges h1 { font-size: clamp(39px, 6vw, 76px); }
+.challenges :is(h2, h3) { font-weight: 600; overflow-wrap: anywhere; }
+.challenges h3 { font-size: 20px; letter-spacing: -.035em; }
+.challenges :is(form, .challenge-access) { display: grid; align-content: start; justify-items: start; gap: 18px; }
+.challenge-forms, .challenge-access, .challenge-board {
+  margin-top: 28px;
+  background: #0c1625ed;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: clamp(17px, 3vw, 34px);
+}
+.challenge-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 36px; }
+.challenge-forms.is-invite { grid-template-columns: minmax(0, 1fr); max-width: 530px; }
+.challenge-forms[hidden] { display: none; }
+.challenge-forms form + form { padding-inline-start: 36px; border-inline-start: 1px solid var(--line); }
+.challenge-forms .field, .challenge-invite .field { width: 100%; }
+.challenge-sharing, .challenge-message, .challenge-board p, .challenge-access p { color: var(--ink2); font-size: 14px; }
+.challenge-sharing { grid-column: 1 / -1; }
+.challenge-message:not(:empty) { margin-top: 14px; color: var(--accent); }
+.challenge-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.challenge-picker button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 8px 15px;
+  border: 1px solid var(--line2);
+  border-radius: 18px;
+  background: #0c1625;
+  text-align: start;
+}
+.challenge-picker [aria-pressed=true] { color: #071528; background: var(--accent); border-color: var(--accent); }
+.challenge-board-header { align-items: center; padding-bottom: 23px; border-bottom: 1px solid var(--line); }
+.challenge-board-header > div { min-width: 0; }
+.app .challenge-board-header h2 { font-size: clamp(27px, 3.2vw, 43px); line-height: 1.15; }
+.challenge-board-header p { margin-top: 7px; }
+.challenge-board-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(215px, .52fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 36px);
+  margin-top: 20px;
+}
+.challenge-ranking > p { margin-top: 4px; }
+.challenge-ranking ol { margin-top: 12px; }
+.challenge-ranking li {
+  display: grid;
+  grid-template-columns: 23px 34px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  min-height: 55px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.challenge-rank { color: var(--mut); font-variant-numeric: tabular-nums; }
+.challenge-avatar { display: grid; place-items: center; width: 34px; aspect-ratio: 1; border-radius: 50%; background: var(--tint); color: var(--accent); }
+.challenge-member { min-width: 0; overflow-wrap: anywhere; }
+.challenge-member strong { display: block; font-weight: 600; }
+.challenge-member small { color: var(--mut); font-weight: 400; }
+.challenge-presence[data-active=true] { color: var(--good); }
+.challenge-presence[data-active=true]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: currentColor; }
+.challenge-member .challenge-presence { font-size: 12px; }
+.challenge-score { font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap; font-size: 14px; }
+.challenge-score[data-leading=true] { color: var(--accent); }
+.challenge-invite { border-inline-start: 1px solid var(--line); padding-inline-start: clamp(16px, 2.5vw, 28px); }
+.challenge-invite .field { margin-top: 12px; }
+.challenge-invite input { font: 600 15px var(--font-mono); letter-spacing: .06em; }
+.challenge-copy { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.challenge-copy button { padding-inline: 14px; }
+
+@media (max-width: 650px) {
+  .challenge-forms, .challenge-board-grid { grid-template-columns: minmax(0, 1fr); }
+  .challenge-forms form + form, .challenge-invite { border-inline-start: 0; padding-inline-start: 0; }
+  .challenge-forms form + form { padding-top: 18px; border-top: 1px solid var(--line); }
+  .challenge-ranking li { grid-template-columns: 19px 34px minmax(0, 1fr) auto; gap: 6px; }
+}

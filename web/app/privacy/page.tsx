@@ -20,6 +20,9 @@ export default function Privacy() {
           <S title="No account needed">
             <p>Bodi doesn&apos;t ask for an email or a password. When you start, we create a private workspace and link it to your browser with a secure, HTTP-only cookie. We store only a hash of that cookie&apos;s token. The cookie lasts up to about a year and renews while you use Bodi. We also store the version and time of the Terms you agreed to and, if you give one, the name Bodi calls you. Clearing this site&apos;s cookies disconnects your browser from the workspace.</p>
           </S>
+          <S title="Group Challenges">
+            <p>When you create or join a group, its members can see your Bodi name, how many lock-ins you complete after joining and whether you&apos;re focusing. An invite code or link lets someone join the group. Your tasks and browsing activity stay private to your workspace. Deleting your workspace removes your memberships and any groups you created.</p>
+          </S>
           <S title="Your session history">
             <p>For each focus session we store the task name you typed, its length, when it started, paused and ended, and the events below (for example &quot;tab drift to youtube.com&quot; or &quot;phone in view for 12 seconds&quot;). This is what powers your dashboard, streaks and stats. It stays until you delete it from Settings. A workspace left unused for about a year, after its browser cookie has expired, may be deleted. Old guest sessions without a workspace are deleted after 24 hours.</p>
           </S>

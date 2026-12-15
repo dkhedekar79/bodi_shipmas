@@ -1,5 +1,6 @@
 import "server-only";
 import type { PoolConfig } from "pg";
+import type { Challenge } from "./challenges";
 import type {
   CommandRow, ConnectionRow, EventRow, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
 } from "./db";
@@ -219,6 +220,18 @@ export class PgStore implements Store {
     if (!ids.length) return [];
     return this.all<EventRow>(`select * from (select * from events where session_id = any($1::uuid[]) and type = any($2::text[])
       and occurred_at >= $3 order by occurred_at desc limit $4) newest order by occurred_at asc`, [ids, types, since, limit]);
+  }
+  async createChallenge(userId: string, name: string, code: string) {
+    const row = await this.one<{ id: string | null }>("select create_group_challenge($1, $2, $3) as id", [userId, name, code]);
+    return row?.id ?? null;
+  }
+  async joinChallenge(userId: string, code: string) {
+    const row = await this.one<{ id: string | null }>("select join_group_challenge($1, $2) as id", [userId, code]);
+    return row?.id ?? null;
+  }
+  async listChallenges(userId: string) {
+    const row = await this.one<{ groups: Challenge[] }>("select list_group_challenges($1) as groups", [userId]);
+    return row?.groups ?? [];
   }
 }
 
