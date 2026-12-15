@@ -13,11 +13,10 @@ function clean(text) {
 }
 
 async function render() {
-  const { alwaysAllow, alwaysBlock, siteMode, smartAI } = await chrome.storage.local.get(["alwaysAllow", "alwaysBlock", "siteMode", "smartAI"]);
+  const { alwaysAllow, alwaysBlock, smartAI } = await chrome.storage.local.get(["alwaysAllow", "alwaysBlock", "smartAI"]);
   $("allowList").value = (alwaysAllow || []).join("\n");
   $("blockList").value = (alwaysBlock || []).join("\n");
   $("smartAI").checked = smartAI !== false;
-  for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (siteMode || "block");
   const s = (await bg({ type: "state" }))?.data || {};
   const p = s.pairing;
   const site = new URL(s.siteUrl || SITE_URL);
@@ -35,7 +34,6 @@ $("save").addEventListener("click", async () => {
   $("saved").hidden = false; setTimeout(() => ($("saved").hidden = true), 1500);
 });
 $("smartAI").addEventListener("change", (e) => chrome.storage.local.set({ smartAI: e.target.checked }));
-for (const r of document.querySelectorAll("input[name=mode]")) r.addEventListener("change", () => chrome.storage.local.set({ siteMode: r.value }));
 $("vision").addEventListener("click", () => bg({ type: "open-vision" }));
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 render();

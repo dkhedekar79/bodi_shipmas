@@ -162,7 +162,7 @@ final class Companion {
     private static func requestsOpening(_ request: String) -> Bool {
         let text = request.lowercased()
         guard text.firstMatch(of: /\b(?:don't|do not|dont|never|without|how (?:do|can|should) i)\b/) == nil else { return false }
-        return text.firstMatch(of: /\b(?:open|pull up|set (?:me )?up|bring up)\b/) != nil
+        return text.firstMatch(of: /\b(?:open|pull up|bring up)\b(?!\s+(?:(?:up|a|the|my|new)\s+)*(?:(?:study|focus)\s+)?(?:session|lock[ -]?in|timer)\b)/) != nil
     }
 
     private static func studyURL(_ raw: String, request: String) -> URL? {

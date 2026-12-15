@@ -3,15 +3,12 @@ import { sendToBodi as bg } from "../shared/runtime.js";
 // Monitoring itself never runs here: the popup closes on blur, so Vision has its own page.
 import { bindPhoneConnection, phoneChannelLabel } from "../shared/phone-connection.js";
 
+let startingBlock = false;
 const $ = (id) => document.getElementById(id);
 // The popup is only ever a popup now. Old in-tab URLs (welcome, studio) go to the one Focus Studio.
 const IN_TAB = ["welcome", "studio"].some(k => new URLSearchParams(location.search).has(k));
 if (IN_TAB) location.replace("../studio/studio.html");
 const closePopup = () => window.close();
-$("showPet").addEventListener("change", async (e) => {
-  const result = await bg({ type: "pet:visibility", enabled: e.currentTarget.checked });
-  if (!result?.ok) await render();
-});
 const updatePhoneConnection = bindPhoneConnection($("connectPhone"), $("phoneConnection"), bg);
 
 function missingRouteMessage(request) {
@@ -26,9 +23,8 @@ async function render() {
   const r = await bg({ type: "state" });
   const s = r?.data || {};
   const p = s.pairing;
-  $("showPet").checked = s.petEnabled !== false;
-  $("unpaired").hidden = !!p;
-  $("paired").hidden = !p;
+  $("unpaired").hidden = !!p && !startingBlock;
+  $("paired").hidden = !p || startingBlock;
   $("unpair").hidden = !p;
   const connections = p?.connections;
   updatePhoneConnection(connections);
@@ -108,15 +104,16 @@ for (const b of document.querySelectorAll("#dur button")) b.addEventListener("cl
 $("startForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("startErr").hidden = true; $("startBtn").disabled = true; $("startBtn").textContent = "Starting…";
-  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes, workspace: $("workspace").checked });
+  const r = await bg({ type: "start-session", task: $("task").value, duration: minutes });
   $("startBtn").disabled = false; $("startBtn").textContent = "Lock in";
   if (!r?.ok) {
     $("startErr").textContent = missingRouteMessage(r?.request) || (r?.error === "network" ? "Couldn't reach Bodi. Check your connection." : r?.message || `Couldn't start (${r?.error || "unknown"}).`);
     $("startErr").hidden = false; return;
   }
+  startingBlock = false;
   render();
 });
-$("newSession").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
+$("newSession").addEventListener("click", () => { startingBlock = true; render(); });
 $("unpair").addEventListener("click", async () => { await bg({ type: "unpair" }); render(); });
 $("breakBtn").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "break_started", data: { duration: 5 } }); render(); });
 $("stopSession").addEventListener("click", async () => { await bg({ type: "session-event", eventType: "session_stopped" }); render(); });

@@ -28,6 +28,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var mouseOrigin: NSPoint?
     private var hideNote: Task<Void, Never>?
     private var noteHeight: CGFloat = 85
+    private var pendingControl: String?
+    private var ready = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         pet.title = "Bodi Pet"
@@ -46,10 +48,31 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         companion.resumeDashboard()
         restorePosition()
         pet.orderFrontRegardless()
+        ready = true
+        if let pendingControl {
+            self.pendingControl = nil
+            applyControl(pendingControl)
+            return
+        }
         if !UserDefaults.standard.bool(forKey: "welcomed") {
             UserDefaults.standard.set(true, forKey: "welcomed")
             showNote("Hey, I’m Bodi! Click me to chat, or drag me somewhere comfy.")
         }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard url.scheme == "bodipet", url.user == nil, url.password == nil,
+                  url.port == nil, url.path.isEmpty, url.query == nil, url.fragment == nil else { continue }
+            guard let control = url.host, control == "show" || control == "hide" else { continue }
+            if ready { applyControl(control) }
+            else { pendingControl = control }
+        }
+    }
+
+    private func applyControl(_ control: String) {
+        if control == "show" { openChat() }
+        else if pet.isVisible { togglePet() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

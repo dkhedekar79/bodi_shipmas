@@ -6,10 +6,12 @@ import { AppShell, DeviceChips, Spinner } from "../app-shell";
 import { clock, greeting, useLive, useNow, type Live } from "../app-client";
 import { usePlans } from "../planner/plans";
 import Chat from "../chat";
+import PetLauncher, { useMacPet } from "../pet-launcher";
 import StartForm from "../start-form";
 
 export default function Dashboard() {
   const [chat, setChat] = useState(false);
+  const mac = useMacPet();
   const [draft, setDraft] = useState("");
   const { me, live, offline, reload } = useLive(4000);
   const { plans } = usePlans(me?.id ?? "");
@@ -38,6 +40,7 @@ export default function Dashboard() {
           </>}
         </div>
         <div className="window-chat">
+          {mac ? <PetLauncher className="btn-quiet" /> : <>
           <button type="button" className="btn-quiet" aria-expanded={chat} onClick={() => setChat(!chat)}>
             {chat ? "Close chat" : "Ask Bodi"}
           </button>
@@ -45,6 +48,7 @@ export default function Dashboard() {
             <button type="button" className="close-tool" aria-label="Close chat" onClick={() => setChat(false)}>×</button>
             <Chat key={live.session.id} live={live} draft={running ? "" : draft}/>
           </div>
+          </>}
         </div>
         <Link href="/account#devices" className="systems"><DeviceChips conns={live.connections}/><span>Devices <span className="arrow-icon arrow-up" aria-hidden="true" /></span></Link>
       </div>}

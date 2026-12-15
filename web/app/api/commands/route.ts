@@ -21,7 +21,8 @@ export const GET = route(async (req) => {
     ? (await db().listConnections(a.session.id)).filter(c => c.device === "phone" && c.verified_at && c.consent_at && !c.revoked_at)
     : [];
   return json({ commands: commands.filter(c => c.source !== "sms" || !c.payload.replyConnectionId ||
-    linked.some(phone => phone.id === c.payload.replyConnectionId)).map(publicCommand) });
+    linked.some(phone => phone.id === c.payload.replyConnectionId)).map(c =>
+      publicCommand(c.type === "setup_workspace" ? { ...c, payload: { ...c.payload, urls: [] } } : c)) });
 });
 
 export const POST = route(async (req) => {

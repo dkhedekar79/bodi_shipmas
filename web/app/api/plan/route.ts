@@ -12,5 +12,7 @@ export const POST = route(async (req) => {
   const body = await readJson(req);
   const text = typeof body.text === "string" ? body.text.slice(0, 500) : "";
   if (!text.trim()) throw new HttpError(400, "text_required");
-  return json(await planWeb(text, a.session.task));
+  const plan = await planWeb(text, a.session.task);
+  if (plan.ok && plan.command.type === "setup_workspace") plan.command.payload.urls = [];
+  return json(plan);
 });

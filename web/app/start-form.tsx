@@ -8,18 +8,16 @@ import { api, ApiError, type Conns } from "./lib-client";
 
 const LENGTHS = [25, 45, 60];
 
-/** Task + length + "let Bodi set up my tabs", then start. Used on the dashboard and the lock-in tab. */
+/** Start a focus block from the dashboard or the lock-in tab. */
 export default function StartForm({ conns, onStarted, initial, onDraft, submitLabel = "Start orbit", idPrefix = "start" }: { conns: Conns | null; onStarted: (task: string) => void | Promise<void>; onDraft?: (task: string) => void; initial?: { task: string; minutes: number }; submitLabel?: string; idPrefix?: string }) {
   const [task, setTask] = useState(initial?.task ?? "");
   const [minutes, setMinutes] = useState(initial?.minutes ?? 25);
   const [custom, setCustom] = useState(initial && !LENGTHS.includes(initial.minutes) ? String(initial.minutes) : "");
-  const [setup, setSetup] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const online = chromeOnline(conns);
   const [history, setHistory] = useState<FocusBlock[]>([]);
   const [draft, setDraft] = useState("");
-  const [selected, select] = useState<string[]>([]);
   const advice = suggest(draft, history);
   useEffect(() => {
     let cancelled = false;
@@ -44,10 +42,7 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
     if (!t || !duration || busy) return;
     setBusy(true); setError(null);
     try {
-      if (online && setup) {
-        await controls.startWithSetup(t, duration, selected.filter(action => draft === task.trim() && advice.actions.includes(action)));
-        markLaunchQueued();
-      } else if (await controls.start(conns, t, duration) === "chrome") {
+      if (await controls.start(conns, t, duration) === "chrome") {
         markLaunchQueued();
       }
       await onStarted(t);
@@ -69,7 +64,7 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
     <form id={`${idPrefix}-orbit`} className="launch-form" onSubmit={submit}>
       {waiting >= 45000 && waiting < 300000 && <p role="status">Chrome hasn’t confirmed yet. Check your browser before retrying.</p>}
       <label className="task-label" htmlFor={`${idPrefix}-task`}>What do you want to get done?</label>
-      <input id={`${idPrefix}-task`} className="task-input" value={task} onChange={(e) => {setTask(e.target.value); select([]);}} maxLength={200}
+      <input id={`${idPrefix}-task`} className="task-input" value={task} onChange={(e) => setTask(e.target.value)} maxLength={200}
         placeholder="e.g. Review cell respiration" autoComplete="off" required />
       <div className="seg-pick" role="group" aria-label="Session length">
         {LENGTHS.map((m) => <button key={m} type="button" aria-pressed={!custom && minutes === m} onClick={() => { setMinutes(m); setCustom(""); }}>{m} min</button>)}
@@ -83,21 +78,10 @@ export default function StartForm({ conns, onStarted, initial, onDraft, submitLa
             setMinutes(advice.minutes!);
             setCustom(LENGTHS.includes(advice.minutes!) ? "" : String(advice.minutes));
           }}>Use {advice.minutes} min</button>}
-          {online && advice.actions.map(action => {
-            const picked = selected.includes(action);
-            return <button key={action} type="button" aria-pressed={picked} onClick={() => {
-              setSetup(true);
-              select(picked ? selected.filter(a => a !== action) : [...selected, action]);
-            }}>{picked ? "✓" : "+"} {action}</button>;
-          })}
         </div>
-        {!online && <p>Connect Chrome and I can {advice.actions[0].replace(/^./, c => c.toLowerCase()).replace("my ", "your ")} for you.</p>}
       </aside>}
       <div className="start-row">
-        {online && <label className="toggle">
-          <input type="checkbox" checked={online && setup} disabled={!online} onChange={(e) => { setSetup(e.target.checked); select([]); }} />
-          <span>Open work tabs and block distractions</span>
-        </label>}
+        {online && <span>Distraction blocking is on during focus.</span>}
         {!online && <span>Timer only · <Link className="link" href="/onboarding?step=chrome">Connect Chrome</Link> for blocking</span>}
         <button className="btn-main" disabled={busy || !task.trim()}>{busy ? <><span className="spin" aria-hidden="true" /> Starting</> : <>{submitLabel} <span className="arrow-icon arrow-up" aria-hidden="true" /></>}</button>
       </div>

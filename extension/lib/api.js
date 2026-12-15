@@ -34,7 +34,6 @@ export const api = {
   status: () => call("/status"),
   createSession: (task, duration) => call("/session", { method: "POST", body: { task, duration } }),
   judge: (token, body) => call("/judge", { method: "POST", token, body }),
-  plan: (webToken, text) => call("/plan", { method: "POST", token: webToken, body: { text } }),
   pair: (pairingCode) => call("/pair", { method: "POST", body: { pairingCode } }),
   phoneInvite: (token, channel) => call("/phone/invite", { method: "POST", token, body: channel ? { channel } : undefined }),
   disconnectPhone: (token) => call("/phone", { method: "POST", token, body: { action: "disable" } }),

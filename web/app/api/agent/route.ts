@@ -2,7 +2,7 @@ import { json, readJson, route, options, rateLimit, HttpError } from "@/lib/http
 import { authenticate } from "@/lib/core";
 import { interactiveAgentTurn } from "@/lib/interactive-agent";
 import { agentTurn, type AgentContext } from "@/lib/agent";
-import { blindSteps, parseImages, parseSteps, ruleAgentTurn } from "@/lib/agent-tools";
+import { blindSteps, lockInActions, parseImages, parseSteps, ruleAgentTurn, type AgentTurn } from "@/lib/agent-tools";
 import { interactiveProviders, isInteractiveEngine } from "@/lib/interactive-providers";
 import { db } from "@/lib/db";
 import { buildChatContext, parseExtensionConversation } from "@/lib/chat-context";
@@ -33,6 +33,11 @@ export const POST = route(async (req) => {
     commandId ? db().listEvents(a.session.id, 80) : null,
   ]);
   const context: AgentContext = { task: active ? a.session.task : null, status: a.session.status, localTime, personality };
+  const respond = <T extends AgentTurn>(turn: T) => {
+    if (turn.done) return json(turn);
+    const { actions, ...details } = turn;
+    return json({ ...details, ...lockInActions(goal, steps, actions, context.task ?? undefined) });
+  };
   let useInteractive = body.commandId == null && body.source === "popup";
   if (useInteractive) {
     const conversation = parseExtensionConversation(body.conversation);
@@ -51,18 +56,18 @@ export const POST = route(async (req) => {
       }
       // Only server-created, session-bound commands carry a validated first turn.
       if (engine === "rules") {
-        return json({ ...ruleAgentTurn(goal, steps, context.task ?? undefined), engine, simulated: true, telemetry: null });
+        return respond({ ...ruleAgentTurn(goal, steps, context.task ?? undefined), engine, simulated: true, telemetry: null });
       }
       if (!steps.length && Array.isArray(firstActions) && firstActions.length) {
-        return json({ done: false, actions: firstActions, engine, simulated: false, telemetry: null });
+        return respond({ done: false, actions: firstActions, engine, simulated: false, telemetry: null });
       }
       if (typeof replyConnectionId === "string") {
         context.chat = buildChatContext(a.session, (history ?? []).filter(e => e.created_at < command.created_at), true, Date.now(), replyConnectionId);
       }
       if (!previousEngine && isInteractiveEngine(engine)) previousEngine = engine;
-      if (engine === "nebius") return json(await agentTurn(goal, blindSteps(steps), context, { nebiusOnly: true, timeoutMs: 8000 }));
+      if (engine === "nebius") return respond(await agentTurn(goal, blindSteps(steps), context, { nebiusOnly: true, timeoutMs: 8000 }));
     }
   }
   const interactive = useInteractive && (previousEngine || (!steps.length && interactiveProviders().length));
-  return json(interactive ? await interactiveAgentTurn(goal, steps, context, previousEngine, images) : await agentTurn(goal, blindSteps(steps), context));
+  return respond(interactive ? await interactiveAgentTurn(goal, steps, context, previousEngine, images) : await agentTurn(goal, blindSteps(steps), context));
 });

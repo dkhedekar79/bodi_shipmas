@@ -1,6 +1,5 @@
 "use client";
 
-import Sound from "./sound";
 import { Brand } from "./brand";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +9,7 @@ import { timeline } from "./orbit/timeline";
 import "./reel.css";
 
 const shots = [
-  { name: "Overview", title: <>Meet <em>Bodi.</em></>, text: "Your focus companion. Text Bodi a task and it sets up your workspace, blocks distractions, and nudges you back on track." },
+  { name: "Overview", title: <>Meet <em>Bodi.</em></>, text: "Your focus companion. Text Bodi a task and it starts a focus timer, blocks distractions, and nudges you back on track." },
   { name: "Distractions", title: <><span>Distractions are everywhere.</span> <em>Hours of focus lost.</em></>, text: "", art: <Distractions /> },
   { name: "Text to start", title: <><span>Text Bodi anytime</span> <em>Sets your work up, locked in.</em></>, text: "Text Bodi what you want to get done. It opens up your work on your computer and starts a focus session.", art: <Phone /> },
   { name: "Your workspace", title: <><span>Work set up</span> <em>for you.</em></>, text: "", art: <Laptop /> },
@@ -117,7 +116,6 @@ export default function Spotlight() {
             ))}
             <span>0{shots.length}</span>
           </nav>
-          <Sound />
         </footer>
       </div>
       <noscript><style>{".orbit,.orbit-stage{height:auto!important;position:relative!important}.orbit .chapter{display:flex!important;position:relative!important;min-height:90svh;--read:1;--phase:0;--in:1;--out:0}.orbit .script{opacity:1!important}.orbit .flight-controls,.orbit .play,.orbit nav,.orbit .poster,.orbit .demo{display:none}.orbit .glacier{position:fixed}.orbit .orbit-header{position:fixed}"}</style></noscript>

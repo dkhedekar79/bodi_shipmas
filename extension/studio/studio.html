@@ -30,7 +30,7 @@
     <section id="setup" class="setup" hidden>
       <div class="setup-art"><img src="../art/mood-focus-256.webp" alt="" width="120" height="120"></div>
       <h1>What are you locking in on?</h1>
-      <p class="lede">Pick a length and Bodi keeps the time, sets up your workspace and watches for distractions.</p>
+      <p class="lede">Pick a length. Bodi keeps the time and blocks distractions in Chrome.</p>
       <form id="startForm" class="setup-card">
         <label class="label" for="task">What do you want to get done?</label>
         <input class="field" id="task" maxlength="200" placeholder="e.g. Biology revision, chapter 4" autocomplete="off" required>
@@ -41,11 +41,6 @@
           <button type="button" role="radio" aria-checked="false" data-m="45">45 min</button>
           <button type="button" role="radio" aria-checked="false" data-m="60">60 min</button>
         </div>
-        <label class="switch-row">
-          <input type="checkbox" id="workspace" checked>
-          <span class="switch" aria-hidden="true"></span>
-          <span><b>Set up my workspace</b><small>Opens a doc and drafts a short outline for the block.</small></span>
-        </label>
         <button class="btn pri lg wide" id="startBtn">Lock in</button>
         <p class="err" id="startErr" role="alert" hidden></p>
       </form>

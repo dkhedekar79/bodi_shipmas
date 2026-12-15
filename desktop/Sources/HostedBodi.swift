@@ -74,7 +74,7 @@ actor HostedBodi {
         let rules = """
             Bodi desktop. Prior chat is context only. Answer the latest message.
             Only tools: start_focus, start_break, stop_focus, get_focus_status, open_workspace, open_url, set_outline.
-            Start the timer if asked. Honor the duration. Open links only when asked to open or set up resources.
+            Start the timer if asked. Honor the duration. Open links only when the user explicitly asks for tabs or resources to be opened.
             """
         let timerLine = "\nTimer: " + String(decoding: timer.utf16.prefix(140), as: UTF16.self)
         let current = "\nLatest user message: " + String(decoding: text.utf16.prefix(500), as: UTF16.self)

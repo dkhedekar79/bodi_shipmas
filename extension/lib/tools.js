@@ -106,12 +106,12 @@ async function toPage(tabId, message) {
   }
 }
 
-// Keep the floating pet out of trusted input hit-tests and page screenshots.
-async function withPageSurface(tabId, mode, action) {
+// Keep the action cursor out of page screenshots.
+async function capturePage(tabId) {
   const id = crypto.randomUUID();
-  const ready = await toPage(tabId, { type: "bodi:surface", id, mode });
+  const ready = await toPage(tabId, { type: "bodi:surface", id, mode: "capture" });
   if (!ready?.ok) throw new Error("Couldn’t prepare the page for Bodi’s action.");
-  try { return await action(); }
+  try { return await cdp.screenshot(tabId); }
   finally {
     void chrome.tabs.sendMessage(tabId, { type: "bodi:surface", id }, { frameId: 0 }).catch(() => {});
   }
@@ -123,7 +123,7 @@ async function wheelScroll(tab, direction, amount, previous) {
   if (!where?.ok) return previous;
   const screens = Math.min(10, Math.max(0.25, Number(amount) || 1));
   const dy = Math.round(where.height * 0.85 * screens) * (direction === "up" ? -1 : 1);
-  try { await withPageSurface(tab.id, "input", () => cdp.wheel(tab.id, Math.round(where.width / 2), Math.round(where.height / 2), dy)); }
+  try { await cdp.wheel(tab.id, Math.round(where.width / 2), Math.round(where.height / 2), dy); }
   catch { return previous; }
   await sleep(WHEEL_SETTLE_MS);
   const after = await toPage(tab.id, { type: "bodi:where" });
@@ -183,7 +183,7 @@ function pageTools() {
           const p = await toPage(tab.id, { type: "bodi:point", ref });
           if (!p?.ok) return p;
           try {
-            await withPageSurface(tab.id, "input", () => cdp.clickAt(tab.id, p.x, p.y, double ? 2 : 1));
+            await cdp.clickAt(tab.id, p.x, p.y, double ? 2 : 1);
             return { ok: true, summary: `${double ? "Double-clicked" : "Clicked"} it.` };
           } catch { /* fall back to a page click */ }
         }
@@ -204,7 +204,7 @@ function pageTools() {
       let typed = false;
       if (plain && !value.includes("\n")) typed = !!(await toPage(tab.id, { type: "bodi:insert", ref: field, text: value, clear }))?.ok;
       if (!typed && value) {
-        try { await withPageSurface(tab.id, "keyboard", () => cdp.insertText(tab.id, value)); typed = true; }
+        try { await cdp.insertText(tab.id, value); typed = true; }
         catch {
           const r = await toPage(tab.id, { type: "bodi:insert", ref: field, text: value, clear });
           if (!r?.ok) return { ok: false, error: r?.error || "Couldn't type there. Inspect the page and pick the text field." };
@@ -218,7 +218,7 @@ function pageTools() {
       }
       return acting(tab, async () => {
         let pressed = false;
-        if (!plain) { try { await withPageSurface(tab.id, "keyboard", () => cdp.pressKey(tab.id, "Enter")); pressed = true; } catch { /* below */ } }
+        if (!plain) { try { await cdp.pressKey(tab.id, "Enter"); pressed = true; } catch { /* below */ } }
         if (!pressed) await toPage(tab.id, { type: "bodi:key", ref: field, key: "Enter" });
         return { ok: true, summary: `Typed “${shown}” and pressed Enter.` };
       });
@@ -230,7 +230,7 @@ function pageTools() {
       if (!cdp.parseKey(key)) return { ok: false, error: "Unsupported key. Use names like Enter, Escape, Tab, ArrowDown, PageDown, Space, a letter, or combos like Ctrl+A." };
       if (ref) { const f = await toPage(tab.id, { type: "bodi:focus", ref }); if (!f?.ok) return f; }
       return acting(tab, async () => {
-        try { await withPageSurface(tab.id, "keyboard", () => cdp.pressKey(tab.id, key)); return { ok: true, summary: `Pressed ${key}.` }; }
+        try { await cdp.pressKey(tab.id, key); return { ok: true, summary: `Pressed ${key}.` }; }
         catch { return toPage(tab.id, { type: "bodi:key", ref, key }); }
       });
     },
@@ -249,7 +249,7 @@ function pageTools() {
       if (error) return { ok: false, error };
       await loaded(tab.id);
       let shot;
-      try { shot = await withPageSurface(tab.id, "capture", () => cdp.screenshot(tab.id)); }
+      try { shot = await capturePage(tab.id); }
       catch { return { ok: false, error: "Chrome wouldn't let Bodi capture that tab (DevTools may be open on it). Use get_page_text or inspect_page instead." }; }
       const now = await chrome.tabs.get(tab.id).catch(() => tab);
       return { ok: true, summary: `Took a screenshot of “${(now.title || hostOf(now.url)).slice(0, 70)}”.`, tab: tabInfo(now), width: shot.width, height: shot.height, image: { mime: shot.mime, data: shot.data } };
