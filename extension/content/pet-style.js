@@ -21,7 +21,11 @@ globalThis.__bodiPetStyles = `
   :is(button, input, a):focus-visible { outline: 2px solid #80baff; outline-offset: 3px; }
   .pet > :is(.widget, .panel) { pointer-events: auto; }
   .pet.passive > :is(.widget, .panel) { pointer-events: none; }
+  .pet.left { justify-items: start; }
+  .pet.top > .widget { order: -1; }
+  .pet.dragging .mascot { animation: none; transform: scale(1.06); cursor: grabbing; }
   .widget {
+    touch-action: none;
     display: block; padding: 0; margin: 0; border: 0; color: inherit; background: none; box-shadow: none;
     border-radius: 0; appearance: none; -webkit-tap-highlight-color: transparent;
   }

@@ -1,5 +1,5 @@
 // Bodi floats in the corner of every tab: just the mascot, no badge or backdrop.
-// Hover for today's focus and the live timer; click to chat. "Hide" turns it off in every tab
+// Hover for today's focus and the live timer; click to chat; drag to move it anywhere. "Hide" turns it off in every tab
 // and Settings on the Bodi website turns it back on. Runs in Chrome's isolated world with a
 // closed shadow root, so pages can't read or restyle it. It has no window.postMessage bridge.
 (() => {
@@ -212,12 +212,70 @@
     render();
   }
 
-  const hover = (on) => { hovering = on; renderCard(); if (on) void sync(); };
+  // Drag Bodi anywhere on screen. The spot is kept as a share of the window, so it carries
+  // across tabs, sites and window sizes. Bodi's card and chat open towards the middle of the screen.
+  let place = null, drag = null, dragged = false;
+  function applyPlace() {
+    for (const side of ["left", "right", "top", "bottom"]) pet.style[side] = "";
+    pet.classList.remove("left", "top");
+    if (!place) return;
+    const size = widget.offsetWidth || 84, margin = 6, vw = innerWidth, vh = innerHeight;
+    const cx = Math.min(Math.max(place.fx * vw, size / 2 + margin), vw - size / 2 - margin);
+    const cy = Math.min(Math.max(place.fy * vh, size / 2 + margin), vh - size / 2 - margin);
+    const left = cx < vw / 2, top = cy < vh / 2;
+    pet.classList.toggle("left", left);
+    pet.classList.toggle("top", top);
+    pet.style.left = left ? `${cx - size / 2}px` : "auto";
+    pet.style.right = left ? "auto" : `${vw - cx - size / 2}px`;
+    pet.style.top = top ? `${cy - size / 2}px` : "auto";
+    pet.style.bottom = top ? "auto" : `${vh - cy - size / 2}px`;
+  }
+  const validPlace = (p) => p && Number.isFinite(p.fx) && Number.isFinite(p.fy) ? { fx: p.fx, fy: p.fy } : null;
+  chrome.storage.local.get("petPlace").then(r => { place = validPlace(r.petPlace); applyPlace(); }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.petPlace && !drag?.moved) { place = validPlace(changes.petPlace.newValue); applyPlace(); }
+  });
+  addEventListener("resize", applyPlace);
+  widget.addEventListener("pointerdown", e => {
+    if (!e.isTrusted || e.button !== 0) return;
+    const r = widget.getBoundingClientRect();
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2), moved: false };
+    // Keep getting moves when a quick drag leaves the mascot before passing the threshold.
+    widget.setPointerCapture(e.pointerId);
+  });
+  widget.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+      drag.moved = true;
+      pet.classList.add("dragging");
+      hovering = false;
+      renderCard();
+    }
+    place = { fx: (e.clientX - drag.dx) / innerWidth, fy: (e.clientY - drag.dy) / innerHeight };
+    applyPlace();
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      dragged = true;
+      pet.classList.remove("dragging");
+      if (alive()) chrome.storage.local.set({ petPlace: place }).catch(() => {});
+    }
+    drag = null;
+  };
+  widget.addEventListener("pointerup", endDrag);
+  widget.addEventListener("pointercancel", endDrag);
+
+  const hover = (on) => { if (drag?.moved) return; hovering = on; renderCard(); if (on) void sync(); };
   widget.addEventListener("pointerenter", () => hover(true));
   widget.addEventListener("pointerleave", () => hover(false));
   widget.addEventListener("focus", () => hover(true));
   widget.addEventListener("blur", () => hover(false));
-  widget.addEventListener("click", e => { if (e.isTrusted) { hovering = false; setOpen(panel.hidden); } });
+  widget.addEventListener("click", e => {
+    if (dragged) { dragged = false; return; }
+    if (e.isTrusted) { hovering = false; setOpen(panel.hidden); }
+  });
   close.addEventListener("click", e => { if (e.isTrusted) setOpen(false); });
   hide.addEventListener("click", async e => {
     if (!e.isTrusted) return;

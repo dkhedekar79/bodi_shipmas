@@ -42,6 +42,83 @@ export function setPetHidden(hidden: boolean) {
   if (extensionVersion()) void askExtension("set_settings", { settings: { petEnabled: !hidden } }, 4000);
 }
 
+// ---------- dragging: Bodi stays where the user drops him ----------
+type Place = { fx: number; fy: number };
+const PLACE_KEY = "bodi.pet.place";
+function readPlace(): Place | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PLACE_KEY) || "null");
+    return p && Number.isFinite(p.fx) && Number.isFinite(p.fy) ? { fx: p.fx, fy: p.fy } : null;
+  } catch { return null; }
+}
+// Pins the pet's mascot centre to a share of the window, and opens the card and chat towards the middle.
+function applyPlace(el: HTMLElement, body: HTMLElement, place: Place | null) {
+  for (const side of ["left", "right", "top", "bottom"] as const) el.style[side] = "";
+  delete el.dataset.left; delete el.dataset.top;
+  if (!place) return;
+  const size = body.offsetWidth || 92, margin = 8, vw = innerWidth, vh = innerHeight;
+  const cx = Math.min(Math.max(place.fx * vw, size / 2 + margin), vw - size / 2 - margin);
+  const cy = Math.min(Math.max(place.fy * vh, size / 2 + margin), vh - size / 2 - margin);
+  const left = cx < vw / 2, top = cy < vh / 2;
+  if (left) el.dataset.left = "true";
+  if (top) el.dataset.top = "true";
+  el.style.left = left ? `${cx - size / 2}px` : "auto";
+  el.style.right = left ? "auto" : `${vw - cx - size / 2}px`;
+  el.style.top = top ? `${cy - size / 2}px` : "auto";
+  el.style.bottom = top ? "auto" : `${vh - cy - size / 2}px`;
+}
+function usePetDrag(onDragStart: () => void) {
+  const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLButtonElement>(null);
+  const place = useRef<Place | null>(null);
+  const drag = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    place.current = readPlace();
+    const apply = () => { if (root.current && body.current) applyPlace(root.current, body.current, place.current); };
+    apply();
+    const onStorage = (e: StorageEvent) => { if (e.key === PLACE_KEY) { place.current = readPlace(); apply(); } };
+    addEventListener("resize", apply);
+    addEventListener("storage", onStorage);
+    return () => { removeEventListener("resize", apply); removeEventListener("storage", onStorage); };
+  });
+  const handlers = {
+    onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+      if (e.button !== 0) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2), moved: false };
+      // Keep getting moves when a quick drag leaves the mascot before passing the threshold.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+        d.moved = true;
+        setDragging(true);
+        onDragStart();
+      }
+      place.current = { fx: (e.clientX - d.dx) / innerWidth, fy: (e.clientY - d.dy) / innerHeight };
+      if (root.current && body.current) applyPlace(root.current, body.current, place.current);
+    },
+    onPointerUp(e: React.PointerEvent<HTMLButtonElement>) {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      if (d.moved) {
+        dragged.current = true;
+        setDragging(false);
+        try { localStorage.setItem(PLACE_KEY, JSON.stringify(place.current)); } catch {}
+      }
+      drag.current = null;
+    },
+  };
+  // A drag ends with a click on the mascot; swallow it so dropping Bodi doesn't open the chat.
+  const tookClick = () => { const was = dragged.current; dragged.current = false; return was; };
+  return { root, body, dragging, handlers: { ...handlers, onPointerCancel: handlers.onPointerUp }, tookClick };
+}
+
 // ---------- the pet ----------
 export default function BodiPet() {
   const { live } = useLive(0);
@@ -50,6 +127,7 @@ export default function BodiPet() {
   const [hover, setHover] = useState(false);
   const [note, setNote] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
+  const { root: petRef, body: bodyRef, dragging, handlers: dragHandlers, tookClick } = usePetDrag(() => setHover(false));
   useEffect(() => {
     if (!state.open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setPet({ open: false }); };
@@ -68,7 +146,7 @@ export default function BodiPet() {
   }
   const running = live.session.status === "active" || live.session.status === "break";
   return (
-    <div className="pet" data-open={state.open}>
+    <div className="pet" data-open={state.open} data-dragging={dragging} ref={petRef}>
       {state.open && <div className="pet-pane" ref={pane} role="dialog" aria-label="Bodi">
         <div className="pet-pane-tools">
           <button type="button" className="link" onClick={() => { setPet({ open: false, plan: null }); setPetHidden(true); setNote(true); }}>Hide Bodi</button>
@@ -77,10 +155,11 @@ export default function BodiPet() {
         {state.plan ? <PlanChat key={state.planId} req={state.plan} live={live} /> : <Chat key={live.session.id} live={live} />}
       </div>}
       {hover && !state.open && <PetStats live={live} />}
-      <button type="button" className="pet-body" data-running={running} aria-expanded={state.open} aria-label={state.open ? "Close Bodi chat" : "Chat with Bodi"}
-        onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
-        onClick={() => { setHover(false); setPet({ open: !state.open, plan: state.open ? state.plan : null }); }}>
-        <Image src={running ? "/bodi/mood/mood-focus-256.webp" : "/bodi/mood/mood-watch-256.webp"} width={84} height={84} alt="" priority />
+      <button type="button" className="pet-body" ref={bodyRef} data-running={running} aria-expanded={state.open} aria-label={state.open ? "Close Bodi chat" : "Chat with Bodi"}
+        title="Click to chat · drag to move" {...dragHandlers}
+        onMouseEnter={() => { if (!dragging) setHover(true); }} onMouseLeave={() => setHover(false)} onFocus={() => setHover(true)} onBlur={() => setHover(false)}
+        onClick={() => { if (tookClick()) return; setHover(false); setPet({ open: !state.open, plan: state.open ? state.plan : null }); }}>
+        <Image draggable={false} src={running ? "/bodi/mood/mood-focus-256.webp" : "/bodi/mood/mood-watch-256.webp"} width={84} height={84} alt="" priority />
       </button>
     </div>
   );

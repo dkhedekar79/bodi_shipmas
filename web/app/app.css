@@ -456,6 +456,11 @@
 /* Bodi, always on screen */
 .pet { position:fixed; z-index:20; right:clamp(14px,2.6vw,40px); bottom:clamp(14px,3svh,36px); display:flex; flex-direction:column; align-items:flex-end; gap:12px; pointer-events:none; }
 .pet > * { pointer-events:auto; }
+.pet[data-left=true] { align-items:flex-start; }
+.pet[data-top=true] { flex-direction:column-reverse; }
+.pet-body { touch-action:none; cursor:grab; }
+.pet[data-dragging=true] .pet-body { cursor:grabbing; }
+.pet[data-dragging=true] .pet-body img { animation:none; transform:scale(1.06); }
 .pet-body { width:92px; height:92px; padding:0; display:grid; place-items:center; background:none; border:0; border-radius:0; box-shadow:none; }
 .pet-body img { width:92px; height:92px; object-fit:contain; filter:drop-shadow(0 6px 10px #000a); animation:pet-bob 4.5s ease-in-out infinite; transition:transform .2s var(--motion-ease); }
 .pet-body:hover img,.pet-body:focus-visible img { transform:translateY(-4px) scale(1.05); animation-play-state:paused; }
