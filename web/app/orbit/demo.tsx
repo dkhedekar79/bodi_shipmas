@@ -31,8 +31,8 @@ export function Phone() {
         <div className="glass">
           <div className="island" />
           <div className="contact"><Avatar />Bodi</div>
-          <div className="bubble sent">Lock me in for 25 minutes of biology. Open my notes and a video on cells.</div>
-          <div className="bubble received">All set. Your tabs are open and your timer’s running.</div>
+          <div className="bubble sent">For my Saturn poster, find sources, draft the text and make art in my image editor. Start a 25 min session.</div>
+          <div className="bubble received">On it. I’ll start with the research.</div>
           <div className="compose">Message <span>↑</span></div>
           <div className="swipe" />
         </div>
@@ -46,8 +46,8 @@ export function Blocking() {
     <div className="comparison" aria-hidden="true">
       <div className="lesson">
         <div className="url">youtube.com/watch</div>
-        <span className="nucleus"/><strong>How cells work</strong>
-        <small>✓ &nbsp; Allowed for biology</small>
+        <span className="nucleus"/><strong>Saturn’s rings</strong>
+        <small>✓ &nbsp; Fits your project</small>
       </div>
       <div className="shorts">
         <div className="url">youtube.com/shorts</div>
@@ -64,15 +64,15 @@ export function Laptop() {
         <div className="lid">
           <div className="display">
             <div className="tabs">
-              <i/><i/><i/><span>Biology notes</span><span>Cell biology</span><span>Bodi</span>
+              <i/><i/><i/><span>Poster copy</span><span>Artwork</span><span>Bodi</span>
             </div>
             <div className="workspace">
               <div className="dial"><strong>25:00</strong><span>Focus session</span></div>
               <div className="tasks">
-                <strong>Cell biology</strong>
-                <span>Review class notes</span>
-                <span>Watch the lesson</span>
-                <span>Sketch a cell</span>
+                <div className="mini-print">SATURN</div>
+                <strong>Saturn poster</strong>
+                <span>Draft saved</span>
+                <span>Artwork ready</span>
               </div>
             </div>
           </div>
@@ -97,7 +97,7 @@ export function Tracking() {
       </div>
       <div className="incoming">
         <Avatar />
-        <div><b>Bodi</b><p>Phone down? Just 8 minutes of biology left.</p></div>
+        <div><b>Bodi</b><p>Put your phone down. Just 8 minutes left on your poster.</p></div>
         <small>now</small>
       </div>
     </div>

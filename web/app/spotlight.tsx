@@ -5,28 +5,38 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FilmLinks } from "./auth-links";
 import { Blocking, Distractions, Laptop, Phone, Tracking } from "./orbit/demo";
+import { Draft, Design, FocusTime, Week, Challenge } from "./orbit/showcase";
+import { film, type Chapter } from "./orbit/film";
 import { timeline } from "./orbit/timeline";
 import "./reel.css";
+import "./orbit/showcase.css";
 
-const shots = [
-  { name: "Overview", title: <>Meet <em>Bodi.</em></>, text: "Your focus companion. Text Bodi a task and it starts a focus timer, blocks distractions, and nudges you back on track." },
-  { name: "Distractions", title: <><span>Distractions are everywhere.</span> <em>Hours of focus lost.</em></>, text: "", art: <Distractions /> },
-  { name: "Text to start", title: <><span>Text Bodi anytime</span> <em>Sets your work up, locked in.</em></>, text: "Text Bodi what you want to get done. It opens up your work on your computer and starts a focus session.", art: <Phone /> },
-  { name: "Your workspace", title: <><span>Work set up</span> <em>for you.</em></>, text: "", art: <Laptop /> },
-  { name: "Bodi Vision", title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement on your device and can text you when it spots phone use.", art: <Tracking /> },
-  { name: "Smart blocking", title: <>Block distractions, <em>keep useful tabs.</em></>, text: "Bodi checks each page against your task. If you’re studying biology, it keeps your YouTube lesson open and blocks Shorts.", art: <Blocking /> },
-  { name: "Setup", title: <>Ready to <br/><em>lock in?</em></>, text: "" },
-];
+const content: Record<Chapter, { title: React.ReactNode; text?: string; art?: React.ReactNode }> = {
+  intro: { title: <>Meet <em>Bodi.</em></>, text: "Text Bodi a task. It gets your workspace ready, blocks distractions and tracks your focus." },
+  noise: { title: <><span>Distractions are everywhere.</span> <em>Hours of focus lost.</em></>, art: <Distractions /> },
+  text: { title: <><span>Text Bodi anytime.</span> <em>Tell it the goal.</em></>, text: "One message to Bodi gets things moving in Chrome on your computer.", art: <Phone /> },
+  draft: { title: <>Bodi starts <em>writing.</em></>, text: "It finds sources, opens a document and drafts the copy you asked for.", art: <Draft /> },
+  design: { title: <>And creates <em>the artwork.</em></>, text: "Bodi opens your image editor in Chrome, writes the prompt and generates the art.", art: <Design /> },
+  work: { title: <><span>Work set up</span> <em>for you.</em></>, text: "Your tabs are open. Your 25-minute focus session starts.", art: <Laptop /> },
+  vision: { title: <>Eyes on <br/><em>your phone?</em></>, text: "Vision tracks head movement on your device and can text you when it spots phone use.", art: <Tracking /> },
+  block: { title: <>Block distractions, <em>keep useful tabs.</em></>, text: "Bodi checks each page against your goal. A Saturn video stays open. Shorts sends you back to work.", art: <Blocking /> },
+  time: { title: <>Where did those <em>25 minutes go?</em></>, text: "Bodi tracks time in Chrome so you can see when you focused and when you drifted.", art: <FocusTime /> },
+  week: { title: <>7 days <em>in a row.</em></>, text: "Open Progress to see your streak, compare days and revisit past sessions.", art: <Week /> },
+  group: { title: <>Focus <em>together.</em></>, text: "Invite friends with a group code. Compare Focus Scores each week. Your tasks and sites stay private.", art: <Challenge /> },
+  setup: { title: <>Ready to <br/><em>lock in?</em></> },
+};
+const shots = film.map(shot => ({ ...shot, ...content[shot.id] }));
+const number = (value: number) => String(value).padStart(2, "0");
 
 export default function Spotlight() {
-  const film = useRef<HTMLElement>(null);
+  const filmRoot = useRef<HTMLElement>(null);
   const controller = useRef<ReturnType<typeof timeline> | null>(null);
   const [active, setActive] = useState(0);
   const [playback, setPlayback] = useState<"playing" | "paused" | "idle">("idle");
   const playing = playback === "playing";
   const paused = playback === "paused";
   useEffect(() => {
-    const player = timeline(film.current!, setActive, running => {
+    const player = timeline(filmRoot.current!, setActive, running => {
       setPlayback(running ? "playing" : "idle");
     });
     controller.current = player;
@@ -42,8 +52,8 @@ export default function Spotlight() {
   const last = shots.length - 1;
   const end = active === last;
   return (
-    <main className="orbit" ref={film} aria-label="Bodi product film">
-      <div className="orbit-stage" data-shot={active}>
+    <main className="orbit" ref={filmRoot} style={{ height: `${shots.length * 100}svh` }} aria-label="Bodi product film">
+      <div className="orbit-stage" data-shot={active} data-playback={playback}>
         <div className="glacier" aria-hidden="true" />
         <div className="aurora" aria-hidden="true" />
         <canvas className="space" aria-hidden="true"/>
@@ -61,7 +71,7 @@ export default function Spotlight() {
           <FilmLinks place="hud" />
         </header>
         {shots.map((shot, i) => (
-          <article key={shot.name} className={`chapter shot-${i}`} data-visible={i === 0 ? "" : undefined} aria-label={shot.name}>
+          <article key={shot.name} className={`chapter shot-${shot.id}`} data-visible={i === 0 ? "" : undefined} aria-label={shot.name}>
             {shot.art && <div className="demo">{shot.art}</div>}
             <div className="script">
               {i === 0 ? <h1>{shot.title}</h1> : <><div className="kicker">{shot.name}</div><h2>{shot.title}</h2></>}
@@ -89,7 +99,7 @@ export default function Spotlight() {
         <footer className="flight-controls">
           <div className="scene-keys">
             {(["Left", "Right"] as const).map((side, i) => (
-              <button key={side} type="button" aria-keyshortcuts={`Arrow${side}`}
+              <button disabled={i ? end : active === 0} key={side} type="button" aria-keyshortcuts={`Arrow${side}`}
                 aria-label={i ? "Next scene" : "Previous scene"}
                 title={`${i ? "Next" : "Previous"} scene (${side} arrow)`}
                 onClick={() => controller.current?.step(i ? 1 : -1)}>
@@ -99,7 +109,7 @@ export default function Spotlight() {
               </button>
             ))}
             {playing || paused || end ? (
-              <button type="button" className="next-shot" onClick={() => playing || paused ? toggleFilm() : go(0)}>
+              <button type="button" className="next-shot" aria-label={playing ? "Pause film" : paused ? "Resume film" : "Replay"} onClick={() => { if (end && !playing && !paused) controller.current?.replay(); else toggleFilm(); }}>
                 <span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d={playing ? "M9 6v12M15 6v12" : paused ? "M7 4L19 12 7 20Z" : "M4 10a8 8 0 1 1 1 7M4 4v6h6"}/>
@@ -110,12 +120,13 @@ export default function Spotlight() {
             ) : <span>Use arrow keys to explore</span>}
           </div>
           <nav aria-label="Chapters" className="chapters">
-            <span>0{active + 1}</span>
+            <span>{number(active + 1)}</span>
             {shots.map((s, i) => (
               <button type="button" key={s.name} aria-label={`Scene ${i + 1} · ${s.name}`} aria-current={active === i ? "step" : undefined} onClick={() => go(i)} title={s.name} />
             ))}
-            <span>0{shots.length}</span>
+            <span>{number(shots.length)}</span>
           </nav>
+          <span className="current-caption" aria-live={playing ? "off" : "polite"}>{shots[active].name}</span>
         </footer>
       </div>
       <noscript><style>{".orbit,.orbit-stage{height:auto!important;position:relative!important}.orbit .chapter{display:flex!important;position:relative!important;min-height:90svh;--read:1;--phase:0;--in:1;--out:0}.orbit .script{opacity:1!important}.orbit .flight-controls,.orbit .play,.orbit nav,.orbit .poster,.orbit .demo{display:none}.orbit .glacier{position:fixed}.orbit .orbit-header{position:fixed}"}</style></noscript>

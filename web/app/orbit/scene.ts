@@ -1,5 +1,7 @@
 import * as T from "three";
 import { wingWake } from "./wake";
+import { lastMark, mark } from "./film";
+import { createPodium } from "./podium";
 import { pilot } from "./flight";
 import { makeBodi } from "./bodi";
 import face from "./face.json";
@@ -188,11 +190,13 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
   const flight = new T.WebGLRenderer({ canvas:foreground, context:front, alpha:true, antialias:true });
   const air = new T.Scene();
   const steer = pilot();
+  const visionMark = mark("vision"), workspace = mark("work"), tracking = mark("time"), groups = mark("group");
   const axis = new T.Vector3(0,0,1);
   const turnAxis = new T.Vector3();
   const turn = new T.Quaternion();
   const angles = new T.Euler();
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  const podium = createPodium(renderer);
   const camera = new T.PerspectiveCamera(36, 1, .2, 110);
   const scene = new T.Scene();
   const distance = 5 / Math.tan(Math.PI / 10);
@@ -240,7 +244,7 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
       moonHeight * (.29 + .075*Math.sin(p*1.4)), -65);
     moon.quaternion.setFromUnitVectors(axis,turnAxis.set(-moon.position.x,-moon.position.y,distance+65).normalize());
     const scale = mobile ? Math.min(.808, W * .152) : Math.min(1.22, W * .085);
-    const back = ease(p, 5.08, 5.98);
+    const back = ease(p, lastMark - .92, lastMark - .02);
     const center = mobile ? 0 : W * .211;
     const rise = mobile ? 1.69 : .08;
     // Only hand off from the resting artwork once. Never swap mid-flight.
@@ -264,12 +268,12 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
     figure.quaternion.multiply(turn.setFromEuler(angles));
     pose(t,path.gaze+mouseX*.065,path.effort,path.roll,path.phase,1-ease(p,0,.3));
     for (const wake of wakes) wake.update(t,path.effort);
-    rings.visible = (p < .7 || p > 5.3) && live > 0;
+    rings.visible = (p < .7 || p > lastMark - .7) && live > 0;
     rings.position.copy(figure.position);
     rings.scale.setScalar(size*.9);
     rings.rotation.z = Math.sin(t*.56)*.038 + p*.38;
     rings.rotation.y = -.1 + Math.sin(t*.39)*.134;
-    const strength = live * (1-ease(Math.min(p,6-p),.05,.7));
+    const strength = live * (1-ease(Math.min(p,lastMark-p),.05,.7));
     rings.children.forEach((ring,i) => {
       const line = ring.children[0] as T.LineLoop<T.BufferGeometry,T.LineBasicMaterial>;
       line.material.opacity = strength * (i ? .19 : .48);
@@ -281,22 +285,24 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
       g.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
     });
 
-    const vision = ease(p, 3.32, 3.91) * (1 - ease(p, 4.25, 4.71));
+    const vision = ease(p - visionMark, -.68, -.09) * (1 - ease(p - visionMark, .25, .71));
     scan.visible = vision > .003;
     if (scan.visible) {
       scan.scale.setScalar(vision * scale * .203);
       scan.position.set(mobile ? -.29 : -center - .45, rise + .65, 0);
       scan.rotation.set(.34 + Math.sin(t * 1.4) * .15, .47 + (1 - vision) * 1.92 + .12 * Math.cos(t * .72), -.11, "YXZ");
     }
-    const pass = ease(p, 1.26, 2.85) * (1 - ease(p, 3.22, 4.68));
+    const pass = ease(p - workspace, -1.55, -.15) * (1 - ease(p - workspace, .22, 1.5));
     planet.visible = pass > .01;
     if (planet.visible) {
-      planet.position.set((p - 3) * W * 1.7, -42 + 15 * pass, -28);
+      planet.position.set((p - workspace) * W * 1.7, -42 + 15 * pass, -28);
       planet.rotation.set(.23, p * .39 + t * .008, .16);
     }
     snow.rotation.z = t * .004 + .16 * p;
     snow.position.set(mouseX * .2, mouseY * .28 + .4 * Math.sin(p), -5.35 + 2 * Math.sin(p * 1.63));
     const travel = p * 3.68;
+    // Keep the floating ice outside the chart labels and scores.
+    const charts = ease(p - tracking, -.6, -.15) * (1 - ease(p - groups, .18, .65));
     shards.forEach((shard, i) => {
       const angle = i * 2.4 + travel * .17 + .049 * Math.sin(t * .38 + i);
       const depth = ((i * 7 + 9 + travel) % 29) - 17;
@@ -307,14 +313,16 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
       shard.rotation.set(i + .18 * t, angle + i + .21 * t, i * 2 + p * .26);
       const projectedY = shard.position.y / (1 - depth / distance);
       const projectedX = shard.position.x / (1 - depth / distance);
-      const clear = mobile ? projectedY > .05 : p > .5 && p < 5.6 || projectedX > .24;
+      const clear = mobile ? projectedY > .05 : p > .5 && p < lastMark - .4 || projectedX > .24;
       const edge = ease(3.16 - Math.abs(projectedY), 0, .75) * ease(11 - depth, 0, 2);
-      const size = live * edge * (mobile ? .47 : 1);
+      const margin = ease(Math.abs(projectedX) / W, .39, .46);
+      const size = live * edge * (mobile ? .47 : 1) * (1 - charts * (1 - margin));
       shard.scale.setScalar(size * shard.userData.radius);
       shard.scale.y *= 1.37 + Math.sin(i) * .37;
       shard.visible = clear && size > 0;
     });
     renderer.render(scene, camera);
+    podium.draw(p - groups, t, w/h, mouseX);
     flight.render(air,camera);
     if (!canvas.hasAttribute("data-ready")) canvas.dataset.ready = "";
   }
@@ -327,6 +335,7 @@ export function orbitScene(canvas: HTMLCanvasElement, redraw: () => void) {
       }
     });
     planet.material.uniforms.terrain.value.dispose();
+    podium.dispose();
     renderer.dispose();
     flight.dispose();
   }
