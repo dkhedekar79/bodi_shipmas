@@ -41,7 +41,9 @@ function mockProviders() {
     const params = new URLSearchParams(String(opts?.body));
     const credentials = (provider: Connector) => ({
       access_token: `${provider}-access`, refresh_token: `${provider}-refresh`,
-      scope: connectorConfig(provider)!.scopes.join(provider === "slack" ? "," : " "), expires_in: 3600,
+      scope: connectorConfig(provider)!.scopes.join(provider === "slack" ? "," : " ")
+        .replace("classroom.coursework.me.readonly", "classroom.student-submissions.me.readonly"),
+      expires_in: 3600,
     });
     if (url.href === "https://oauth2.googleapis.com/token") {
       return Response.json(credentials(params.get("client_id") === "GOOGLE_MEET" ? "meet" : "classroom"));

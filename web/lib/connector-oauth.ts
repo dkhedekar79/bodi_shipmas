@@ -99,7 +99,12 @@ async function exchange(config: Config, params: Record<string, string>, previous
     }
     throw new HttpError(502, "connector_failed", `Couldn’t authorize ${connectorNames[config.provider]}.`);
   }
-  if ((!previous || token.scope) && !config.scopes.every(scope => token.scope?.split(/[\s,]+/).includes(scope))) {
+  const granted = new Set(token.scope?.split(/[\s,]+/));
+  // Google's consent console canonicalizes the student's read-only coursework scope to this alias.
+  if (config.provider === "classroom" && granted.has("https://www.googleapis.com/auth/classroom.student-submissions.me.readonly")) {
+    granted.add("https://www.googleapis.com/auth/classroom.coursework.me.readonly");
+  }
+  if ((!previous || token.scope) && !config.scopes.every(scope => granted.has(scope))) {
     throw new HttpError(403, "connector_consent", "The required read permissions weren’t granted.");
   }
   const team = data.team?.id ?? previous?.team;
