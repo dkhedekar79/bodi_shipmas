@@ -12,8 +12,6 @@ const details: Record<Connector, { description: string; label: string; example: 
     example: "Open from Meet: next" },
   slack: { description: "Open a public channel you’ve joined or find a recent message by keyword. Bodi opens the original Slack link.", label: "Find channels",
     example: "Open from Slack: #design checklist" },
-  discord: { description: "Find and open servers you’ve joined. This connection reads server names.", label: "Find servers",
-    example: "Open from Discord: Shipmas" },
 };
 
 type Status = { enabled: Connector[]; connected: Connector[] };

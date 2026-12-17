@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("BODI_CONNECTOR_ORIGIN", origin);
   vi.stubEnv("BODI_CONNECTOR_TOKEN_KEY", "f1".repeat(32));
-  for (const prefix of ["GOOGLE_CLASSROOM", "GOOGLE_MEET", "SLACK", "DISCORD"]) {
+  for (const prefix of ["GOOGLE_CLASSROOM", "GOOGLE_MEET", "SLACK"]) {
     vi.stubEnv(`${prefix}_CLIENT_ID`, prefix);
     vi.stubEnv(`${prefix}_CLIENT_SECRET`, "fixture-secret");
   }
@@ -51,8 +51,7 @@ function mockProviders() {
     if (url.href === "https://slack.com/api/oauth.v2.access") {
       return Response.json({ ok: true, team: { id: "TBODI" }, authed_user: credentials("slack") });
     }
-    if (url.href === "https://discord.com/api/oauth2/token") return Response.json(credentials("discord"));
-    if (url.href === "https://discord.com/api/oauth2/token/revoke") return new Response(null, { status: 200 });
+    if (url.href === "https://oauth2.googleapis.com/revoke") return new Response(null, { status: 200 });
 
     const auth = new Headers(opts?.headers).get("authorization");
     if (url.hostname === "classroom.googleapis.com") {
@@ -88,10 +87,6 @@ function mockProviders() {
         return Response.json({ ok: true, permalink: "https://bodi.slack.com/archives/CDESIGN/p1234567890" });
       }
     }
-    if (url.href === "https://discord.com/api/v10/users/@me/guilds?limit=200") {
-      expect(auth).toBe("Bearer discord-access");
-      return Response.json([{ name: "Shipmas", id: "123456789012345678" }]);
-    }
     throw new Error("Unexpected provider request");
   });
 }
@@ -102,31 +97,32 @@ describe("work and study connections", () => {
     vi.stubGlobal("fetch", fetch);
     const { cookie, post, user } = await login();
     const other = await login();
-    const start = await post("discord", "connect");
+    const start = await post("meet", "connect");
     expect(start.status).toBe(200);
     const oauth = new URL((await start.json()).url);
-    expect(oauth.searchParams.get("scope")).toBe("guilds");
+    expect(oauth.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/calendar.events.readonly");
     const stateCookie = start.headers.getSetCookie()[0].split(";")[0];
-    const discordCallback = (auth: string) => callback(new NextRequest(
-      `${endpoint}/callback/discord?state=${oauth.searchParams.get("state")}&code=fixture`,
-      { headers: { cookie: `${auth}; ${stateCookie}` } }), { params: Promise.resolve({ provider: "discord" }) });
-    expect((await discordCallback(other.cookie)).headers.get("location")).toContain("result=invalid");
+    const meetCallback = (auth: string) => callback(new NextRequest(
+      `${endpoint}/callback/meet?state=${oauth.searchParams.get("state")}&code=fixture`,
+      { headers: { cookie: `${auth}; ${stateCookie}` } }), { params: Promise.resolve({ provider: "meet" }) });
+    expect((await meetCallback(other.cookie)).headers.get("location")).toContain("result=invalid");
     expect(fetch).not.toHaveBeenCalled();
-    expect((await discordCallback(cookie)).headers.get("location")).toContain("result=connected");
-    expect((await db().connectorConnections(user.id))[0].encrypted_token).not.toContain("discord-refresh");
+    expect((await meetCallback(cookie)).headers.get("location")).toContain("result=connected");
+    expect((await db().connectorConnections(user.id))[0].encrypted_token).not.toContain("meet-refresh");
     const status = await GET(new Request(endpoint, { headers: { cookie } }));
-    expect(await status.json()).toEqual({ connected: ["discord"], enabled: ["classroom", "meet", "slack", "discord"] });
-    expect((await other.post("discord", "lookup")).status).toBe(409);
-    expect(await (await post("discord", "lookup")).json()).toMatchObject({ items: [{ title: "Shipmas" }] });
-    expect(await (await post("discord", "disconnect")).json()).toEqual({ revoked: true });
+    expect(await status.json()).toEqual({ connected: ["meet"], enabled: ["classroom", "meet", "slack"] });
+    expect((await other.post("meet", "lookup")).status).toBe(409);
+    expect(await (await post("meet", "lookup")).json()).toMatchObject({ items: [{ title: "Study together" }] });
+    expect(await (await post("meet", "disconnect")).json()).toEqual({ revoked: true });
     expect(await db().connectorConnections(user.id)).toEqual([]);
     expect((await post("gmail", "connect")).status).toBe(400);
+    expect((await post("discord", "connect")).status).toBe(400);
   });
 
-  it("returns Classroom, Meet, Slack and Discord links without returning Slack message text", async () => {
+  it("returns Classroom, Meet and Slack links without returning Slack message text", async () => {
     vi.stubGlobal("fetch", mockProviders());
     const { user } = await login();
-    for (const provider of ["classroom", "meet", "slack", "discord"] as const) {
+    for (const provider of ["classroom", "meet", "slack"] as const) {
       const config = connectorConfig(provider)!;
       expect(await completeConnectorOAuth(config, user.id, "code", "verifier")).toBe(true);
     }
@@ -137,8 +133,6 @@ describe("work and study connections", () => {
     const slack = await lookupConnector("slack", user.id, "#design checklist");
     expect(slack.items).toEqual([{ title: "Recent message in #design", url: "https://bodi.slack.com/archives/CDESIGN/p1234567890" }]);
     expect((await lookupConnector("slack", user.id, "#private")).items).toEqual([]);
-    expect(await runConnectorText(parseConnectorText("Open from Discord: Shipmas")!, user.id))
-      .toMatchObject({ url: "https://discord.com/channels/123456789012345678" });
     await db().deleteUser(user.id);
     expect(await db().connectorConnections(user.id)).toEqual([]);
   });

@@ -282,7 +282,7 @@ async function runCommand(c) {
       break;
     case "open_connector_link": {
       const url = new URL(pl.url);
-      const hosts = { classroom: "classroom.google.com", meet: "meet.google.com", discord: "discord.com", slack: "app.slack.com" };
+      const hosts = { classroom: "classroom.google.com", meet: "meet.google.com", slack: "app.slack.com" };
       const allowed = url.hostname === hosts[pl.provider] || (pl.provider === "slack" && url.hostname.endsWith(".slack.com"));
       if (url.protocol !== "https:" || url.username || url.password || url.port || !allowed) throw new Error("Invalid connector link");
       await chrome.tabs.create({ url: url.href, active: true });

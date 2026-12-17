@@ -4,7 +4,7 @@ import { connectorNames, isConnector } from "./connector-types";
 import { HttpError } from "./http";
 
 export function parseConnectorText(text: string) {
-  const parts = /^(find|open)\s+(?:in|from)\s+(?:google\s+)?(classroom|meet|slack|discord)\s*:\s*(.*)$/i.exec(text.trim());
+  const parts = /^(find|open)\s+(?:in|from)\s+(?:google\s+)?(classroom|meet|slack)\s*:\s*(.*)$/i.exec(text.trim());
   if (!parts) return null;
   const provider = parts[2].toLowerCase();
   if (!isConnector(provider)) return null;

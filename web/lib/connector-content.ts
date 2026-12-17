@@ -156,13 +156,6 @@ async function slack(token: string, team: string, query: string): Promise<Lookup
   return { items: [{ title: `Recent message in #${channel.name}`, url: link.href }] };
 }
 
-async function discord(token: string, query: string): Promise<Lookup> {
-  const servers = await get<{ id: string; name: string }[]>(urlFor("https://discord.com/api/v10/users/@me/guilds", { limit: "200" }), token);
-  const items = servers.filter(server => /^\d{16,22}$/.test(server.id) && match(server.name, query))
-    .map(server => ({ title: server.name, url: `https://discord.com/channels/${server.id}` }));
-  return { items: items.slice(0, 30), limited: items.length > 30 };
-}
-
 export async function lookupConnector(provider: Connector, userId: string, query: string) {
   const config = connectorConfig(provider);
   if (!config) throw new HttpError(503, "connector_disabled", `${connectorNames[provider]} isn’t enabled on this installation.`);
@@ -174,7 +167,6 @@ export async function lookupConnector(provider: Connector, userId: string, query
     case "classroom": results = await assignments(tokens.access, query); break;
     case "meet": results = await meetings(tokens.access, query); break;
     case "slack": results = await slack(tokens.access, tokens.team!, query); break;
-    case "discord": results = await discord(tokens.access, query); break;
   }
   if (!(await db().connectorConnections(userId)).some(row => row.id === connection.id)) {
     throw new HttpError(409, "connector_disconnected", "The connection was removed.");

@@ -188,7 +188,7 @@ grant select, insert, update, delete on public.google_drive_connections to servi
 -- OAuth credentials for optional work and study connections.
 create table if not exists service_connections (
   user_id uuid not null references users(id) on delete cascade,
-  provider text not null check (provider in ('classroom','meet','slack','discord')),
+  provider text not null check (provider in ('classroom','meet','slack')),
   id uuid not null,
   encrypted_token text not null,
   primary key (user_id, provider)

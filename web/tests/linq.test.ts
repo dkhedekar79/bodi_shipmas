@@ -182,33 +182,33 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect(await poll()).toEqual([]);
   });
 
-  it("opens a linked Discord server from a signed text and filters pending work after disconnect", async () => {
+  it("opens a linked Google Meet from a signed text and filters pending work after disconnect", async () => {
     vi.stubEnv("BODI_CONNECTOR_ORIGIN", "http://localhost:3000");
     vi.stubEnv("BODI_CONNECTOR_TOKEN_KEY", "b2".repeat(32));
-    vi.stubEnv("DISCORD_CLIENT_ID", "fixture");
-    vi.stubEnv("DISCORD_CLIENT_SECRET", "fixture");
+    vi.stubEnv("GOOGLE_MEET_CLIENT_ID", "fixture");
+    vi.stubEnv("GOOGLE_MEET_CLIENT_SECRET", "fixture");
     const messagingFetch = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === "https://discord.com/api/oauth2/token") {
-        return Response.json({ access_token: "access", refresh_token: "refresh", scope: "guilds", expires_in: 3600 });
+      if (String(input) === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "access", refresh_token: "refresh", scope: "https://www.googleapis.com/auth/calendar.events.readonly", expires_in: 3600 });
       }
-      if (String(input) === "https://discord.com/api/v10/users/@me/guilds?limit=200") {
-        return Response.json([{ id: "123456789012345678", name: "Shipmas" }]);
+      if (String(input).startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events")) {
+        return Response.json({ items: [{ summary: "Study group", hangoutLink: "https://meet.google.com/abc-defg-hij" }] });
       }
       return messagingFetch(input, init);
     }));
     const user = await db().createUser({ name: null, terms_version: "test", terms_accepted_at: new Date().toISOString() });
-    await completeConnectorOAuth(connectorConfig("discord")!, user.id, "code", "verifier");
+    await completeConnectorOAuth(connectorConfig("meet")!, user.id, "code", "verifier");
     const poll = await pairFixture(true, true, user.id);
-    const event = inbound("Open from Discord: Shipmas");
+    const event = inbound("Open from Meet: next");
     await receive(event);
     await receive(event);
     expect(await poll()).toMatchObject([{
-      type: "open_connector_link", payload: { provider: "discord", url: "https://discord.com/channels/123456789012345678" },
+      type: "open_connector_link", payload: { provider: "meet", url: "https://meet.google.com/abc-defg-hij" },
     }]);
     expect(prompts).toHaveLength(0);
     expect((await db().listEvents(poll.sessionId, 20)).find(row => row.type === "sms_received")?.data).not.toHaveProperty("said");
-    await db().disconnectService(user.id, "discord");
+    await db().disconnectService(user.id, "meet");
     expect(await poll()).toEqual([]);
   });
 

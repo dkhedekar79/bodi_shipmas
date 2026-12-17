@@ -25,10 +25,6 @@ const providers = {
     prefix: "SLACK", authorize: "https://slack.com/oauth/v2/authorize", token: "https://slack.com/api/oauth.v2.access",
     revoke: "https://slack.com/api/auth.revoke", scopes: ["channels:read", "channels:history"],
   },
-  discord: {
-    prefix: "DISCORD", authorize: "https://discord.com/oauth2/authorize", token: "https://discord.com/api/oauth2/token",
-    revoke: "https://discord.com/api/oauth2/token/revoke", scopes: ["guilds"],
-  },
 };
 
 export function connectorConfig(provider: Connector) {
@@ -161,10 +157,7 @@ export async function revokeConnector(userId: string, connection: ConnectorConne
   try {
     const tokens = decrypt(config, userId, connection);
     const slack = config.provider === "slack";
-    const body = slack ? undefined : new URLSearchParams({
-      token: tokens.refresh ?? tokens.access,
-      ...(config.provider === "discord" && { client_id: config.clientId, client_secret: config.clientSecret }),
-    });
+    const body = slack ? undefined : new URLSearchParams({ token: tokens.refresh ?? tokens.access });
     const response = await fetch(config.revoke, {
       method: "POST", body, headers: slack ? { authorization: `Bearer ${tokens.access}` } : undefined,
       signal: AbortSignal.timeout(4000),
