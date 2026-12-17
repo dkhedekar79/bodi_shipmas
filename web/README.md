@@ -109,3 +109,30 @@ NEBIUS_API_KEY=fixture NEBIUS_MODEL_ID=fake npm run dev -- -H 127.0.0.1 -p 3048
 ```
 
 The test signs local webhook fixtures, pairs a temporary browser profile, opens and pins a local notes tab, then checks background inspection, a disclosure and an unattended button click in a second tab. It also searches a local video fixture, filters competing links, verifies the requested result in a background tab and checks outbound replies. Closing the video tab requires desktop approval. It never needs production credentials.
+
+### Enable Google Drive
+
+1. In one Google Cloud project, enable the Google Drive API and Google Picker API. Configure the OAuth consent screen for Bodi and add test accounts while the app is in Testing.
+2. Create a Web application OAuth client. Add the Bodi origin to authorized JavaScript origins and register its exact `/api/integrations/google-drive/callback` URL as an authorized redirect URI. For local dev the URL is `http://localhost:3000/api/integrations/google-drive/callback`.
+3. Create a browser API key restricted to the site's referrers and the Google Picker API. Set the six `GOOGLE_DRIVE_*` variables in `.env.example`. Use the numeric Cloud project number for Picker and keep the encryption key stable across deployments.
+4. For Supabase, run [the Google Drive migration](supabase/migrations/20261217_google_drive_connections.sql) before enabling the env vars. For plain PostgreSQL, apply the `google_drive_connections` block from `postgres/schema.sql`. Publish the OAuth app for external use when ready. Testing grants can expire after seven days.
+5. In Bodi Settings → Google Drive, choose **Connect Google Drive**, then **Choose files**. Select individual Docs, Slides or PDFs. Google grants per-file access with `drive.file`. Bodi makes read-only requests to Drive.
+
+With a linked phone, text **Find in Drive: Biology Notes** to see matching names, **Open from Drive: Biology Notes and focus for 25 minutes** to open one match and start a timer, or **Read from Drive: Biology Notes** for a short plain-text excerpt from a Doc or Slides file. Opening files requires the paired Bodi extension 0.14.1 or later. PDF files can be found and opened. The connector can be removed in Settings.
+
+### Enable Classroom, Meet or Slack
+
+These connections use standard API access and do not opt into a paid tier. Configure only the providers you want. Keep Google Workspace API projects on the no-cost Standard tier.
+
+1. Apply [the service connections migration](supabase/migrations/20261217_service_connections.sql) to Supabase, or apply the `service_connections` block from `postgres/schema.sql` to plain PostgreSQL.
+2. Set `BODI_CONNECTOR_ORIGIN` to the public website origin (no trailing slash) and generate a stable `BODI_CONNECTOR_TOKEN_KEY` with `openssl rand -hex 32`. Configure the matching client ID and secret listed in `.env.example`.
+3. Register `BODI_CONNECTOR_ORIGIN/api/integrations/services/callback/<provider>` as an exact OAuth redirect URI. Each row below gives the provider suffix and scope.
+4. Deploy and connect a test account in **Settings → Work and study connections**. Search from Settings, then test opening a result via a linked phone with extension 0.14.2 or later.
+
+| Provider | Setup and permissions | Example text |
+| --- | --- | --- |
+| `classroom` | Enable Google Classroom API. Request `classroom.courses.readonly` and `classroom.coursework.me.readonly` with the Google scope prefix. Use an account enrolled as a student. Check Google OAuth verification and school admin approval before rollout. | `Open from Classroom: next` |
+| `meet` | Enable Google Calendar API. Request `calendar.events.readonly` with the Google scope prefix. Bodi looks for Meet links in the primary calendar over the next seven days. Set up Google OAuth verification for public use. | `Open from Meet: next` |
+| `slack` | Create a Slack app with user scopes `channels:read` and `channels:history`. Enable OAuth distribution for workspaces other than the app's own. Some workspaces require an approval. Requests search up to 15 recent messages in one named public channel the user has joined. | `Open from Slack: #design checklist` |
+
+Use a dedicated Google Cloud project for each Google integration if provider-side disconnect should revoke only that integration. Google may revoke other grants that share a Cloud project. Drive and Slides continue to use one per-file connection in Google Picker. Gmail mailbox access is excluded because server-side access to its restricted mail scopes requires a security assessment for public distribution.

@@ -144,6 +144,22 @@ alter table users add column if not exists personality text check (personality i
 alter table sessions add column if not exists user_id uuid references users(id) on delete cascade;
 create index if not exists sessions_user on sessions(user_id) where user_id is not null;
 
+-- Credentials for the optional per-file Google Drive integration.
+create table if not exists google_drive_connections (
+  user_id uuid primary key references users(id) on delete cascade,
+  id uuid not null,
+  encrypted_token text not null
+);
+
+-- OAuth credentials for optional work and study connections.
+create table if not exists service_connections (
+  user_id uuid not null references users(id) on delete cascade,
+  provider text not null check (provider in ('classroom','meet','slack')),
+  id uuid not null,
+  encrypted_token text not null,
+  primary key (user_id, provider)
+);
+
 create table if not exists user_logins (
   token_hash text primary key,
   user_id uuid not null references users(id) on delete cascade,

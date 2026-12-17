@@ -175,6 +175,28 @@ alter table sessions add column if not exists user_id uuid references users(id) 
 create index if not exists sessions_user on sessions(user_id) where user_id is not null;
 create index if not exists events_session_occurred on events(session_id, occurred_at desc);
 
+-- Credentials for the optional per-file Google Drive integration.
+create table if not exists google_drive_connections (
+  user_id uuid primary key references users(id) on delete cascade,
+  id uuid not null,
+  encrypted_token text not null
+);
+alter table google_drive_connections enable row level security;
+revoke all on public.google_drive_connections from public, anon, authenticated;
+grant select, insert, update, delete on public.google_drive_connections to service_role;
+
+-- OAuth credentials for optional work and study connections.
+create table if not exists service_connections (
+  user_id uuid not null references users(id) on delete cascade,
+  provider text not null check (provider in ('classroom','meet','slack')),
+  id uuid not null,
+  encrypted_token text not null,
+  primary key (user_id, provider)
+);
+alter table service_connections enable row level security;
+revoke all on public.service_connections from public, anon, authenticated;
+grant select, insert, update, delete on public.service_connections to service_role;
+
 create table if not exists user_logins (
   token_hash text primary key,
   user_id uuid not null references users(id) on delete cascade,

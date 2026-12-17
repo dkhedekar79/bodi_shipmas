@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { PgStore, pgPoolConfig } from "./db-pg";
+import type { Connector } from "./connector-types";
 import type { Challenge } from "./challenges";
 
 export type Status = "active" | "break" | "completed" | "stopped";
@@ -43,6 +44,13 @@ export interface CommandRow {
 }
 type NewCommand = Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | "status"> &
   { status?: "draft" | "pending" };
+
+export interface GoogleDriveConnection {
+  id: string;
+  encrypted_token: string;
+}
+
+export type ConnectorConnection = GoogleDriveConnection & { provider: Connector };
 
 export interface Store {
   kind: "postgres" | "supabase" | "memory";
@@ -91,6 +99,13 @@ export interface Store {
   /** The chosen personality of the user who owns a session, in one query; null if none (or not set up). */
   personalityForSession(sessionId: string): Promise<string | null>;
   deleteUser(id: string): Promise<void>;
+  googleDriveConnection(userId: string): Promise<GoogleDriveConnection | null>;
+  connectGoogleDrive(userId: string, connection: GoogleDriveConnection): Promise<boolean>;
+  disconnectGoogleDrive(userId: string): Promise<GoogleDriveConnection | null>;
+  connectorConnections(userId: string): Promise<ConnectorConnection[]>;
+  connectService(userId: string, connection: ConnectorConnection): Promise<boolean>;
+  updateServiceToken(userId: string, connection: ConnectorConnection, nextToken: string): Promise<boolean>;
+  disconnectService(userId: string, provider: Connector): Promise<ConnectorConnection | null>;
   createLogin(tokenHash: string, userId: string, expiresIso: string): Promise<void>;
   userByLogin(tokenHash: string, nowIso: string): Promise<UserRow | null>;
   deleteLogin(tokenHash: string): Promise<void>;
@@ -241,6 +256,35 @@ class SupaStore implements Store {
     const r1 = await this.sb.from("sessions").delete().eq("user_id", id); if (r1.error) throw new Error(r1.error.message);
     const r2 = await this.sb.from("users").delete().eq("id", id); if (r2.error) throw new Error(r2.error.message);
   }
+  async googleDriveConnection(userId: string) {
+    return this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections").select("id, encrypted_token").eq("user_id", userId).limit(1));
+  }
+  async connectGoogleDrive(userId: string, connection: GoogleDriveConnection) {
+    return !!this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections")
+      .upsert({ user_id: userId, ...connection }, { onConflict: "user_id", ignoreDuplicates: true }).select("id"));
+  }
+  async disconnectGoogleDrive(userId: string) {
+    return this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections")
+      .delete().eq("user_id", userId).select("id, encrypted_token"));
+  }
+  async connectorConnections(userId: string) {
+    const r = await this.sb.from("service_connections").select("id, provider, encrypted_token").eq("user_id", userId);
+    if (r.error) throw new Error("connector_store_unavailable");
+    return r.data as ConnectorConnection[];
+  }
+  async connectService(userId: string, connection: ConnectorConnection) {
+    return !!this.one<ConnectorConnection>(await this.sb.from("service_connections")
+      .upsert({ user_id: userId, ...connection }, { onConflict: "user_id,provider", ignoreDuplicates: true }).select("id"));
+  }
+  async updateServiceToken(userId: string, connection: ConnectorConnection, nextToken: string) {
+    return !!this.one<ConnectorConnection>(await this.sb.from("service_connections")
+      .update({ encrypted_token: nextToken }).eq("user_id", userId).eq("provider", connection.provider)
+      .eq("id", connection.id).eq("encrypted_token", connection.encrypted_token).select("id"));
+  }
+  async disconnectService(userId: string, provider: Connector) {
+    return this.one<ConnectorConnection>(await this.sb.from("service_connections")
+      .delete().eq("user_id", userId).eq("provider", provider).select("id, provider, encrypted_token"));
+  }
   async createLogin(h: string, userId: string, exp: string) { const r = await this.sb.from("user_logins").insert({ token_hash: h, user_id: userId, expires_at: exp }); if (r.error) throw new Error(r.error.message); }
   async userByLogin(h: string, now: string) {
     // One round trip: the login with its user embedded (user_logins.user_id references users). Every
@@ -287,6 +331,8 @@ interface Mem {
   cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
   users?: Map<string, UserRow>; logins?: Map<string, { user_id: string; expires_at: string }>;
   challenges?: Map<string, StoredChallenge>;
+  googleDrive?: Map<string, GoogleDriveConnection>;
+  services?: Map<string, Map<Connector, ConnectorConnection>>;
 }
 export class MemStore implements Store {
   kind = "memory" as const;
@@ -423,7 +469,48 @@ export class MemStore implements Store {
       for (const c of [...this.m.conns.values()]) if (c.session_id === s.id) this.m.conns.delete(c.id);
     }
     for (const [h, l] of [...this.logins]) if (l.user_id === id) this.logins.delete(h);
+    this.driveConnections.delete(id);
+    this.services.delete(id);
     this.users.delete(id);
+  }
+  private driveConnections = (this.m.googleDrive ??= new Map());
+  async googleDriveConnection(userId: string) {
+    return this.driveConnections.get(userId) ?? null;
+  }
+  async connectGoogleDrive(userId: string, connection: GoogleDriveConnection) {
+    if (!this.users.has(userId) || this.driveConnections.has(userId)) return false;
+    this.driveConnections.set(userId, connection);
+    return true;
+  }
+  async disconnectGoogleDrive(userId: string) {
+    const connection = this.driveConnections.get(userId) ?? null;
+    this.driveConnections.delete(userId);
+    return connection;
+  }
+  private services = (this.m.services ??= new Map());
+  async connectorConnections(userId: string) {
+    return [...(this.services.get(userId)?.values() ?? [])];
+  }
+  async connectService(userId: string, connection: ConnectorConnection) {
+    if (!this.users.has(userId)) return false;
+    const connections = this.services.get(userId) ?? new Map<Connector, ConnectorConnection>();
+    if (connections.has(connection.provider)) return false;
+    connections.set(connection.provider, connection);
+    this.services.set(userId, connections);
+    return true;
+  }
+  async updateServiceToken(userId: string, connection: ConnectorConnection, nextToken: string) {
+    const connections = this.services.get(userId);
+    const current = connections?.get(connection.provider);
+    if (!current || current.id !== connection.id || current.encrypted_token !== connection.encrypted_token) return false;
+    connections!.set(connection.provider, { ...current, encrypted_token: nextToken });
+    return true;
+  }
+  async disconnectService(userId: string, provider: Connector) {
+    const connections = this.services.get(userId);
+    const connection = connections?.get(provider) ?? null;
+    connections?.delete(provider);
+    return connection;
   }
   async createLogin(h: string, userId: string, exp: string) { this.logins.set(h, { user_id: userId, expires_at: exp }); }
   async userByLogin(h: string, now: string) { const l = this.logins.get(h); return l && l.expires_at > now ? this.userById(l.user_id) : null; }

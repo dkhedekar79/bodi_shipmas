@@ -20,7 +20,15 @@ export const GET = route(async (req) => {
   const linked = commands.some(c => c.source === "sms" && c.payload.replyConnectionId)
     ? (await db().listConnections(a.session.id)).filter(c => c.device === "phone" && c.verified_at && c.consent_at && !c.revoked_at)
     : [];
-  return json({ commands: commands.filter(c => c.source !== "sms" || !c.payload.replyConnectionId ||
+  const driveConnection = a.session.user_id && commands.some(c => c.type === "open_drive_file")
+    ? await db().googleDriveConnection(a.session.user_id).catch(() => null) : null;
+  const services = a.session.user_id && commands.some(c => c.type === "open_connector_link")
+    ? await db().connectorConnections(a.session.user_id).catch(() => []) : [];
+  return json({ commands: commands
+    .filter(c => c.type !== "open_drive_file" || (driveConnection !== null && c.payload.driveConnectionId === driveConnection.id))
+    .filter(c => c.type !== "open_connector_link" ||
+      services.some(service => service.provider === c.payload.provider && service.id === c.payload.connectorConnectionId))
+    .filter(c => c.source !== "sms" || !c.payload.replyConnectionId ||
     linked.some(phone => phone.id === c.payload.replyConnectionId)).map(c =>
       publicCommand(c.type === "setup_workspace" ? { ...c, payload: { ...c.payload, urls: [] } } : c)) });
 });

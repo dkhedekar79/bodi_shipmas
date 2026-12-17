@@ -6,6 +6,8 @@ import { useLive } from "../app-client";
 import { api, ApiError } from "../lib-client";
 import { planKey } from "../planner/plans";
 import Devices from "../devices/devices";
+import ServiceConnections from "./service-connections";
+import GoogleDrivePanel from "./google-drive";
 import PersonalityPanel from "./personality";
 import { BodiPetPanel, ExtensionSettings } from "./extension-settings";
 
@@ -53,6 +55,8 @@ export default function Account() {
         <div className="preferences-content">
 
         <Devices c={live.connections} reload={reload} />
+        <GoogleDrivePanel />
+        <ServiceConnections />
         <ExtensionSettings />
         <BodiPetPanel />
         <section className="panel" id="profile">
@@ -73,7 +77,7 @@ export default function Account() {
 
         <section className="panel danger-zone">
           <div className="panel-head"><h2>Delete my data</h2></div>
-          <p className="start-hint">This permanently deletes your session history, local plan and settings, and disconnects Chrome and your phone. It can’t be undone.</p>
+          <p className="start-hint">This permanently deletes your session history, local plan and settings, and disconnects your integrations, Chrome and your phone. It can’t be undone.</p>
           {!confirmDel ? (
             <div style={{ marginTop: 14 }}><button className="btn-quiet btn-danger" onClick={() => setConfirmDel(true)}>Delete my data</button></div>
           ) : (

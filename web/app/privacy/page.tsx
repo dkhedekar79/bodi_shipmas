@@ -10,7 +10,7 @@ export default function Privacy() {
     <>
       <SiteHeader />
       <main className="site-width policy">
-        <PolicyHeading title="Privacy policy" updated="15 December 2026">
+        <PolicyHeading title="Privacy policy" updated="17 December 2026">
           This covers the website bodi-shipmas.vercel.app, the Bodi Chrome extension and texting Bodi.
         </PolicyHeading>
         <div className="policy-body">
@@ -40,6 +40,14 @@ export default function Privacy() {
           </S>
           <S title="Your phone">
             <p>If you connect a phone, we store the number with your consent so Bodi can text you reminders and you can text it requests. To keep the chat natural, Bodi keeps a short copy (up to 200 characters) of recent texts and replies and may send them to its AI provider to write a reply. Text STOP or press Disconnect to remove the number immediately. We share a one-way keyed hash of your number (never the number) with the Merry Shipmas hackathon so it can count real users.</p>
+          </S>
+          <S title="Google Drive">
+            <p>Google Drive is optional. You choose the individual files Bodi can access in Google’s file picker. Bodi uses that access to find and open files you ask for and, on request, read a short plain-text excerpt from a Google Doc or Slides. Bodi doesn’t edit your files. Bodi’s use of Google data follows the <a className="link" href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+            <p>Bodi stores an encrypted Google refresh token with your workspace. When you ask to open a file from Drive, its link is saved with the short-lived command so your paired Chrome can open it. When you ask from a linked phone for file matches or an excerpt, the reply goes through your messaging provider. The Drive lookup itself doesn’t send its results or excerpts to Bodi’s AI providers. Disconnect in Settings to remove the connection or revoke access in your Google Account. Deleting the workspace removes its saved credentials.</p>
+          </S>
+          <S title="Classroom, Meet and Slack">
+            <p>These optional connections use encrypted credentials stored with your workspace. On request, Bodi looks up published assignments and deadlines in your Classroom classes, Meet links in your primary Google Calendar, and public Slack channels you joined and recent messages when you give a channel and keyword. Bodi shares requested result titles with your linked phone through the messaging provider. Slack message text is used only to match a keyword and is never sent to your phone or Bodi’s AI providers.</p>
+            <p>These lookups don’t post messages, submit assignments or enter meetings. When you ask Bodi to open a link, the link is stored with the command so paired Chrome can open it. Disconnect in Settings or revoke access with the provider. Deleting the workspace removes its saved credentials.</p>
           </S>
           <S title="Who else processes data">
             <p>Bodi runs on Vercel (hosting) and Supabase (database). Requests to the agent go to the AI provider configured at the time: ElevenLabs, Groq or Nebius Token Factory. Texts go through our messaging provider. They process data only to provide the service to us.</p>
