@@ -151,6 +151,15 @@ create table if not exists google_drive_connections (
   encrypted_token text not null
 );
 
+-- OAuth credentials for optional work and study connections.
+create table if not exists service_connections (
+  user_id uuid not null references users(id) on delete cascade,
+  provider text not null check (provider in ('classroom','meet','slack','discord')),
+  id uuid not null,
+  encrypted_token text not null,
+  primary key (user_id, provider)
+);
+
 create table if not exists user_logins (
   token_hash text primary key,
   user_id uuid not null references users(id) on delete cascade,

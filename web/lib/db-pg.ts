@@ -1,8 +1,9 @@
 import "server-only";
 import type { PoolConfig } from "pg";
+import type { Connector } from "./connector-types";
 import type { Challenge } from "./challenges";
 import type {
-  CommandRow, ConnectionRow, EventRow, GoogleDriveConnection, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
+  CommandRow, ConnectionRow, ConnectorConnection, EventRow, GoogleDriveConnection, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
 } from "./db";
 
 // ---------------- Plain PostgreSQL (DATABASE_URL), e.g. a self-hosted server ----------------
@@ -219,6 +220,27 @@ export class PgStore implements Store {
     const result = await this.sql.query(
       "delete from google_drive_connections where user_id = $1 returning id, encrypted_token", [userId]);
     return (result.rows[0] as unknown as GoogleDriveConnection | undefined) ?? null;
+  }
+  async connectorConnections(userId: string) {
+    const result = await this.sql.query("select id, provider, encrypted_token from service_connections where user_id = $1", [userId]);
+    return result.rows as unknown as ConnectorConnection[];
+  }
+  async connectService(userId: string, connection: ConnectorConnection) {
+    const result = await this.sql.query(
+      "insert into service_connections (user_id, provider, id, encrypted_token) values ($1, $2, $3, $4) on conflict (user_id, provider) do nothing returning id",
+      [userId, connection.provider, connection.id, connection.encrypted_token]);
+    return result.rows.length === 1;
+  }
+  async updateServiceToken(userId: string, connection: ConnectorConnection, nextToken: string) {
+    const result = await this.sql.query(
+      "update service_connections set encrypted_token = $1 where user_id = $2 and provider = $3 and id = $4 and encrypted_token = $5 returning id",
+      [nextToken, userId, connection.provider, connection.id, connection.encrypted_token]);
+    return result.rows.length === 1;
+  }
+  async disconnectService(userId: string, provider: Connector) {
+    const result = await this.sql.query(
+      "delete from service_connections where user_id = $1 and provider = $2 returning id, provider, encrypted_token", [userId, provider]);
+    return (result.rows[0] as unknown as ConnectorConnection | undefined) ?? null;
   }
   async createLogin(h: string, userId: string, exp: string) {
     await this.sql.query("insert into user_logins (token_hash, user_id, expires_at) values ($1, $2, $3)", [h, userId, exp]);

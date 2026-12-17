@@ -9,6 +9,7 @@ import { POST as acknowledge } from "@/app/api/commands/ack/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
 import { POST as postEvent } from "@/app/api/events/route";
 import { sha256 } from "@/lib/auth";
+import { completeConnectorOAuth, connectorConfig } from "@/lib/connector-oauth";
 import { DRIVE_MIME, finishDriveOAuth, requireDriveConfig } from "@/lib/google-drive";
 import { WELCOME } from "@/lib/inbound-messaging";
 import { db } from "@/lib/db";
@@ -178,6 +179,36 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect(prompts).toHaveLength(0);
     expect((await db().listEvents(poll.sessionId, 20)).find(e => e.type === "sms_received")?.data).not.toHaveProperty("said");
     await db().disconnectGoogleDrive(user.id);
+    expect(await poll()).toEqual([]);
+  });
+
+  it("opens a linked Discord server from a signed text and filters pending work after disconnect", async () => {
+    vi.stubEnv("BODI_CONNECTOR_ORIGIN", "http://localhost:3000");
+    vi.stubEnv("BODI_CONNECTOR_TOKEN_KEY", "b2".repeat(32));
+    vi.stubEnv("DISCORD_CLIENT_ID", "fixture");
+    vi.stubEnv("DISCORD_CLIENT_SECRET", "fixture");
+    const messagingFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "https://discord.com/api/oauth2/token") {
+        return Response.json({ access_token: "access", refresh_token: "refresh", scope: "guilds", expires_in: 3600 });
+      }
+      if (String(input) === "https://discord.com/api/v10/users/@me/guilds?limit=200") {
+        return Response.json([{ id: "123456789012345678", name: "Shipmas" }]);
+      }
+      return messagingFetch(input, init);
+    }));
+    const user = await db().createUser({ name: null, terms_version: "test", terms_accepted_at: new Date().toISOString() });
+    await completeConnectorOAuth(connectorConfig("discord")!, user.id, "code", "verifier");
+    const poll = await pairFixture(true, true, user.id);
+    const event = inbound("Open from Discord: Shipmas");
+    await receive(event);
+    await receive(event);
+    expect(await poll()).toMatchObject([{
+      type: "open_connector_link", payload: { provider: "discord", url: "https://discord.com/channels/123456789012345678" },
+    }]);
+    expect(prompts).toHaveLength(0);
+    expect((await db().listEvents(poll.sessionId, 20)).find(row => row.type === "sms_received")?.data).not.toHaveProperty("said");
+    await db().disconnectService(user.id, "discord");
     expect(await poll()).toEqual([]);
   });
 

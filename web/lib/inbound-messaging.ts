@@ -7,6 +7,8 @@ import { activeExtension, feed, uuidFrom, HEARTBEAT_TIMEOUT_MS } from "@/lib/cor
 import { triageText } from "@/lib/chat-triage";
 import { buildChatContext } from "@/lib/chat-context";
 import { normalizePairingCode, phoneInviteHash } from "@/lib/auth";
+import { parseConnectorText, runConnectorText } from "@/lib/connector-text";
+import { connectorNames } from "@/lib/connector-types";
 import { parseDriveText, runDriveText } from "@/lib/drive-text";
 import { trackShipmasUser } from "@/lib/shipmas";
 
@@ -148,6 +150,7 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   const online = extension?.last_seen_at && Date.now() - Date.parse(extension.last_seen_at) < HEARTBEAT_TIMEOUT_MS;
   const previous = ready.test(text) ? await store.latestSmsPlan(session.id, phone.verified_at) : null;
   const driveIntent = parseDriveText(text);
+  const connectorIntent = parseConnectorText(text);
   let response = "";
   let engine = "system";
   if (previous?.status === "draft" && previous.expires_at > now) {
@@ -158,6 +161,26 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   } else if (existing) {
     // Provider retry after a queue insert. Never run or announce the same work twice.
     response = String(existing.payload.receipt ?? "");
+  } else if (connectorIntent) {
+    engine = connectorIntent.provider;
+    if (connectorIntent.open && !online) {
+      response = extension ? "Chrome isn’t checking in. Open it on your laptop, then try again."
+        : "Pair Chrome in Bodi Settings to open links on your laptop.";
+    } else {
+      const result = await runConnectorText(connectorIntent, session.user_id);
+      if (result.reply !== undefined) response = result.reply;
+      else {
+        const command = await store.insertCommand({
+          session_id: session.id, type: "open_connector_link", source: "sms", provider_message_id: providerMessageId,
+          payload: {
+            url: result.url, provider: connectorIntent.provider, connectorConnectionId: result.connectionId, replyConnectionId: phone.id,
+            successReply: `Opened the ${connectorNames[connectorIntent.provider]} link in Chrome.`,
+          },
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+        });
+        await feed(session.id, "command_queued", { id: command.id, type: command.type, source: "sms", engine });
+      }
+    }
   } else if (driveIntent) {
     engine = "google_drive";
     if (driveIntent.action === "open" && !online) {
@@ -213,7 +236,7 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   if (response) await sendReply(response);
   await store.insertEvent({
     session_id: session.id, event_id: receivedId, type: "sms_received",
-    data: { length: text.length, ...(!driveIntent && { said: text.slice(0, 200), ...(response && { reply: response.slice(0, 200) }) }), connectionId: phone.id, engine }, occurred_at: now,
+    data: { length: text.length, ...(!driveIntent && !connectorIntent && { said: text.slice(0, 200), ...(response && { reply: response.slice(0, 200) }) }), connectionId: phone.id, engine }, occurred_at: now,
   });
   return json({ ok: true });
   } catch (error) {

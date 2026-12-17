@@ -119,3 +119,21 @@ The test signs local webhook fixtures, pairs a temporary browser profile, opens 
 5. In Bodi Settings → Google Drive, choose **Connect Google Drive**, then **Choose files**. Select individual Docs, Slides or PDFs. Google grants per-file access with `drive.file`. Bodi makes read-only requests to Drive.
 
 With a linked phone, text **Find in Drive: Biology Notes** to see matching names, **Open from Drive: Biology Notes and focus for 25 minutes** to open one match and start a timer, or **Read from Drive: Biology Notes** for a short plain-text excerpt from a Doc or Slides file. Opening files requires the paired Bodi extension 0.14.1 or later. PDF files can be found and opened. The connector can be removed in Settings.
+
+### Enable Classroom, Meet, Slack or Discord
+
+These connections use standard API access and do not opt into a paid tier. Configure only the providers you want. Keep Google Workspace API projects on the no-cost Standard tier.
+
+1. Apply [the service connections migration](supabase/migrations/20261217_service_connections.sql) to Supabase, or apply the `service_connections` block from `postgres/schema.sql` to plain PostgreSQL.
+2. Set `BODI_CONNECTOR_ORIGIN` to the public website origin (no trailing slash) and generate a stable `BODI_CONNECTOR_TOKEN_KEY` with `openssl rand -hex 32`. Configure the matching client ID and secret listed in `.env.example`.
+3. Register `BODI_CONNECTOR_ORIGIN/api/integrations/services/callback/<provider>` as an exact OAuth redirect URI. Each row below gives the provider suffix and scope.
+4. Deploy and connect a test account in **Settings → Work and study connections**. Search from Settings, then test opening a result via a linked phone with extension 0.14.2 or later.
+
+| Provider | Setup and permissions | Example text |
+| --- | --- | --- |
+| `classroom` | Enable Google Classroom API. Request `classroom.courses.readonly` and `classroom.coursework.me.readonly` with the Google scope prefix. Use an account enrolled as a student. Check Google OAuth verification and school admin approval before rollout. | `Open from Classroom: next` |
+| `meet` | Enable Google Calendar API. Request `calendar.events.readonly` with the Google scope prefix. Bodi looks for Meet links in the primary calendar over the next seven days. Set up Google OAuth verification for public use. | `Open from Meet: next` |
+| `slack` | Create a Slack app with user scopes `channels:read` and `channels:history`. Enable OAuth distribution for workspaces other than the app's own. Some workspaces require an approval. Requests search up to 15 recent messages in one named public channel the user has joined. | `Open from Slack: #design checklist` |
+| `discord` | Create a Discord application and enable the OAuth redirect with scope `guilds`. No Discord bot installation or message permissions are needed. | `Open from Discord: Shipmas` |
+
+Use a dedicated Google Cloud project for each Google integration if provider-side disconnect should revoke only that integration. Google may revoke other grants that share a Cloud project. Drive and Slides continue to use one per-file connection in Google Picker. Gmail mailbox access is excluded because server-side access to its restricted mail scopes requires a security assessment for public distribution.

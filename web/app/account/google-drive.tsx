@@ -122,7 +122,7 @@ export default function GoogleDrivePanel() {
 
   return (
     <section className="panel" id="google-drive" aria-labelledby="google-drive-title">
-      <div className="panel-head"><h2 id="google-drive-title">Google Drive</h2></div>
+      <div className="panel-head"><h2 id="google-drive-title">Google Drive and Slides</h2></div>
       <p className="start-hint">Choose the Docs, Slides and PDFs Bodi can find for you. Bodi can open them in paired Chrome and text a short excerpt from a Doc or Slides when you ask from your linked phone.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p role="status" className="start-hint">{notice} {notice.includes("remaining access") && <a className="link" href="https://myaccount.google.com/permissions">Manage access</a>}</p>}
