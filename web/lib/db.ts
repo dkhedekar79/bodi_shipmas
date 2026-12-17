@@ -44,6 +44,11 @@ export interface CommandRow {
 type NewCommand = Omit<CommandRow, "id" | "created_at" | "acked_at" | "error" | "status"> &
   { status?: "draft" | "pending" };
 
+export interface GoogleDriveConnection {
+  id: string;
+  encrypted_token: string;
+}
+
 export interface Store {
   kind: "postgres" | "supabase" | "memory";
   createSession(r: Omit<SessionRow, "id" | "created_at" | "last_reminder_at" | "reminder_count">): Promise<SessionRow>;
@@ -91,6 +96,9 @@ export interface Store {
   /** The chosen personality of the user who owns a session, in one query; null if none (or not set up). */
   personalityForSession(sessionId: string): Promise<string | null>;
   deleteUser(id: string): Promise<void>;
+  googleDriveConnection(userId: string): Promise<GoogleDriveConnection | null>;
+  connectGoogleDrive(userId: string, connection: GoogleDriveConnection): Promise<boolean>;
+  disconnectGoogleDrive(userId: string): Promise<GoogleDriveConnection | null>;
   createLogin(tokenHash: string, userId: string, expiresIso: string): Promise<void>;
   userByLogin(tokenHash: string, nowIso: string): Promise<UserRow | null>;
   deleteLogin(tokenHash: string): Promise<void>;
@@ -241,6 +249,17 @@ class SupaStore implements Store {
     const r1 = await this.sb.from("sessions").delete().eq("user_id", id); if (r1.error) throw new Error(r1.error.message);
     const r2 = await this.sb.from("users").delete().eq("id", id); if (r2.error) throw new Error(r2.error.message);
   }
+  async googleDriveConnection(userId: string) {
+    return this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections").select("id, encrypted_token").eq("user_id", userId).limit(1));
+  }
+  async connectGoogleDrive(userId: string, connection: GoogleDriveConnection) {
+    return !!this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections")
+      .upsert({ user_id: userId, ...connection }, { onConflict: "user_id", ignoreDuplicates: true }).select("id"));
+  }
+  async disconnectGoogleDrive(userId: string) {
+    return this.one<GoogleDriveConnection>(await this.sb.from("google_drive_connections")
+      .delete().eq("user_id", userId).select("id, encrypted_token"));
+  }
   async createLogin(h: string, userId: string, exp: string) { const r = await this.sb.from("user_logins").insert({ token_hash: h, user_id: userId, expires_at: exp }); if (r.error) throw new Error(r.error.message); }
   async userByLogin(h: string, now: string) {
     // One round trip: the login with its user embedded (user_logins.user_id references users). Every
@@ -287,6 +306,7 @@ interface Mem {
   cmds: Map<string, CommandRow>; phoneInvites?: Map<string, PhoneInvite>;
   users?: Map<string, UserRow>; logins?: Map<string, { user_id: string; expires_at: string }>;
   challenges?: Map<string, StoredChallenge>;
+  googleDrive?: Map<string, GoogleDriveConnection>;
 }
 export class MemStore implements Store {
   kind = "memory" as const;
@@ -423,7 +443,22 @@ export class MemStore implements Store {
       for (const c of [...this.m.conns.values()]) if (c.session_id === s.id) this.m.conns.delete(c.id);
     }
     for (const [h, l] of [...this.logins]) if (l.user_id === id) this.logins.delete(h);
+    this.driveConnections.delete(id);
     this.users.delete(id);
+  }
+  private driveConnections = (this.m.googleDrive ??= new Map());
+  async googleDriveConnection(userId: string) {
+    return this.driveConnections.get(userId) ?? null;
+  }
+  async connectGoogleDrive(userId: string, connection: GoogleDriveConnection) {
+    if (!this.users.has(userId) || this.driveConnections.has(userId)) return false;
+    this.driveConnections.set(userId, connection);
+    return true;
+  }
+  async disconnectGoogleDrive(userId: string) {
+    const connection = this.driveConnections.get(userId) ?? null;
+    this.driveConnections.delete(userId);
+    return connection;
   }
   async createLogin(h: string, userId: string, exp: string) { this.logins.set(h, { user_id: userId, expires_at: exp }); }
   async userByLogin(h: string, now: string) { const l = this.logins.get(h); return l && l.expires_at > now ? this.userById(l.user_id) : null; }

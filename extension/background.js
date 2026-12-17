@@ -280,6 +280,13 @@ async function runCommand(c) {
     case "stop_focus":
       await commandEvent("session_stopped", {});
       break;
+    case "open_drive_file": {
+      const url = new URL(pl.url);
+      if (url.origin !== "https://docs.google.com" && url.origin !== "https://drive.google.com") throw new Error("Invalid Drive file URL");
+      await chrome.tabs.create({ url: url.href, active: true });
+      if (pl.duration !== null) await runCommand({ type: "start_focus", payload: pl });
+      break;
+    }
     case "agent_task":
       return agentTask(String(pl.text || ""), { source: c.source || "web", commandId: c.id });
     default:

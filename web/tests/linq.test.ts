@@ -9,6 +9,7 @@ import { POST as acknowledge } from "@/app/api/commands/ack/route";
 import { GET as pollCommands } from "@/app/api/commands/route";
 import { POST as postEvent } from "@/app/api/events/route";
 import { sha256 } from "@/lib/auth";
+import { DRIVE_MIME, finishDriveOAuth, requireDriveConfig } from "@/lib/google-drive";
 import { WELCOME } from "@/lib/inbound-messaging";
 import { db } from "@/lib/db";
 
@@ -48,10 +49,10 @@ function deliver(handler: typeof webhook, event: unknown, id: string, key = sign
   }));
 }
 
-async function pairFixture(linked = true, online = true) {
+async function pairFixture(linked = true, online = true, userId?: string) {
   const webToken = `bw_${randomUUID()}`;
   const s = await db().createSession({
-    web_token_hash: sha256(webToken), task: "Current task", duration: 25, status: "active",
+    web_token_hash: sha256(webToken), user_id: userId, task: "Current task", duration: 25, status: "active",
     started_at: new Date().toISOString(), ends_at: new Date(Date.now() + 1500_000).toISOString(),
     expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
     pairing_hash: null, pairing_expires_at: null, pairing_used_at: null,
@@ -146,6 +147,40 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Linq to the Bodi Chrome agent", () => {
+  it("routes a selected Google Drive file to the paired browser and withdraws pending requests on disconnect", async () => {
+    vi.stubEnv("GOOGLE_DRIVE_CLIENT_ID", "fixture");
+    vi.stubEnv("GOOGLE_DRIVE_CLIENT_SECRET", "fixture");
+    vi.stubEnv("GOOGLE_DRIVE_REDIRECT_URI", "http://localhost:3000/api/integrations/google-drive/callback");
+    vi.stubEnv("GOOGLE_DRIVE_PICKER_KEY", "fixture");
+    vi.stubEnv("GOOGLE_DRIVE_PROJECT_NUMBER", "123");
+    vi.stubEnv("GOOGLE_DRIVE_TOKEN_KEY", "a1".repeat(32));
+    const messagingFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "access", refresh_token: "refresh", scope: "https://www.googleapis.com/auth/drive.file" });
+      }
+      if (String(input).startsWith("https://www.googleapis.com/drive/v3/files")) {
+        return Response.json({ files: [{ id: "doc-1", name: "Biology Notes", mimeType: DRIVE_MIME.doc }] });
+      }
+      return messagingFetch(input, init);
+    }));
+    const user = await db().createUser({ name: null, terms_version: "test", terms_accepted_at: new Date().toISOString() });
+    await finishDriveOAuth(requireDriveConfig(), user.id, "code", "verifier");
+    const poll = await pairFixture(true, true, user.id);
+    const inboundEvent = inbound("Open from Drive: Biology Notes and focus for 25 minutes");
+    await receive(inboundEvent);
+    await receive(inboundEvent);
+    const commands = await poll();
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({
+      type: "open_drive_file", payload: { url: "https://docs.google.com/document/d/doc-1/edit", duration: 25 },
+    });
+    expect(prompts).toHaveLength(0);
+    expect((await db().listEvents(poll.sessionId, 20)).find(e => e.type === "sms_received")?.data).not.toHaveProperty("said");
+    await db().disconnectGoogleDrive(user.id);
+    expect(await poll()).toEqual([]);
+  });
+
   it.each([
     ["attention_drift", /Current task/],
     ["phone_detected", /Current task/],

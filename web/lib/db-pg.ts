@@ -2,7 +2,7 @@ import "server-only";
 import type { PoolConfig } from "pg";
 import type { Challenge } from "./challenges";
 import type {
-  CommandRow, ConnectionRow, EventRow, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
+  CommandRow, ConnectionRow, EventRow, GoogleDriveConnection, MessagingChannel, MessagingIdentity, SessionRow, Status, Store, TimerVersion, UserRow,
 } from "./db";
 
 // ---------------- Plain PostgreSQL (DATABASE_URL), e.g. a self-hosted server ----------------
@@ -204,6 +204,22 @@ export class PgStore implements Store {
   }
   /** Sessions, their connections, events, commands and invites, and logins all go with the user (on delete cascade). */
   async deleteUser(id: string) { await this.sql.query("delete from users where id = $1", [id]); }
+  async googleDriveConnection(userId: string) {
+    const result = await this.sql.query(
+      "select id, encrypted_token from google_drive_connections where user_id = $1", [userId]);
+    return (result.rows[0] as unknown as GoogleDriveConnection | undefined) ?? null;
+  }
+  async connectGoogleDrive(userId: string, connection: GoogleDriveConnection) {
+    const result = await this.sql.query(
+      "insert into google_drive_connections (user_id, id, encrypted_token) values ($1, $2, $3) on conflict (user_id) do nothing returning id",
+      [userId, connection.id, connection.encrypted_token]);
+    return result.rows.length === 1;
+  }
+  async disconnectGoogleDrive(userId: string) {
+    const result = await this.sql.query(
+      "delete from google_drive_connections where user_id = $1 returning id, encrypted_token", [userId]);
+    return (result.rows[0] as unknown as GoogleDriveConnection | undefined) ?? null;
+  }
   async createLogin(h: string, userId: string, exp: string) {
     await this.sql.query("insert into user_logins (token_hash, user_id, expires_at) values ($1, $2, $3)", [h, userId, exp]);
   }
