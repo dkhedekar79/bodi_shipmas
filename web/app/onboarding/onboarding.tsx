@@ -1,4 +1,5 @@
 "use client";
+import Demo from "./demo";
 import Scenery from "../scenery";
 import { Launch, useLaunch } from "./launch";
 import { Brand } from "../brand";
@@ -34,6 +35,7 @@ export default function Onboarding() {
   const destination = challengeCode ? `/challenges?invite=${challengeCode}` : direct ? "/account#devices" : "/dashboard";
   const destinationLabel = challengeCode ? "Back to group invite" : direct ? "Back to settings" : "Back to dashboard";
   const flight = useLaunch();
+  const [watching, setWatching] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = saving || flight.launching;
   const [failed, setFailed] = useState(false);
@@ -67,17 +69,23 @@ export default function Onboarding() {
   // Move on by itself a moment after a step starts working.
   const autoFrom = useRef<Step | null>(null);
   useEffect(() => {
-    if (!step || autoFrom.current === step) return;
+    if (watching || !step || autoFrom.current === step) return;
     const ok = (step === "chrome" && chromeDone) || (step === "vision" && visionDone) || (step === "phone" && phoneDone);
     if (!ok) return;
     autoFrom.current = step;
     const t = setTimeout(() => next(step), 1400);
     return () => clearTimeout(t);
-  }, [step, chromeDone, visionDone, phoneDone, next]);
+  }, [step, chromeDone, visionDone, phoneDone, next, watching]);
 
   useEffect(() => {
     if (step) window.scrollTo({ top: 0, behavior: "instant" });
   }, [step]);
+
+  const skipChrome = () => {
+    setWatching(false);
+    if (!chromeDone) skip("chrome");
+    next("chrome");
+  };
 
   const finish = async () => {
     if (busy || !me) return;
@@ -124,13 +132,14 @@ export default function Onboarding() {
           <div className="onb-card" key={step}>
             {step === "welcome" && <Welcome name={me.firstName} onNext={() => next("welcome")} />}
             {step === "personality" && <PersonalityStep saved={me.personality ?? ""} onSaved={reload} onNext={() => next("personality")} onSkip={() => { skip("personality"); next("personality"); }} />}
-            {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={() => { skip("chrome"); next("chrome"); }} />}
+            {step === "chrome" && <ChromeStep conns={conns} done={chromeDone} onNext={() => next("chrome")} onSkip={skipChrome} onWatch={() => setWatching(true)} />}
             {step === "vision" && <VisionStep onChrome={() => setStep("chrome")} conns={conns} chromeDone={chromeDone} done={visionDone} onNext={() => next("vision")} onSkip={() => { skip("vision"); next("vision"); }} />}
             {step === "phone" && <PhoneStep done={phoneDone} conns={conns} onNext={() => next("phone")} onSkip={() => { skip("phone"); next("phone"); }} />}
             {step === "done" && <Done conns={conns} finishLabel={me.onboarded ? destinationLabel : challengeCode ? "Return to group invite" : "Launch Bodi"} onFinish={finish} onFix={setStep} />}
           </div>
         )}
       </main>
+      {watching && <Demo onClose={() => setWatching(false)} onSkip={chromeDone ? undefined : skipChrome} />}
       {saving && !flight.launching && <div className="launching" role="status">Opening your workspace…</div>}
       {step && !busy && <button type="button" className="preview-launch" onClick={() => void flight.play(true)}>
         <svg width="11" height="12" viewBox="0 0 11 12" fill="currentColor" aria-hidden="true"><path d="M1 1.6Q1 .5 2 1l8 4.3q1 .7 0 1.4L2 11q-1 .5-1-.6Z" /></svg>
@@ -197,7 +206,8 @@ function PersonalityStep({ saved, onSaved, onNext, onSkip }: { saved: string; on
   );
 }
 
-function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done: boolean; onNext: () => void; onSkip: () => void }) {
+function ChromeStep({ conns, done, onNext, onSkip, onWatch }: { onWatch: () => void; conns: Conns | null; done: boolean; onNext: () => void; onSkip: () => void }) {
+  const [install, setInstall] = useState(false);
   const version = useExtensionInstalled();
   const [code, setCode] = useState<{ pairingCode: string; pairingExpiresAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -228,8 +238,18 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
   );
   return (
     <>
-      <div><p className="eyebrow">Browser</p><h1>Add Bodi to Chrome</h1>
-        <p className="lede" style={{ marginTop: 10 }}>The extension blocks distractions during focus and lets you chat with Bodi.</p></div>
+      <div><p className="eyebrow">Browser · Optional</p><h1>Bodi for Chrome</h1>
+        <p className="lede">Let Bodi open your work, block distractions and track your focus. You can watch the demo without installing anything.</p></div>
+      <div className="onb-actions chrome-choice">
+        <button type="button" className="btn-main" onClick={onWatch} aria-haspopup="dialog">
+          <svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true">
+            <path d="M1 2q0-2 2-1l10 6q2 1 0 2L3 15q-2 1-2-1Z" />
+          </svg>
+          Watch demo <span>1:35</span>
+        </button>
+        {!version && <button type="button" className="btn-quiet" aria-expanded={install} aria-controls="chrome-install"
+          onClick={() => setInstall(!install)}>{install ? "Hide instructions" : "Set up Chrome"}</button>}
+      </div>
       {version && isExtensionOutdated(version) ? (
         <>
           <div className="onb-status" data-tone="warn" role="status">Bodi {version} is installed, but connecting needs {MIN_EXTENSION_VERSION} or newer.</div>
@@ -248,7 +268,7 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
           {conns?.extensionPaired && !conns.extensionConnected && <div className="onb-status"><span className="spin" aria-hidden="true" />Connected. Waiting for its first check-in…</div>}
         </>
       ) : (
-        <>
+        <div id="chrome-install" hidden={!install}>
           <ol className="onb-steps">
             <li><span><strong>Download Bodi</strong> and unzip it. <a className="link" href="/downloads/bodi-extension.zip" download>Download the extension</a></span></li>
             <li><span>Open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong> (top right), then click <strong>Load unpacked</strong> and pick the unzipped folder.</span></li>
@@ -267,10 +287,10 @@ function ChromeStep({ conns, done, onNext, onSkip }: { conns: Conns | null; done
               </div>
             </div>
           </details>
-        </>
+        </div>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="onb-actions"><button type="button" className="later" onClick={onSkip}>I’ll do this later</button></div>
+      <div className="onb-actions"><button type="button" className="later" onClick={onSkip}>Continue without Chrome</button></div>
     </>
   );
 }
