@@ -239,13 +239,13 @@ function ChromeStep({ conns, done, onNext, onSkip, onWatch }: { onWatch: () => v
   return (
     <>
       <div><p className="eyebrow">Browser · Optional</p><h1>Bodi for Chrome</h1>
-        <p className="lede">Let Bodi open your work, block distractions and track your focus. You can watch the demo without installing anything.</p></div>
+        <p className="lede">Watch Bodi open your notes, write in a draft and block a distraction. The first minute shows the whole task. No install needed.</p></div>
       <div className="onb-actions chrome-choice">
         <button type="button" className="btn-main" onClick={onWatch} aria-haspopup="dialog">
           <svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true">
             <path d="M1 2q0-2 2-1l10 6q2 1 0 2L3 15q-2 1-2-1Z" />
           </svg>
-          Watch demo <span>1:35</span>
+          Watch demo <span>2:58</span>
         </button>
         {!version && <button type="button" className="btn-quiet" aria-expanded={install} aria-controls="chrome-install"
           onClick={() => setInstall(!install)}>{install ? "Hide instructions" : "Set up Chrome"}</button>}

@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 
-// Start just inside each cut so seeking never shows the preceding frame.
 const chapters = [
   { at: 0, title: "Plan a session" },
-  { at: 12.75, title: "Phone and Chrome" },
-  { at: 18.96, title: "Chat and browser tasks" },
-  { at: 30.75, title: "Distraction blocking" },
-  { at: 34.67, title: "Bodi Vision" },
-  { at: 44.59, title: "Questions and diagrams" },
-  { at: 48.8, title: "Activity and breaks" },
-  { at: 57.59, title: "Planner" },
-  { at: 61.09, title: "Progress and history" },
-  { at: 67.38, title: "Group challenges" },
-  { at: 76.96, title: "Devices and integrations" },
-  { at: 88.67, title: "Rules and personality" },
+  { at: 14.4, title: "Open tabs and draft" },
+  { at: 25.4, title: "Ask for an edit" },
+  { at: 38, title: "Block a distraction" },
+  { at: 57.67, title: "Browser controls" },
+  { at: 72.87, title: "Bodi Vision" },
+  { at: 86.87, title: "Questions and diagrams" },
+  { at: 93.77, title: "Activity and breaks" },
+  { at: 105.87, title: "Session recap" },
+  { at: 112.97, title: "Progress and history" },
+  { at: 120.57, title: "Group challenges" },
+  { at: 133.67, title: "Planner" },
+  { at: 140.67, title: "Devices and files" },
+  { at: 147.67, title: "Classroom, Meet and Slack" },
+  { at: 156.17, title: "Rules and personality" },
+  { at: 164.67, title: "Start by text" },
 ];
 
 export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?: () => void }) {
@@ -93,7 +96,7 @@ export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?
       )}
       {!failed && <p className="demo-caption" ref={caption} />}
       <footer>
-        <span>Recorded with sample data</span>
+        <span>Test browser · Sample data and scripted replies</span>
         <button type="button" className="later" onClick={() => dialog.current?.close()}>Back to setup</button>
         {onSkip && <button type="button" className="btn-quiet" onClick={onSkip}>Continue without Chrome</button>}
       </footer>
