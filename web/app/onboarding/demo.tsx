@@ -29,6 +29,8 @@ export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?
   useEffect(() => {
     const player = dialog.current!;
     const film = video.current!;
+    film.defaultPlaybackRate = 2;
+    film.playbackRate = 2;
     const track = film.textTracks[0];
     const strip = caption.current!;
     // Keep captions clear of the app and playback controls at phone widths.
