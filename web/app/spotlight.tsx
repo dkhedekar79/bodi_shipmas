@@ -8,6 +8,7 @@ import { Blocking, Distractions, Laptop, Phone, Tracking } from "./orbit/demo";
 import { Draft, Design, FocusTime, Week, Challenge } from "./orbit/showcase";
 import { film, type Chapter } from "./orbit/film";
 import { timeline } from "./orbit/timeline";
+import Demo from "./onboarding/demo";
 import "./reel.css";
 import "./orbit/showcase.css";
 
@@ -28,10 +29,11 @@ const content: Record<Chapter, { title: React.ReactNode; text?: string; art?: Re
 const shots = film.map(shot => ({ ...shot, ...content[shot.id] }));
 const number = (value: number) => String(value).padStart(2, "0");
 
-export default function Spotlight() {
+export default function Spotlight({ startWithDemo = false }: { startWithDemo?: boolean }) {
   const filmRoot = useRef<HTMLElement>(null);
   const controller = useRef<ReturnType<typeof timeline> | null>(null);
   const [active, setActive] = useState(0);
+  const [demo, setDemo] = useState(startWithDemo);
   const [playback, setPlayback] = useState<"playing" | "paused" | "idle">("idle");
   const playing = playback === "playing";
   const paused = playback === "paused";
@@ -44,6 +46,10 @@ export default function Spotlight() {
   }, []);
   function go(i: number) {
     controller.current?.jump(i);
+  }
+  function watchDemo() {
+    if (playing) { controller.current?.play(false); setPlayback("paused"); }
+    setDemo(true);
   }
   function toggleFilm() {
     controller.current?.play(!playing);
@@ -67,6 +73,7 @@ export default function Spotlight() {
             {["Overview", "How it works", "Setup"].map((name, i) => (
               <button type="button" key={name} aria-current={(active === 0 ? 0 : end ? 2 : 1) === i ? "step" : undefined} onClick={() => go([0, 1, last][i])}>{name}</button>
             ))}
+            <button type="button" className="nav-demo" onClick={watchDemo} aria-haspopup="dialog">Watch the demo</button>
           </nav>
           <FilmLinks place="hud" />
         </header>
@@ -77,10 +84,16 @@ export default function Spotlight() {
               {i === 0 ? <h1>{shot.title}</h1> : <><div className="kicker">{shot.name}</div><h2>{shot.title}</h2></>}
               {shot.text && <p>{shot.text}</p>}
               {i === 0 && (
-                <button type="button" className="play" onClick={toggleFilm}>
-                  <span>{playing ? <svg viewBox="0 0 20 20"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg> : <svg viewBox="0 0 20 20"><path d="M5 3.8Q5 2 7 3l10 6q1.6 1 0 2L7 17q-2 1-2-.8z"/></svg>}</span>
-                  {playing ? "Pause film" : "Play film"}
-                </button>
+                <div className="hero-actions">
+                  <button type="button" className="play" onClick={toggleFilm}>
+                    <span>{playing ? <svg viewBox="0 0 20 20"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/></svg> : <svg viewBox="0 0 20 20"><path d="M5 3.8Q5 2 7 3l10 6q1.6 1 0 2L7 17q-2 1-2-.8z"/></svg>}</span>
+                    {playing ? "Pause film" : "Play film"}
+                  </button>
+                  <button type="button" className="demo-cta" onClick={watchDemo} aria-haspopup="dialog">
+                    Watch the full demo
+                    <small>Every feature · No download needed</small>
+                  </button>
+                </div>
               )}
               {i === last && (
                 <>
@@ -90,6 +103,11 @@ export default function Spotlight() {
                     <li>Scan the QR code to link your phone.</li>
                   </ol>
                   <FilmLinks place="end" />
+                  <p className="demo-instead">
+                    Rather not install the extension?{" "}
+                    <button type="button" onClick={watchDemo} aria-haspopup="dialog">Watch the demo instead</button>
+                    {" "}to see everything Bodi does.
+                  </p>
                   <div className="policies"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></div>
                 </>
               )}
@@ -129,7 +147,8 @@ export default function Spotlight() {
           <span className="current-caption" aria-live={playing ? "off" : "polite"}>{shots[active].name}</span>
         </footer>
       </div>
-      <noscript><style>{".orbit,.orbit-stage{height:auto!important;position:relative!important}.orbit .chapter{display:flex!important;position:relative!important;min-height:90svh;--read:1;--phase:0;--in:1;--out:0}.orbit .script{opacity:1!important}.orbit .flight-controls,.orbit .play,.orbit nav,.orbit .poster,.orbit .demo{display:none}.orbit .glacier{position:fixed}.orbit .orbit-header{position:fixed}"}</style></noscript>
+      {demo && <Demo onClose={() => setDemo(false)} closeLabel="Back to the site" />}
+      <noscript><style>{".orbit,.orbit-stage{height:auto!important;position:relative!important}.orbit .chapter{display:flex!important;position:relative!important;min-height:90svh;--read:1;--phase:0;--in:1;--out:0}.orbit .script{opacity:1!important}.orbit .flight-controls,.orbit .hero-actions,.orbit .demo-instead,.orbit nav,.orbit .poster,.orbit .demo{display:none}.orbit .glacier{position:fixed}.orbit .orbit-header{position:fixed}"}</style></noscript>
     </main>
   );
 }

@@ -21,6 +21,7 @@ export function SiteHeader() {
         <Wordmark />
         <nav className="site-nav" aria-label="Main navigation">
           <Link href="/">Watch the film</Link>
+          <Link href="/demo">Watch the demo</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </nav>
@@ -39,6 +40,7 @@ export function SiteFooter() {
         <nav aria-label="Footer navigation">
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Link href="/demo">Watch the demo (no download)</Link>
           <a href="/downloads/bodi-extension.zip" download>Get the extension <Arrow /></a>
         </nav>
       </div>

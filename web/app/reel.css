@@ -523,3 +523,25 @@
 }
 @keyframes pop-in { from { opacity:0; scale:.84; translate:0 18px; } }
 @keyframes message-pop { from { opacity:0; scale:.45; } }
+
+/* The full demo is the no-install way to see every feature, so it gets its own button. */
+.hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:14px 30px; margin-top:clamp(24px,4.3vh,50px); }
+.hero-actions .play { margin:0; }
+.demo-cta {
+  display:grid; justify-items:start; gap:3px; padding:11px 22px; border-radius:18px;
+  border:1px solid #e1f1ff6b; background:#b6d3ff14; backdrop-filter:blur(6px);
+  font-weight:600; font-size:16px; letter-spacing:-.025em; color:white; text-align:left;
+  transition:background .3s,border-color .3s,transform .3s;
+}
+.demo-cta small { font-size:12.5px; font-weight:500; letter-spacing:-.01em; color:#cfe6ff; }
+.demo-cta:hover { background:#d2edff29; border-color:#effaff; transform:translateY(-2px); }
+.orbit-header nav .nav-demo { color:white; }
+.orbit .script > p.demo-instead { margin-top:20px; font-size:15px; line-height:1.5; color:#e3edfd; max-width:34em; }
+.demo-instead button { color:white; font-weight:600; text-decoration:underline; text-underline-offset:4px; text-decoration-color:#bfebff99; }
+.demo-instead button:hover { text-decoration-color:white; }
+@media (max-aspect-ratio: 1/1) {
+  .hero-actions { justify-content:center; margin:clamp(14px,2.7svh,29px) auto 0; gap:10px 20px; }
+  .demo-cta { padding:9px 16px; font-size:14px; justify-items:center; text-align:center; }
+  .demo-cta small { font-size:11px; }
+  .orbit .script > p.demo-instead { margin:1.2svh auto 0; font-size:12.5px; text-align:center; }
+}

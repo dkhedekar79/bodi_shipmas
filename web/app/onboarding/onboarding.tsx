@@ -239,7 +239,7 @@ function ChromeStep({ conns, done, onNext, onSkip, onWatch }: { onWatch: () => v
   return (
     <>
       <div><p className="eyebrow">Browser · Optional</p><h1>Bodi for Chrome</h1>
-        <p className="lede">Watch Bodi open your notes, write in a draft and block a distraction. The first minute shows the whole task. No install needed.</p></div>
+        <p className="lede">Rather not install the extension? Watch the demo instead. It shows every Bodi feature with sample data, and there’s nothing to download.</p></div>
       <div className="onb-actions chrome-choice">
         <button type="button" className="btn-main" onClick={onWatch} aria-haspopup="dialog">
           <svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true">
