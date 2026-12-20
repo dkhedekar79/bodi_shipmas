@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "./demo.css";
 
 const chapters = [
   { at: 0, title: "Plan a session" },
@@ -19,7 +20,7 @@ const chapters = [
   { at: 164.67, title: "Start by text" },
 ];
 
-export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?: () => void }) {
+export default function Demo({ onClose, onSkip, closeLabel = "Back to setup" }: { onClose: () => void; onSkip?: () => void; closeLabel?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const caption = useRef<HTMLParagraphElement>(null);
@@ -85,7 +86,7 @@ export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?
         </button>
       </header>
       {failed ? (
-        <p role="alert">The recording couldn’t load. <a className="link" href="/demo/tour.mp4">Open the video directly</a> or return to setup.</p>
+        <p role="alert">The recording couldn’t load. <a className="link" href="/demo/tour.mp4">Open the video directly</a> or close this window.</p>
       ) : (
         <video ref={video} src="/demo/tour.mp4" playsInline autoPlay muted controls
           aria-label="A walkthrough of Bodi using sample data"
@@ -98,8 +99,8 @@ export default function Demo({ onClose, onSkip }: { onClose: () => void; onSkip?
       )}
       {!failed && <p className="demo-caption" ref={caption} />}
       <footer>
-        <span>Test browser · Sample data and scripted replies</span>
-        <button type="button" className="later" onClick={() => dialog.current?.close()}>Back to setup</button>
+        <span>Every Bodi feature, no download needed · Sample data</span>
+        <button type="button" className="later" onClick={() => dialog.current?.close()}>{closeLabel}</button>
         {onSkip && <button type="button" className="btn-quiet" onClick={onSkip}>Continue without Chrome</button>}
       </footer>
     </dialog>
