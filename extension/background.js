@@ -416,34 +416,56 @@ chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" &
 
 // ---------- Bodi agent: do what the user asked, with Chrome tools ----------
 // Requests arrive from the popup, the website's control box or a text message (as agent_task commands).
-// Only the Bodi origin can host the inline approval. Never send tab titles to
-// third-party pages. On other sites use a Chrome notification, never a window.
-const approvals = new Map();
-chrome.notifications.onButtonClicked.addListener((id, index) => approvals.get(id)?.(index === 1));
-chrome.notifications.onClosed.addListener(id => approvals.get(id)?.(false));
-async function confirmAction(text, secs = 60) {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (tab?.id && tab.url && new URL(tab.url).origin === SITE_URL) {
-    try {
-      const result = await chrome.tabs.sendMessage(tab.id, { type: "bodi:approval", text, secs }, { frameId: 0 });
-      return result?.approved === true;
-    } catch { /* A navigation or a browser-owned tab can disconnect the bridge. */ }
+// Closing tabs needs the user's OK. The question shows everywhere at once: a card on every open
+// web tab (Bodi's own site, where the lock-in chat lives, gets the tab titles; other sites only
+// the site names), the toolbar popup (with a "?" badge) and a Chrome notification. The first
+// answer wins. No answer in time is "unanswered", never "no".
+const APPROVAL_SECONDS = 45;
+let approval = null; // { id, text, publicText, expiresAt, finish }
+const bodiTab = (url) => { try { return new URL(url).origin === SITE_URL; } catch { return false; } };
+const approvalView = (full) => approval && { id: approval.id, text: full ? approval.text : approval.publicText, expiresAt: approval.expiresAt };
+async function broadcastApproval() {
+  const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }).catch(() => []);
+  for (const t of tabs) {
+    if (t.id) void chrome.tabs.sendMessage(t.id, { type: "bodi:approval", approval: approvalView(bodiTab(t.url)) }, { frameId: 0 }).catch(() => {});
   }
+  void chrome.runtime.sendMessage({ type: "bodi:approval", approval: approvalView(true) }).catch(() => {}); // an open popup
+}
+function answerApproval(id, approved) {
+  if (!approval || approval.id !== id) return false;
+  approval.finish(approved ? "yes" : "no");
+  return true;
+}
+chrome.notifications.onButtonClicked.addListener((id, index) => { answerApproval(id, index === 1); });
+// Closing the notification is not an answer: macOS files it away in Notification Center on its own.
+
+/** @returns {Promise<"yes" | "no" | "unanswered">} */
+function confirmAction(text, { publicText = text, secs = APPROVAL_SECONDS } = {}) {
+  approval?.finish("unanswered");
   const id = "bodi-approval-" + crypto.randomUUID();
   return new Promise(resolve => {
-    const finish = approved => {
-      if (!approvals.delete(id)) return;
+    const finish = answer => {
+      if (approval?.id !== id) return;
+      approval = null;
       clearTimeout(timer);
+      clearInterval(keepAlive);
       chrome.notifications.clear(id).catch(() => {});
-      resolve(approved);
+      chrome.action.setBadgeText({ text: "" }).catch(() => {});
+      void broadcastApproval();
+      resolve(answer);
     };
-    const timer = setTimeout(() => finish(false), secs * 1000);
-    approvals.set(id, finish);
+    const timer = setTimeout(() => finish("unanswered"), secs * 1000);
+    // Waiting on the user makes no extension calls, and an idle worker is stopped after 30 s.
+    const keepAlive = setInterval(() => void chrome.runtime.getPlatformInfo().catch(() => {}), 20_000);
+    approval = { id, text, publicText, expiresAt: Date.now() + secs * 1000, finish };
+    chrome.action.setBadgeBackgroundColor({ color: "#f5b301" }).catch(() => {});
+    chrome.action.setBadgeText({ text: "?" }).catch(() => {});
+    void broadcastApproval();
     chrome.notifications.create(id, {
       type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"),
       title: "Bodi · Close tabs?", message: text.slice(0, 300),
       buttons: [{ title: "Keep open" }, { title: "Close tabs" }], requireInteraction: true,
-    }).catch(() => finish(false));
+    }).catch(() => {});
   });
 }
 
@@ -858,6 +880,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return tab ? lastJudgement.get(tab.id) || null : null;
     },
     "agent:run": () => agentTask(String(msg.text || ""), { source: "popup" }),
+    // The close-tabs question: pages and the popup read it and answer it.
+    "approval:get": () => approvalView(!sender.tab || bodiTab(sender.url)),
+    "approval:answer": () => answerApproval(String(msg.id || ""), msg.approved === true),
     "pet:state": () => petState(sender),
     "pet:ask": () => askPet(msg.text, sender),
     "pet:connect": () => {

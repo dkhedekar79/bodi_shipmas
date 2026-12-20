@@ -180,6 +180,7 @@
       clearInterval(checks);
       lifecycle.abort();
       host$?.remove();
+      approval$?.remove();
       return;
     }
     if (location.href !== url) {
@@ -192,49 +193,58 @@
   // The Bodi agent can ask what this page is about (same few fields as above, nothing more).
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (!connected() || sender.id !== chrome.runtime.id) return false;
-    if (m?.type === "bodi:approval") {
-      requestApproval(m, reply);
-      return true;
-    }
+    if (m?.type === "bodi:approval") { showApproval(m.approval); return false; }
     if (m?.type !== "bodi:page") return false;
     reply(page()); return false;
   });
-  function requestApproval({ text, secs }, reply) {
+  // Bodi asks before closing tabs. The same card shows on every open tab until it's answered
+  // anywhere (here, another tab, the toolbar popup or the notification) or runs out of time.
+  let approval$ = null;
+  function showApproval(a) {
+    if (approval$?.id === a?.id) return;
+    approval$?.remove();
+    approval$ = null;
+    if (!a?.id || !(a.expiresAt > Date.now())) return;
     const host = document.createElement("div");
     host.setAttribute("data-bodi-approval", "");
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
-      :host { all:initial; position:fixed; z-index:2147483647; right:18px; bottom:24px; }
+      :host { all:initial; position:fixed; z-index:2147483647; top:18px; left:50%; transform:translateX(-50%); }
       section { font:14px/1.5 "Mona Sans",system-ui,sans-serif; color:#f8fbff; box-sizing:border-box;
-        width:min(360px,90vw); background:#091322fa; border:1px solid #c8deff42;
-        border-radius:22px; padding:21px; box-shadow:0 18px 60px #0007; }
-      strong { font-size:16px } p { color:#cdd9ea; overflow-wrap:anywhere; margin:8px 0 18px; }
+        width:min(380px,92vw); background:#091322fa; border:1px solid #f5b30199;
+        border-radius:22px; padding:20px; box-shadow:0 18px 60px #0009; }
+      strong { font-size:16px } p { color:#cdd9ea; overflow-wrap:anywhere; margin:8px 0 16px; }
+      .row { display:flex; gap:8px; align-items:center; }
       button { border:1px solid #ffffff40; color:white; background:transparent; font:inherit;
-        font-weight:500; padding:9px 16px; border-radius:24px; cursor:pointer; margin-right:8px; }
-      button:last-child { background:white; color:#061121 }
-    </style><section role="alertdialog" aria-label="Confirm closing tabs">
+        font-weight:600; padding:9px 18px; border-radius:24px; cursor:pointer; }
+      #approve { background:white; color:#061121 }
+      small { margin-left:auto; color:#8fa3bf; font-size:12px; }
+    </style><section role="alertdialog" aria-label="Bodi wants to close tabs">
       <strong>Bodi needs your OK</strong><p></p>
-      <button>Keep open</button><button id="approve">Close tabs</button>
+      <div class="row"><button id="approve">Yes, close them</button><button id="keep">No, keep them</button><small></small></div>
     </section>`;
-    root.querySelector("p").textContent = text;
-    const finish = approved => {
-      clearTimeout(timer);
-      host.remove();
-      signal.removeEventListener("abort", cancel);
-      window.removeEventListener("pagehide", cancel);
-      if (connected()) reply({ approved });
+    root.querySelector("p").textContent = a.text;
+    const left = root.querySelector("small");
+    const tick = () => {
+      const s = Math.ceil((a.expiresAt - Date.now()) / 1000);
+      if (s <= 0) return remove();
+      left.textContent = `${s} s`;
     };
-    const cancel = () => finish(false);
-    const timer = setTimeout(cancel, secs * 1000);
-    signal.addEventListener("abort", cancel);
-    window.addEventListener("pagehide", cancel);
+    const clock = setInterval(tick, 1000);
+    const remove = () => { clearInterval(clock); host.remove(); if (approval$?.id === a.id) approval$ = null; };
     root.addEventListener("click", event => {
-      if (event.isTrusted && event.target instanceof HTMLButtonElement) finish(event.target.id === "approve");
+      const button = event.target instanceof HTMLButtonElement ? event.target : null;
+      if (!event.isTrusted || !button) return;
+      void send({ type: "approval:answer", id: a.id, approved: button.id === "approve" });
+      remove();
     });
-    root.addEventListener("keydown", event => { if (event.key === "Escape") cancel(); });
+    root.addEventListener("keydown", event => event.stopPropagation());
+    tick();
+    approval$ = { id: a.id, remove };
     document.documentElement.append(host);
-    root.querySelector("button").focus({ preventScroll:true });
   }
+  // A tab opened or reloaded while Bodi is waiting shows the question too.
+  void send({ type: "approval:get" }).then(r => { if (r?.ok && r.data) showApproval(r.data); });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void report("visible");
   }, { signal });

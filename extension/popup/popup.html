@@ -23,6 +23,14 @@
   </header>
 
   <main>
+    <section id="approval" role="alertdialog" aria-labelledby="approvalTitle" hidden>
+      <strong id="approvalTitle">Bodi needs your OK</strong>
+      <p id="approvalText"></p>
+      <div class="actions">
+        <button class="primary" id="approveBtn">Yes, close them</button>
+        <button class="pill" id="keepBtn">No, keep them</button>
+      </div>
+    </section>
     <section id="setup" hidden>
       <form id="startForm">
         <input id="task" aria-label="Task" maxlength="200" placeholder="What are you working on?" autocomplete="off" required>
