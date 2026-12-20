@@ -301,9 +301,12 @@ function pageTools() {
 }
 
 /**
- * @param {object} deps { postEvent(type, data), notify(id, title, msg), refreshSession(), pairing(), savePairing(patch), confirm(text) → Promise<boolean> }
+ * @param {object} deps { postEvent(type, data), notify(id, title, msg), refreshSession(), pairing(), savePairing(patch), confirm(text, { publicText }) → Promise<"yes" | "no" | "unanswered"> }
  */
+const UNANSWERED = "the confirmation got no answer in time, so nothing was closed (the user did not say no). Ask again when you're at your laptop";
+
 export function makeTools(deps) {
+  let approvalUnanswered = false;
   return {
     ...pageTools(),
 
@@ -435,9 +438,16 @@ export function makeTools(deps) {
 
     async close_tabs({ tabIds }) {
       const tabs = await existing(tabIds); if (!tabs.length) return { ok: false, error: "none of those tabs are open" };
+      // One unanswered prompt per request is enough: don't make the user wait through a second one.
+      if (approvalUnanswered) return { ok: false, unanswered: true, error: UNANSWERED };
       const names = tabs.slice(0, 5).map((t) => t.title?.slice(0, 40) || hostOf(t.url)).join(", ");
-      const ok = await deps.confirm(`Close ${plural(tabs.length, "tab")}? ${names}${tabs.length > 5 ? "…" : ""}`);
-      if (!ok) return { ok: false, error: "the user said no, so nothing was closed", declined: true };
+      const hosts = [...new Set(tabs.map((t) => hostOf(t.url)).filter(Boolean))];
+      const answer = await deps.confirm(`Close ${plural(tabs.length, "tab")}? ${names}${tabs.length > 5 ? "…" : ""}`, {
+        // Pages that aren't Bodi's own only ever see the sites, never tab titles.
+        publicText: `Close ${plural(tabs.length, "tab")}${hosts.length ? ` from ${hosts.slice(0, 4).join(", ")}${hosts.length > 4 ? "…" : ""}` : ""}?`,
+      });
+      if (answer === "unanswered") { approvalUnanswered = true; return { ok: false, unanswered: true, error: UNANSWERED }; }
+      if (answer !== true && answer !== "yes") return { ok: false, error: "the user pressed Keep open, so nothing was closed", declined: true };
       await chrome.tabs.remove(tabs.map((t) => t.id));
       return { ok: true, summary: `Closed ${plural(tabs.length, "tab")}.` };
     },

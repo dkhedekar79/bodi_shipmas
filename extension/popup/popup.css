@@ -156,3 +156,6 @@ h1 {
 [data-break="true"] #progress { stroke: var(--break); }
 
 #error { margin: 8px 0 0; color: #ffb3aa; }
+#approval { margin: 0 0 12px; padding: 14px; border: 1px solid #f5b30199; border-radius: 16px; background: #f5b3010f; }
+#approval[hidden] { display: none; }
+#approval p { margin: 6px 0 12px; color: #cdd9ea; overflow-wrap: anywhere; }

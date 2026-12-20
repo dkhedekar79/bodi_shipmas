@@ -101,4 +101,22 @@ chrome.storage.local.get("pairing").then(({ pairing }) => {
   if (!ready) render(pairing);
 }, () => showError("Reopen Bodi to reconnect."));
 setInterval(renderTimer, 250);
+
+// Bodi is waiting for an OK to close tabs.
+let approvalId = null;
+function renderApproval(a) {
+  approvalId = a?.id && a.expiresAt > Date.now() ? a.id : null;
+  $("approval").hidden = !approvalId;
+  if (approvalId) $("approvalText").textContent = a.text;
+}
+async function answer(approved) {
+  if (!approvalId) return;
+  const id = approvalId;
+  renderApproval(null);
+  await bg({ type: "approval:answer", id, approved });
+}
+$("approveBtn").addEventListener("click", () => void answer(true));
+$("keepBtn").addEventListener("click", () => void answer(false));
+chrome.runtime.onMessage.addListener((msg) => { if (msg?.type === "bodi:approval") renderApproval(msg.approval); });
+bg({ type: "approval:get" }).then((r) => { if (r?.ok) renderApproval(r.data); });
 bg({ type: "refresh" });
