@@ -78,6 +78,8 @@ export interface Store {
   /** Diagnostics: last inbound webhook per channel. Returns null if the table is missing (old schema). */
   recordWebhook(channel: string, result: string): Promise<void>;
   lastWebhooks(): Promise<{ channel: string; result: string; received_at: string }[] | null>;
+  /** One row per sender who has ever texted Bodi (phone_users). Who and when only, never content. */
+  recordPhoneUser(sender: string, channel: MessagingChannel): Promise<void>;
   /** Insert event; returns false on duplicate (session_id,event_id). */
   insertEvent(r: Omit<EventRow, "id" | "created_at">): Promise<boolean>;
   hasEvent(sessionId: string, eventId: string): Promise<boolean>;
@@ -187,6 +189,11 @@ class SupaStore implements Store {
   }
   async recordWebhook(channel: string, result: string) {
     await this.sb.from("webhook_hits").upsert({ channel, result: result.slice(0, 80), received_at: new Date().toISOString() });
+  }
+  async recordPhoneUser(sender: string, channel: MessagingChannel) {
+    // first_seen_at keeps its insert default: an upsert only overwrites the columns it sends.
+    const r = await this.sb.from("phone_users").upsert({ sender, channel, last_message_at: new Date().toISOString() }, { onConflict: "sender" });
+    if (r.error) throw new Error(r.error.message);
   }
   async lastWebhooks() {
     const r = await this.sb.from("webhook_hits").select("channel,result,received_at");
@@ -406,6 +413,12 @@ export class MemStore implements Store {
   private hits = new Map<string, { channel: string; result: string; received_at: string }>();
   async recordWebhook(channel: string, result: string) { this.hits.set(channel, { channel, result, received_at: new Date().toISOString() }); }
   async lastWebhooks() { return [...this.hits.values()]; }
+  phoneUsers = new Map<string, { sender: string; channel: MessagingChannel; first_seen_at: string; last_message_at: string }>();
+  async recordPhoneUser(sender: string, channel: MessagingChannel) {
+    const now = this.now();
+    const seen = this.phoneUsers.get(sender);
+    this.phoneUsers.set(sender, { sender, channel, first_seen_at: seen?.first_seen_at ?? now, last_message_at: now });
+  }
   async insertEvent(r: any) {
     if (this.m.events.some((e) => e.session_id === r.session_id && e.event_id === r.event_id)) return false;
     this.m.events.push({ ...r, id: randomUUID(), created_at: this.now() }); return true;

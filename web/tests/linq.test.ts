@@ -324,6 +324,19 @@ describe("Linq to the Bodi Chrome agent", () => {
     expect(JSON.stringify(transcript[0])).toContain("isn’t linked to a Bodi session");
   });
 
+  it("lists each signed sender once in phone_users, linked or not, without message content", async () => {
+    await pairFixture();
+    const stranger = inbound("Help me revise");
+    stranger.data.sender_handle.handle = "+447700900998";
+    await receive(stranger);
+    await receive(inbound("hi"));
+    await receive(inbound("hi again"));
+    const users = (db() as unknown as { phoneUsers: Map<string, Record<string, unknown>> }).phoneUsers;
+    expect(users.get("+447700900998")).toMatchObject({ sender: "+447700900998", channel: "messages" });
+    expect(users.get(phone)).toMatchObject({ sender: phone, channel: "messages" });
+    expect(Object.keys(users.get(phone)!).sort()).toEqual(["channel", "first_seen_at", "last_message_at", "sender"]);
+  });
+
   it("links an Apple Messages sender to the QR session once and invalidates a replaced code", async () => {
     vi.stubEnv("LINQ_PHONE_NUMBER", bodiLine);
     const session = await pairFixture(false);

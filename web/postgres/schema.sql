@@ -253,3 +253,21 @@ returns jsonb language sql stable as $$
   where mine.user_id = p_user;
 $$;
 revoke execute on function create_group_challenge(uuid, text, text), join_group_challenge(uuid, text), list_group_challenges(uuid) from public;
+
+-- Phone users: one row per person who has ever texted Bodi through Linq (Apple Messages or
+-- WhatsApp), so the row count is the number of phone users. Only who and when, never what they said.
+--   select count(*) from phone_users;
+create table if not exists phone_users (
+  sender text primary key,
+  channel text not null check (channel in ('messages', 'whatsapp')),
+  first_seen_at timestamptz not null default now(),
+  last_message_at timestamptz not null default now()
+);
+-- Backfill everyone who already linked a phone before this table existed.
+insert into phone_users (sender, channel, first_seen_at, last_message_at)
+select coalesce(phone_e164, messaging_address), min(coalesce(messaging_channel, 'messages')),
+  min(coalesce(verified_at, created_at)), max(coalesce(last_seen_at, verified_at, created_at))
+from connections
+where device = 'phone' and verified_at is not null and coalesce(phone_e164, messaging_address) is not null
+group by coalesce(phone_e164, messaging_address)
+on conflict (sender) do nothing;
