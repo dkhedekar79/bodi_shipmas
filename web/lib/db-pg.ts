@@ -140,6 +140,10 @@ export class PgStore implements Store {
       on conflict (channel) do update set result = excluded.result, received_at = excluded.received_at`, [channel, result.slice(0, 80)])
       .catch((e: unknown) => console.warn("db_record_webhook_failed", e instanceof Error ? e.message : String(e)));
   }
+  async recordPhoneUser(sender: string, channel: MessagingChannel) {
+    await this.sql.query(`insert into phone_users (sender, channel) values ($1, $2)
+      on conflict (sender) do update set channel = excluded.channel, last_message_at = now()`, [sender, channel]);
+  }
   async lastWebhooks() {
     return this.all<{ channel: string; result: string; received_at: string }>("select channel, result, received_at from webhook_hits")
       .catch(() => null);

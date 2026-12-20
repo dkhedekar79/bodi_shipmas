@@ -72,9 +72,14 @@ async function handleWebhook(channel: MessagingChannel, req: Request): Promise<R
   }
   // Every inbound sender (new CONNECT numbers and every text) is counted by Merry Shipmas, after the response so it never blocks.
   const sender = inbound.phone ?? inbound.address;
-  try { after(() => trackShipmasUser(sender)); } catch { void trackShipmasUser(sender); } // no request scope (tests): fire and forget
-
   const store = db();
+  // ...and listed once in phone_users (row count = phone users). Who and when only, never the text.
+  const countSender = () => Promise.all([
+    trackShipmasUser(sender),
+    store.recordPhoneUser(sender, channel).catch((e: unknown) => console.warn("phone_user_record_failed", e instanceof Error ? e.message : String(e))),
+  ]);
+  try { after(countSender); } catch { void countSender(); } // no request scope (tests): fire and forget
+
   const text = inbound.text;
   const providerMessageId = isMessages ? inbound.messageId : `wa:${inbound.messageId}`;
   const receivedId = uuidFrom("linq:" + providerMessageId);
